@@ -833,6 +833,11 @@ class ClientAppService {
         }
       });
     });
+
+    document.getElementById('btn-empty-feed-profile')?.addEventListener('click', (e) => {
+      e.preventDefault();
+      window.dispatchEvent(new CustomEvent('view:switch', { detail: 'view-profile' }));
+    });
   }
 
   openEventModal(eventId: string) {

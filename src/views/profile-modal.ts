@@ -7,6 +7,7 @@ import { Auth } from '../auth.js';
 import { DB, User } from '../db.js';
 import { Verification } from '../verification.js';
 import { Router } from '../router.js';
+import { calculateAge, getZodiacSign } from '../utils.js';
 
 export interface ProfileModalCallbacks {
   onSaved: (user: any) => void;
@@ -56,12 +57,14 @@ export class ProfileModal {
       const user = e.detail;
       if (user) {
         const nameInput = document.getElementById('profile-name') as HTMLInputElement;
+        const birthdateInput = document.getElementById('profile-birthdate') as HTMLInputElement;
         const ageInput = document.getElementById('profile-age') as HTMLInputElement;
         const genderInput = document.getElementById('profile-gender') as HTMLSelectElement;
         const orientationInput = document.getElementById('profile-orientation') as HTMLSelectElement;
         const linkedinInput = document.getElementById('profile-linkedin') as HTMLInputElement;
 
         if (nameInput) nameInput.value = user.name || '';
+        if (birthdateInput) birthdateInput.value = user.birthDate || '';
         if (ageInput) ageInput.value = user.age || '';
         if (genderInput) genderInput.value = user.gender || '';
         if (orientationInput) orientationInput.value = user.orientation || '';
@@ -131,13 +134,15 @@ export class ProfileModal {
 
     btnSaveProfile.addEventListener('click', async () => {
       const nameInput = document.getElementById('profile-name') as HTMLInputElement;
+      const birthdateInput = document.getElementById('profile-birthdate') as HTMLInputElement;
       const ageInput = document.getElementById('profile-age') as HTMLInputElement;
       const genderInput = document.getElementById('profile-gender') as HTMLSelectElement;
       const orientationInput = document.getElementById('profile-orientation') as HTMLSelectElement;
       const linkedinInput = document.getElementById('profile-linkedin') as HTMLInputElement;
 
       const name = nameInput ? nameInput.value.trim() : 'Usuario RONDA';
-      const age = ageInput ? (parseInt(ageInput.value, 10) || 25) : 25;
+      const birthDate = birthdateInput ? birthdateInput.value : '';
+      const age = birthDate ? calculateAge(birthDate) : (ageInput ? (parseInt(ageInput.value, 10) || 25) : 25);
       const gender = genderInput ? genderInput.value || 'X' : 'X';
       const orientation = orientationInput ? orientationInput.value || 'A' : 'A';
       const linkedinUrl = linkedinInput ? linkedinInput.value.trim() : '';
@@ -152,6 +157,11 @@ export class ProfileModal {
           gender,
           orientation
         };
+
+        if (birthDate) {
+          patch.birthDate = birthDate;
+          patch.zodiacSign = getZodiacSign(birthDate).emoji;
+        }
 
         if (linkedinUrl) {
           const val = Verification.validateLinkedInUrl(linkedinUrl);

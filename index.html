@@ -157,14 +157,29 @@
           <p class="detalle" style="margin-bottom: 20px;">Por favor, completa tus datos para ingresar al evento.</p>
           <div class="acciones" style="flex-direction: column; gap: 10px;">
             <input type="text" id="profile-name" placeholder="Nombre completo" style="padding: 12px; border-radius: 8px; border: 1px solid var(--linea); background: rgba(243,237,226,.06); color: var(--papel); outline: none; font-family: 'Space Grotesk', sans-serif;">
-            <input type="number" id="profile-age" placeholder="Edad" min="18" max="99" style="padding: 12px; border-radius: 8px; border: 1px solid var(--linea); background: rgba(243,237,226,.06); color: var(--papel); outline: none; font-family: 'Space Grotesk', sans-serif;">
             
-            <select id="profile-gender">
-              <option value="" disabled selected>Mi género</option>
-              <option value="M">Masculino</option>
-              <option value="F">Femenino</option>
-              <option value="X">No binario</option>
-            </select>
+            <!-- Fecha de Nacimiento (persistida desde registro) -->
+            <div style="margin-bottom: 2px;">
+              <label style="font-size: 11px; color: var(--humo); font-family: var(--font-mono); display: block; margin-bottom: 4px;">Fecha de Nacimiento</label>
+              <input type="date" id="profile-birthdate" class="ronda-input" style="padding: 12px; border-radius: 8px; border: 1px solid var(--linea); background: rgba(243,237,226,.06); color: var(--papel); outline: none; font-family: 'Space Grotesk', sans-serif; width: 100%; box-sizing: border-box;" max="2008-01-01">
+              <div id="profile-zodiac-preview" style="font-family: var(--font-mono); font-size: 11.5px; color: var(--luz); background: rgba(240,168,48,0.1); border: 1px solid rgba(240,168,48,0.25); padding: 5px 10px; border-radius: 8px; display: none; margin-top: 4px; align-items: center; gap: 6px;"></div>
+            </div>
+            <input type="number" id="profile-age" placeholder="Edad" min="18" max="99" style="display: none;">
+            
+            <div style="display: flex; gap: 10px;">
+              <select id="profile-gender" style="flex: 1;">
+                <option value="" disabled selected>Género</option>
+                <option value="Hombre">Hombre</option>
+                <option value="Mujer">Mujer</option>
+                <option value="Otro">Otro</option>
+              </select>
+              <select id="profile-orientation" style="flex: 1;">
+                <option value="" disabled selected>Busco conocer</option>
+                <option value="Mujeres">Mujeres</option>
+                <option value="Hombres">Hombres</option>
+                <option value="Ambos">Ambos</option>
+              </select>
+            </div>
             
             <div style="display: flex; gap: 8px; align-items: center;">
               <input type="url" id="profile-linkedin" placeholder="https://linkedin.com/in/tu-perfil" style="flex: 1; padding: 12px; border-radius: 8px; border: 1px solid var(--linea); background: rgba(243,237,226,.06); color: var(--papel); outline: none; font-family: 'Space Grotesk', sans-serif; font-size: 13px;">
@@ -188,8 +203,8 @@
               <p id="kyc-status" style="font-size: 10px; color: var(--humo);">Solteros profesionales verificados con LinkedIn + rostro verificado</p>
             </div>
 
-            <button id="btn-save-profile" class="btn ambar" style="margin-top: 10px;" disabled>Guardar Perfil</button>
-            <button id="btn-skip-profile" class="btn" style="background: transparent; border: none; color: var(--humo); font-size: 12px; margin-top: 4px;">Continuar a la app por ahora</button>
+            <button id="btn-save-profile" class="btn ambar" style="width: 100%; margin-top: 10px;" disabled>Guardar Perfil</button>
+            <button id="btn-skip-profile" class="btn" style="width: 100%; background: transparent; border: none; color: var(--humo); font-size: 12px; margin-top: 4px;">Continuar a la app por ahora</button>
           </div>
         </div>
       </div>
@@ -243,7 +258,13 @@
               Vincúlalo ahora o más adelante para desbloquear tu insignia <b>Verificado</b> y acceso preferente.
             </span>
           </div>
-          <button id="btn-submit-auth-waitlist" class="btn luz" style="width: 100%; margin-top: 6px; font-weight: 700;">
+          <div style="margin-top: 10px; margin-bottom: 8px; font-size: 10.5px; color: var(--humo); text-align: left; display: flex; align-items: flex-start; gap: 8px; line-height: 1.35;">
+            <input type="checkbox" id="wl-terms-consent" style="margin-top: 2px; accent-color: var(--luz); cursor: pointer;">
+            <label for="wl-terms-consent" style="cursor: pointer;">
+              Autorizo el tratamiento de mis datos personales conforme a la <b>Ley 1581 de 2012</b> y la Política de Privacidad de RONDA para recibir la invitación de la lista de espera.
+            </label>
+          </div>
+          <button id="btn-submit-auth-waitlist" type="button" class="btn luz" style="width: 100%; margin-top: 6px; font-weight: 700;">
             ✨ Unirme a la Lista de Espera
           </button>
         </div>
@@ -483,6 +504,7 @@
     <!-- TAB 1: SOBRE MÍ -->
     <div id="tab-content-about" class="profile-tab-content active">
       <div style="background: rgba(28, 19, 36, 0.65); backdrop-filter: blur(12px); border: 1px solid var(--linea); border-radius: var(--r); padding: 18px; font-size: 12.5px;">
+        <div class="kv"><span>Fecha de Nacimiento</span><b id="about-birthdate">No especificado</b></div>
         <div class="kv"><span>Género</span><b id="about-gender">No especificado</b></div>
         <div class="kv"><span>Interés</span><b id="about-orientation">No especificado</b></div>
         <div class="kv"><span>Signo Zodíaco</span><b id="about-zodiac">No especificado</b></div>
@@ -721,6 +743,12 @@
             <div class="edit-field">
               <label>Nombre de usuario</label>
               <input type="text" id="edit-username" class="ronda-input-premium" placeholder="@usuario">
+            </div>
+
+            <div class="edit-field">
+              <label>Fecha de Nacimiento</label>
+              <input type="date" id="edit-birthdate" class="ronda-input-premium" max="2008-01-01">
+              <div id="edit-zodiac-preview" style="font-family: var(--font-mono); font-size: 11px; color: var(--luz); margin-top: 4px; display: none;"></div>
             </div>
 
             <div style="display: flex; gap: 10px;">

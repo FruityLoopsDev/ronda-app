@@ -11,6 +11,12 @@ const admin = require('firebase-admin');
 // ---------------------------------------------------------------------------
 function initAdmin() {
   if (admin.apps.length) return admin;
+  if (process.env.FIRESTORE_EMULATOR_HOST) {
+    admin.initializeApp({
+      projectId: process.env.GCLOUD_PROJECT || 'ronda-uno'
+    });
+    return admin;
+  }
   const raw = process.env.FIREBASE_SERVICE_ACCOUNT;
   if (!raw) {
     throw new Error('FIREBASE_SERVICE_ACCOUNT no configurada en las env vars de Vercel.');

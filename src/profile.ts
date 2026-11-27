@@ -5,7 +5,7 @@ import notifications from './notifications.js';
 import { RondaDialog } from './dialog.js';
 import { Verification } from './verification.js';
 import { PrivacyPolicy } from './privacy-policy.js';
-import { escapeHtml } from './utils.js';
+import { escapeHtml, calculateAge, getZodiacSign } from './utils.js';
 import { Satisfaction } from './satisfaction.js';
 
 export class ProfileService {
@@ -184,12 +184,14 @@ export class ProfileService {
     if (hlZone) hlZone.textContent = zone || '-';
 
     // Populate Tab 1: Sobre Mí
+    const aboutBirthdate = document.getElementById('about-birthdate');
     const aboutGender = document.getElementById('about-gender');
     const aboutOrientation = document.getElementById('about-orientation');
     const aboutZodiac = document.getElementById('about-zodiac');
     const aboutZones = document.getElementById('about-zones');
     const aboutCocktail = document.getElementById('about-cocktail');
 
+    if (aboutBirthdate) aboutBirthdate.textContent = user.birthDate || 'No especificado';
     if (aboutGender) aboutGender.textContent = user.gender === 'M' ? 'Hombre' : (user.gender === 'F' ? 'Mujer' : (user.gender || 'No especificado'));
     if (aboutOrientation) aboutOrientation.textContent = user.orientation === 'F' ? 'Mujeres' : (user.orientation === 'M' ? 'Hombres' : (user.orientation || 'No especificado'));
     if (aboutZodiac) aboutZodiac.textContent = zodiac || 'No especificado';
@@ -271,6 +273,32 @@ export class ProfileService {
     // Guardar cambios en Modal Editar Perfil
     document.getElementById('btn-save-edit-profile')?.addEventListener('click', async () => {
       await this.saveEditedProfile();
+    });
+
+    // Cálculo dinámico de edad y zodíaco al cambiar fecha de nacimiento en modal de edición
+    const editBirthdateInput = document.getElementById('edit-birthdate') as HTMLInputElement | null;
+    const editAgeInput = document.getElementById('edit-age') as HTMLInputElement | null;
+    const editZodiacPreview = document.getElementById('edit-zodiac-preview');
+
+    editBirthdateInput?.addEventListener('input', () => {
+      const val = editBirthdateInput.value;
+      if (!val) {
+        if (editZodiacPreview) editZodiacPreview.style.display = 'none';
+        return;
+      }
+      const age = calculateAge(val);
+      const zodiac = getZodiacSign(val);
+      if (editAgeInput && age >= 18) {
+        editAgeInput.value = age.toString();
+      }
+      if (editZodiacPreview) {
+        editZodiacPreview.style.display = 'block';
+        if (age < 18) {
+          editZodiacPreview.innerHTML = `⚠️ <span style="color:var(--vino);">Edad: ${age} años (Mínimo 18 años)</span>`;
+        } else {
+          editZodiacPreview.innerHTML = `🎂 <b>${age} años</b> · ${zodiac.emoji} ${zodiac.sign}`;
+        }
+      }
     });
 
     // Abrir Modal de Ajustes (Desde botón superior ⚙️ o pestaña)
@@ -519,6 +547,19 @@ export class ProfileService {
     (document.getElementById('edit-name') as HTMLInputElement).value = user.name || '';
     (document.getElementById('edit-username') as HTMLInputElement).value = user.username || (user.email ? user.email.split('@')[0] : '');
     (document.getElementById('edit-age') as HTMLInputElement).value = user.age ? user.age.toString() : '25';
+    const editBirthInput = document.getElementById('edit-birthdate') as HTMLInputElement | null;
+    const editZodiacPreview = document.getElementById('edit-zodiac-preview');
+    if (editBirthInput) {
+      editBirthInput.value = user.birthDate || '';
+      if (user.birthDate && editZodiacPreview) {
+        const computedAge = calculateAge(user.birthDate);
+        const zodiac = getZodiacSign(user.birthDate);
+        editZodiacPreview.style.display = 'block';
+        editZodiacPreview.innerHTML = `🎂 <b>${computedAge} años</b> · ${zodiac.emoji}`;
+      } else if (editZodiacPreview) {
+        editZodiacPreview.style.display = 'none';
+      }
+    }
     (document.getElementById('edit-bio') as HTMLTextAreaElement).value = user.bio || '';
     (document.getElementById('edit-cocktail') as HTMLInputElement).value = user.favoriteCocktail || '';
     (document.getElementById('edit-gender') as HTMLSelectElement).value = user.gender || 'Hombre';
@@ -582,7 +623,12 @@ export class ProfileService {
     try {
       const name = (document.getElementById('edit-name') as HTMLInputElement).value.trim();
       const username = (document.getElementById('edit-username') as HTMLInputElement).value.trim().toLowerCase().replace(/[^a-z0-9_.]/g, '');
-      const age = parseInt((document.getElementById('edit-age') as HTMLInputElement).value, 10);
+      const birthDateInput = document.getElementById('edit-birthdate') as HTMLInputElement | null;
+      const birthDate = birthDateInput ? birthDateInput.value : '';
+      let age = parseInt((document.getElementById('edit-age') as HTMLInputElement).value, 10);
+      if (birthDate) {
+        age = calculateAge(birthDate);
+      }
       const bio = (document.getElementById('edit-bio') as HTMLTextAreaElement).value.trim();
       const favoriteCocktail = (document.getElementById('edit-cocktail') as HTMLInputElement).value.trim();
 
@@ -618,6 +664,11 @@ export class ProfileService {
         gender,
         orientation
       };
+
+      if (birthDate) {
+        patch.birthDate = birthDate;
+        patch.zodiacSign = getZodiacSign(birthDate).emoji;
+      }
 
       if (linkedinUrl) {
         const val = Verification.validateLinkedInUrl(linkedinUrl);

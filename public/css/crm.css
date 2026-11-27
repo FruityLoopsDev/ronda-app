@@ -99,6 +99,12 @@
   align-items: stretch;
   flex-wrap: wrap;
 }
+.crm-kpi-strip .btn,
+.crm-toolbar .btn {
+  width: auto !important;
+  flex: 0 0 auto !important;
+  white-space: nowrap;
+}
 
 .crm-kpi-pill {
   background: rgba(243, 237, 226, 0.04);

@@ -325,6 +325,25 @@
         display: flex;
         align-items: center;
         gap: 10px;
+        flex-wrap: wrap;
+      }
+      /* Botones adaptados estrictamente al texto y 100% responsive */
+      .admin-shell-layout .btn:not(.btn-block):not(.w-full),
+      .admin-main .btn:not(.btn-block):not(.w-full),
+      .admin-stage .btn:not(.btn-block):not(.w-full),
+      .admin-view-header .btn:not(.btn-block):not(.w-full),
+      .sa-panel-card .btn:not(.btn-block):not(.w-full) {
+        width: auto !important;
+        max-width: 100%;
+        flex: 0 0 auto !important;
+        white-space: nowrap;
+      }
+      @media (max-width: 640px) {
+        .admin-shell-layout .btn:not(.btn-block):not(.w-full),
+        .admin-main .btn:not(.btn-block):not(.w-full),
+        .admin-stage .btn:not(.btn-block):not(.w-full) {
+          white-space: normal;
+        }
       }
       .admin-view-filters {
         display: flex;
@@ -1702,7 +1721,7 @@
         <p class="detalle" style="margin-bottom: 16px; font-size: 11.5px;">Acceso para pruebas y administración.</p>
         <input type="email" id="login-email" placeholder="Correo electrónico" class="ronda-input">
         <input type="password" id="login-password" placeholder="Contraseña" class="ronda-input" autocomplete="current-password">
-        <button type="submit" id="btn-real-login" class="btn ambar" style="margin-top: 6px;">Ingresar</button>
+        <button type="submit" id="btn-real-login" class="btn ambar" style="width: 100%; margin-top: 6px;">Ingresar</button>
         <button type="button" id="btn-back-to-waitlist" class="btn" style="background: transparent; margin-top: 8px; font-size: 12px; border: none; color: var(--humo);">← Volver a Lista de Espera</button>
         <button type="button" id="btn-show-register" class="btn" style="background: transparent; margin-top: 6px; font-size: 11px; border: none; color: rgba(243,237,226,0.4);">Registro interno</button>
       </form>

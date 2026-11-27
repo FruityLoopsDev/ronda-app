@@ -53,11 +53,36 @@ service cloud.firestore {
     }
 
     // Campos que el propio usuario NO puede alterar (NFTs, wallet, matches,
-    // trustTier, verifications). Solo staff/servidor los modifican.
+    // trustTier, verifications, check-in, verificación, rol, ticket). Solo
+    // staff/servidor los modifican.
     function clientTouchedSensitive() {
       return resource != null && request.resource.data.diff(resource.data).affectedKeys().hasAny([
-        'trustTier', 'verifications', 'nfts', 'wallet_address', 'matches'
+        'trustTier', 'verifications', 'nfts', 'wallet_address', 'matches',
+        'role', 'hasTicket', 'checkedIn', 'isVerified'
       ]);
+    }
+
+    // Verifica que exista un match mutuo verificado entre dos UIDs (ambos
+    // tienen al otro en su array matches). Usado para blindar la creación
+    // de chats efímeros.
+    function hasMutualMatch(uidA, uidB) {
+      return exists(/databases/$(database)/documents/users/$(uidA))
+        && get(/databases/$(database)/documents/users/$(uidA)).data.get('matches', []).hasAny([uidB])
+        && exists(/databases/$(database)/documents/users/$(uidB))
+        && get(/databases/$(database)/documents/users/$(uidB)).data.get('matches', []).hasAny([uidA]);
+    }
+
+    // Lista explícita de campos que el propio cliente puede editar en su
+    // perfil. Cualquier campo fuera de esta lista es rechazado en update.
+    function clientEditableFields() {
+      return ['name', 'username', 'age', 'birthDate', 'zodiacSign', 'bio', 'gender',
+        'orientation', 'favoriteCocktail', 'preferredZones', 'ageRangePreference',
+        'linkedinUrl', 'linkedinSlug', 'linkedinHeadline', 'linkedinVerified',
+        'linkedinVerifiedAt', 'safeword', 'privacySettings', 'photoURL',
+        'serviceRequests', 'icebreakers', 'satisfactionFeedback', 'activeEventId',
+        'activeWaitlist', 'activeReservation', 'reservationsHistory',
+        'postEventState', 'paymentPending', 'paymentMethod', 'emergencyContact',
+        'kycStatus', 'isPendingManualReview'];
     }
 
     function validClientVerificationAndPayment() {
@@ -94,7 +119,8 @@ service cloud.firestore {
                     );
 
       // Actualización: el propio usuario sin poder escalar su rol ni auto-otorgarse
-      // ticket. El staff/admin puede actualizar para check-in, matches y emisión de certificados ($0 sin Cloud Functions).
+      // ticket ni check-in. Whitelist explícita de campos editables por el cliente.
+      // El staff/admin puede actualizar para check-in, matches y emisión de certificados ($0 sin Cloud Functions).
       allow update: if request.auth != null && (
         isSuperAdmin()
         || (request.auth.uid == userId
@@ -102,12 +128,15 @@ service cloud.firestore {
           && request.resource.data.get('hasTicket', false) == resource.data.get('hasTicket', false)
           && !clientTouchedSensitive()
           && validClientVerificationAndPayment()
+          // Whitelist explícita: solo los campos permitidos pueden ser modificados por el cliente
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(clientEditableFields())
           && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['kycStatus']) || request.resource.data.get('kycStatus', '') == 'pending'))
         || (isAdmin()
           && request.resource.data.get('role', resource.data.get('role', 'admin')) == resource.data.get('role', 'admin')
           && request.resource.data.get('venueId', resource.data.get('venueId', '')) == resource.data.get('venueId', '')
           && !request.resource.data.diff(resource.data).affectedKeys().hasAny([
-            'role', 'venueId', 'venueIds', 'venueCapabilities', 'trustTier', 'verifications', 'nfts', 'wallet_address', 'matches'
+            'role', 'venueId', 'venueIds', 'venueCapabilities', 'trustTier', 'verifications', 'nfts', 'wallet_address', 'matches',
+            'checkedIn', 'isVerified'
           ]))
       );
 
@@ -131,15 +160,40 @@ service cloud.firestore {
     }
 
     // --- Eventos / Salas ---
+    // Lectura restringida: staff, participantes del evento o staff del venue
+    // asociado. Evita exposición de la lista de participants a terceros.
     match /events/{eventId} {
-      allow read: if request.auth != null;
+      allow read: if request.auth != null && (
+        isStaff() ||
+        request.auth.uid in resource.data.participants ||
+        isVenueStaff(resource.data.get('venueId', ''))
+      );
       allow create: if isSuperAdmin() || (
         isAdmin() && isVenueStaff(request.resource.data.get('venueId', ''))
       );
+      // Actualización de evento: superadmin puede todo; admin de venue solo
+      // campos operativos, NUNCA la lista de participants (se modifica vía
+      // endpoint de check-in server-side para garantizar validación de pago,
+      // ticket e idempotencia).
       allow update: if isSuperAdmin() || (
         isAdmin() && isVenueStaff(resource.data.get('venueId', request.resource.data.get('venueId', '')))
+        && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['participants'])
       );
       allow delete: if isSuperAdmin();
+
+      // Check-ins de asistentes (auditoría de acceso en puerta).
+      // Escritura atómica e idempotente: un documento por usuario por evento.
+      match /checkins/{checkinId} {
+        allow read: if request.auth != null && (
+          isSuperAdmin() || isStaff() || request.auth.uid == request.resource.data.userId
+        );
+        allow create: if request.auth != null && (
+          isSuperAdmin() || (
+            isAdmin() && isVenueStaff(get(/databases/$(database)/documents/events/$(eventId)).data.venueId)
+          )
+        );
+        allow update, delete: if isSuperAdmin();
+      }
 
       // Likes: cada usuario escribe únicamente su propio like (${uid}_${targetUid}).
       // Privacidad P0: Solo el emisor puede leer su voto individual; el staff lee todos para calcular matches ($0).
@@ -162,15 +216,26 @@ service cloud.firestore {
 
       // Expiración lógica por regla de tiempo ($0 sin cloud crons):
       // Lectura y escritura permitidas únicamente a los participantes antes de que expire el chat (72 horas)
+      function chatHasSensitiveMetadataChange() {
+        return request.resource.data.diff(resource.data).affectedKeys().hasAny([
+          'participants', 'expiresAt', 'createdAt', 'createdBy', 'venueId', 'eventId'
+        ]);
+      }
+
       allow read: if request.auth != null && (
         isStaff() || (
           request.auth.uid in resource.data.participants &&
           request.time < resource.data.expiresAt
         )
       );
+      // Creación de chat solo permitida si existe match mutuo verificado entre
+      // los dos participantes (evita chats arbitrarios sin relación previa).
       allow create: if request.auth != null && (
         isStaff() || (
           request.auth.uid in request.resource.data.participants &&
+          request.resource.data.participants.size() == 2 &&
+          request.resource.data.participants[0] != request.resource.data.participants[1] &&
+          hasMutualMatch(request.resource.data.participants[0], request.resource.data.participants[1]) &&
           request.resource.data.expiresAt > request.time
         )
       );
@@ -178,6 +243,7 @@ service cloud.firestore {
         isStaff() || (
           request.auth.uid in resource.data.participants &&
           request.time < resource.data.expiresAt &&
+          !chatHasSensitiveMetadataChange() &&
           (!request.resource.data.keys().hasAny(['lastMessage']) || !containsContactLeak(request.resource.data.lastMessage))
         )
       );
@@ -313,12 +379,13 @@ service cloud.firestore {
       // (evita spam de campos arbitrarios). Sin rate-limit a nivel de reglas; mitigar
       // con funciones o detección de abuso si fuese necesario.
       allow create: if request.resource.data.keys().hasOnly([
-            'name', 'linkedin', 'whatsapp', 'email', 'interestZone', 'source', 'createdAt'
+            'name', 'linkedin', 'whatsapp', 'email', 'interestZone', 'source', 'createdAt', 'consent1581'
           ])
-          && request.resource.data.keys().size() <= 12
+          && request.resource.data.keys().size() <= 13
           && request.resource.data.name is string && request.resource.data.name.size() <= 120
           && request.resource.data.email is string && request.resource.data.email.size() <= 150
-          && request.resource.data.whatsapp is string;
+          && request.resource.data.whatsapp is string
+          && (request.resource.data.consent1581 == true || request.resource.data.consent1581 == null);
       allow read, update, delete: if isSuperAdmin();
     }
 

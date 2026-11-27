@@ -3,7 +3,7 @@ import { Auth } from './auth.js';
 import { ClientApp } from './client.js';
 import { Verification } from './verification.js';
 import { Profile } from './profile.js';
-import { calculateAge, getZodiacSign, escapeHtml } from './utils.js';
+import { calculateAge, getZodiacSign, escapeHtml, devLog, devWarn } from './utils.js';
 import { RondaDialog } from './dialog.js';
 import { Icebreakers } from './icebreakers.js';
 import { Satisfaction } from './satisfaction.js';
@@ -17,7 +17,7 @@ if (document.readyState === 'loading') {
 }
 
 function initApp() {
-  console.log("Inicializando App RONDA...");
+  devLog("Inicializando App RONDA...");
   notifications.init();
   renderRondaFooter();
   
@@ -59,6 +59,9 @@ function initApp() {
         return 'view-client';
       case '/lobby':
         return 'view-lobby';
+      case '/profile':
+      case '/perfil':
+        return 'view-profile';
       default:
         return null;
     }
@@ -69,13 +72,25 @@ function initApp() {
       
       case 'view-client': return '/client';
       case 'view-lobby': return '/';
+      case 'view-profile': return '/profile';
       default: return '/';
     }
   }
 
   function handleUrlRouting(): boolean {
+    const hash = (window.location.hash || '').toLowerCase();
+    if (hash === '#profile' || hash === '#perfil') {
+      if (Auth.currentUser) {
+        Profile.setCurrentUser(Auth.currentUser);
+        switchView('view-profile', false);
+        return true;
+      }
+    }
     const viewId = getPathViewMapping(window.location.pathname);
     if (viewId) {
+      if (viewId === 'view-profile' && Auth.currentUser) {
+        Profile.setCurrentUser(Auth.currentUser);
+      }
       switchView(viewId, false);
       return true;
     }
@@ -97,7 +112,7 @@ function initApp() {
         try {
           window.history.pushState({ viewId }, '', targetPath);
         } catch(e) {
-          console.warn('history.pushState falló (entorno local probable)', e);
+          devWarn('history.pushState falló (entorno local probable)', e);
         }
       }
     }
@@ -258,30 +273,64 @@ function initApp() {
     if (getPathViewMapping(window.location.pathname)) {
       return;
     }
-    // No mostrar el modal automáticamente si view-auth está activo (sesión de Firebase previa con perfil incompleto).
-    // El usuario debe pasar por login/registro primero.
+    // Si view-auth está activo, mover al lobby primero y luego mostrar el modal
     if (viewAuth && viewAuth.classList.contains('on')) {
-      return;
+      switchView('view-lobby');
     }
     if (modalProfile) modalProfile.classList.add('active');
     const user = e.detail;
     if (user) {
       const nameInput = document.getElementById('profile-name') as HTMLInputElement;
+      const birthdateInput = document.getElementById('profile-birthdate') as HTMLInputElement;
       const ageInput = document.getElementById('profile-age') as HTMLInputElement;
       const genderInput = document.getElementById('profile-gender') as HTMLSelectElement;
       const orientationInput = document.getElementById('profile-orientation') as HTMLSelectElement;
       const linkedinInput = document.getElementById('profile-linkedin') as HTMLInputElement;
+      const zodiacPreview = document.getElementById('profile-zodiac-preview');
 
       if (nameInput) nameInput.value = user.name || '';
+      if (birthdateInput) birthdateInput.value = user.birthDate || '';
       if (ageInput) ageInput.value = user.age || '';
       if (genderInput) genderInput.value = user.gender || '';
       if (orientationInput) orientationInput.value = user.orientation || '';
       if (linkedinInput) linkedinInput.value = user.linkedinUrl || '';
 
+      // Mostrar zodíaco si ya tiene birthDate
+      if (user.birthDate && zodiacPreview) {
+        const age = calculateAge(user.birthDate);
+        const zodiac = getZodiacSign(user.birthDate);
+        zodiacPreview.style.display = 'flex';
+        zodiacPreview.innerHTML = `🎂 <b>${age} años</b> &nbsp;·&nbsp; ${zodiac.emoji}`;
+      }
+
       const saveBtn = document.getElementById('btn-save-profile') as HTMLButtonElement | null;
       if (saveBtn) saveBtn.disabled = false;
     }
   });
+
+  // Cálculo en vivo de edad y signo zodiacal en modal de completar perfil
+  const profileBirthInput = document.getElementById('profile-birthdate') as HTMLInputElement;
+  const profileZodiacPreview = document.getElementById('profile-zodiac-preview');
+  if (profileBirthInput && profileZodiacPreview) {
+    const updateProfileZodiac = () => {
+      const bd = profileBirthInput.value;
+      if (!bd) { profileZodiacPreview.style.display = 'none'; return; }
+      const a = calculateAge(bd);
+      const z = getZodiacSign(bd);
+      profileZodiacPreview.style.display = 'flex';
+      if (a < 18) {
+        profileZodiacPreview.style.color = 'var(--vino)';
+        profileZodiacPreview.style.background = 'rgba(155,39,72,.15)';
+        profileZodiacPreview.innerHTML = `⚠️ Edad: ${a} años (Mínimo 18 años)`;
+      } else {
+        profileZodiacPreview.style.color = 'var(--luz)';
+        profileZodiacPreview.style.background = 'rgba(240,168,48,0.12)';
+        profileZodiacPreview.innerHTML = `🎂 <b>${a} años</b> &nbsp;·&nbsp; ${z.emoji}`;
+      }
+    };
+    profileBirthInput.addEventListener('input', updateProfileZodiac);
+    profileBirthInput.addEventListener('change', updateProfileZodiac);
+  }
 
   // Verificación de LinkedIn en modal de perfil
   const btnVerifyProfileLinkedin = document.getElementById('btn-verify-profile-linkedin') as HTMLButtonElement | null;
@@ -333,16 +382,41 @@ function initApp() {
   if (btnSaveProfile) {
     btnSaveProfile.addEventListener('click', async () => {
       const nameInput = document.getElementById('profile-name') as HTMLInputElement;
+      const birthdateInput = document.getElementById('profile-birthdate') as HTMLInputElement;
       const ageInput = document.getElementById('profile-age') as HTMLInputElement;
       const genderInput = document.getElementById('profile-gender') as HTMLSelectElement;
       const orientationInput = document.getElementById('profile-orientation') as HTMLSelectElement;
       const linkedinInput = document.getElementById('profile-linkedin') as HTMLInputElement;
 
       const name = nameInput ? nameInput.value.trim() : 'Usuario RONDA';
-      const age = ageInput ? (parseInt(ageInput.value, 10) || 25) : 25;
-      const gender = genderInput ? genderInput.value || 'X' : 'X';
-      const orientation = orientationInput ? orientationInput.value || 'A' : 'A';
+      const birthDate = birthdateInput ? birthdateInput.value : '';
+      const age = birthDate ? calculateAge(birthDate) : (ageInput ? (parseInt(ageInput.value, 10) || 25) : 25);
+      const gender = genderInput ? genderInput.value || '' : '';
+      const orientation = orientationInput ? orientationInput.value || '' : '';
       const linkedinUrl = linkedinInput ? linkedinInput.value.trim() : '';
+
+      // Validar campos mínimos
+      if (!name || !gender || !orientation) {
+        await RondaDialog.alert({
+          title: 'Datos Incompletos',
+          message: 'Por favor completa tu nombre, género y a quién buscas conocer.',
+          icon: '📝'
+        });
+        return;
+      }
+
+      if (birthDate) {
+        const computedAge = calculateAge(birthDate);
+        if (computedAge < 18) {
+          await RondaDialog.alert({
+            title: 'Edad Mínima',
+            message: 'Debes tener al menos 18 años para participar en RONDA.',
+            icon: '🔞',
+            type: 'danger'
+          });
+          return;
+        }
+      }
 
       btnSaveProfile.textContent = "Guardando...";
 
@@ -354,6 +428,13 @@ function initApp() {
           gender,
           orientation
         };
+
+        // Persistir birthDate y zodiacSign si se proporcionó
+        if (birthDate) {
+          patch.birthDate = birthDate;
+          const zodiac = getZodiacSign(birthDate);
+          patch.zodiacSign = zodiac.emoji;
+        }
 
         if (linkedinUrl) {
           const val = Verification.validateLinkedInUrl(linkedinUrl);
@@ -639,6 +720,11 @@ function initApp() {
       showRegisterView();
     } else if (window.location.hash === '#login') {
       showLoginView();
+    } else if (window.location.hash === '#profile' || window.location.hash === '#perfil') {
+      if (Auth.currentUser) {
+        Profile.setCurrentUser(Auth.currentUser);
+        switchView('view-profile');
+      }
     }
   });
 
@@ -731,13 +817,13 @@ function initApp() {
         regZodiacPreview.style.color = 'var(--vino)';
         regZodiacPreview.style.background = 'rgba(155,39,72,.15)';
         regZodiacPreview.style.borderColor = 'rgba(155,39,72,.4)';
-        regZodiacPreview.innerHTML = `⚠️ Edad: ${age} años (Debes tener al menos 18 años para ingresar a RONDA)`;
+        regZodiacPreview.textContent = `⚠️ Edad: ${age} años (Debes tener al menos 18 años para ingresar a RONDA)`;
       } else {
         regZodiacPreview.style.display = 'flex';
         regZodiacPreview.style.color = 'var(--luz)';
         regZodiacPreview.style.background = 'rgba(240,168,48,0.12)';
         regZodiacPreview.style.borderColor = 'rgba(240,168,48,0.3)';
-        regZodiacPreview.innerHTML = `🎂 <b>${age} años</b> &nbsp;·&nbsp; ${zodiac.emoji}`;
+        regZodiacPreview.textContent = `🎂 ${age} años · ${zodiac.emoji}`;
       }
     };
 
@@ -753,12 +839,22 @@ function initApp() {
     const gender = (document.getElementById('reg-gender') as HTMLSelectElement).value;
     const orientation = (document.getElementById('reg-interest') as HTMLSelectElement).value;
     const linkedinUrl = ((document.getElementById('reg-linkedin') as HTMLInputElement)?.value || '').trim();
+    const termsConsent = (document.getElementById('reg-terms-consent') as HTMLInputElement)?.checked === true;
 
     if (!name || !birthDate || !gender || !orientation) {
       await RondaDialog.alert({
         title: 'Datos Incompletos',
         message: 'Por favor completa tu nombre, fecha de nacimiento, género y a quién buscas conocer para crear tu cuenta.',
         icon: '📝'
+      });
+      return;
+    }
+    if (!termsConsent) {
+      await RondaDialog.alert({
+        title: 'Consentimiento Requerido',
+        message: 'Debes aceptar los términos y autorizar el tratamiento de tus datos personales (Ley 1581 de 2012) para crear tu cuenta.',
+        icon: '🔐',
+        type: 'alert'
       });
       return;
     }
@@ -1031,13 +1127,34 @@ function initApp() {
     const linkedinRaw = (document.getElementById('auth-wl-linkedin') as HTMLInputElement)?.value.trim();
     const phone = (document.getElementById('auth-wl-phone') as HTMLInputElement)?.value.trim();
     const email = (document.getElementById('auth-wl-email') as HTMLInputElement)?.value.trim();
+    const consent1581 = (document.getElementById('wl-terms-consent') as HTMLInputElement)?.checked === true;
 
-    // Solo Nombre, WhatsApp y Correo son indispensables para asegurar el lead
+    const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+    // Nombre, WhatsApp y Correo son indispensables para asegurar el lead
     if (!name || !phone || !email) {
       await RondaDialog.alert({
         title: 'Campos Obligatorios',
         message: 'Por favor ingresa tu nombre, WhatsApp y correo electrónico para unirte a la lista de espera.',
         icon: '📝'
+      });
+      return;
+    }
+    if (!EMAIL_RE.test(email)) {
+      await RondaDialog.alert({
+        title: 'Correo Inválido',
+        message: 'Ingresa una dirección de correo electrónico válida.',
+        icon: '⚠️',
+        type: 'alert'
+      });
+      return;
+    }
+    if (!consent1581) {
+      await RondaDialog.alert({
+        title: 'Consentimiento Requerido',
+        message: 'Debes autorizar el tratamiento de tus datos personales (Ley 1581 de 2012) para unirte a la lista de espera.',
+        icon: '🔐',
+        type: 'alert'
       });
       return;
     }
@@ -1063,6 +1180,7 @@ function initApp() {
         linkedin: normalizedLinkedin,
         whatsapp: phone,
         email,
+        consent1581: true,
         source: 'app_view_auth'
       });
 
@@ -1077,8 +1195,9 @@ function initApp() {
       if (!normalizedLinkedin && boostCard) {
         boostCard.style.display = 'block';
         const btnBoost = document.getElementById('btn-submit-boost-linkedin') as HTMLButtonElement | null;
-        btnBoost?.addEventListener('click', async () => {
-          const boostInput = document.getElementById('auth-wl-boost-linkedin') as HTMLInputElement | null;
+        if (btnBoost) {
+          btnBoost.onclick = async () => {
+            const boostInput = document.getElementById('auth-wl-boost-linkedin') as HTMLInputElement | null;
           const boostVal = boostInput?.value.trim() || '';
           if (!boostVal) return;
 
@@ -1104,11 +1223,12 @@ function initApp() {
             if (boostInput) boostInput.disabled = true;
             btnBoost.style.display = 'none';
           } catch (e) {
-            console.warn('Error al vincular LinkedIn posterior', e);
+            devWarn('Error al vincular LinkedIn posterior', e);
             btnBoost.disabled = false;
             btnBoost.textContent = 'Vincular';
           }
-        });
+        };
+        }
       }
     } catch (err: any) {
       await RondaDialog.alert({

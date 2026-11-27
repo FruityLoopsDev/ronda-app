@@ -770,6 +770,40 @@ export class DatabaseInterface {
     return event;
   }
 
+  // Helper de verificación de cuenta maestra SuperAdmin
+  isSuperAdmin(uid?: string, email?: string | null): boolean {
+    return email === 'cesar@ronda.uno' || uid === 'hVX2RL2xJhRFurJJsAgdyVIaDT53';
+  }
+
+  // ------------------------------------------------------------------
+  // Check-in seguro de asistentes (control de acceso en puerta).
+  // Toda la validación y escritura ocurren en backend vía Vercel API.
+  // El cliente nunca escribe directamente el estado definitivo de check-in.
+  // ------------------------------------------------------------------
+  async checkInAttendee(
+    eventId: string,
+    userId: string,
+    method: 'qr_scanner' | 'manual_entry' = 'manual_entry',
+    doorPaymentAuthorized: boolean = false
+  ): Promise<{ success: boolean; message: string }> {
+    if ((import.meta as any).env?.VITE_VERCEL_API_URL) {
+      try {
+        const { API } = await import('./api-client.js');
+        if (API.isConfigured) {
+          const result = await API.post<{ success: boolean; message: string }>(
+            '/api/checkin',
+            { eventId, userId, method, doorPaymentAuthorized }
+          );
+          return result;
+        }
+      } catch (err: any) {
+        // Re-lanzar errores de API para que el frontend los muestre al operador.
+        throw err;
+      }
+    }
+    throw new Error('VITE_VERCEL_API_URL no configurada. El check-in requiere el backend de Vercel.');
+  }
+
   // Registra el voto/like de un participante hacia otro.
   // Escribe en events/{eventId}/likes/{fromUid}_{toUid}: el prefijo del id
   // coincide con request.auth.uid, tal y como exigen las reglas de Firestore
@@ -1099,7 +1133,7 @@ export class DatabaseInterface {
   }
 
   // --- Waitlist (Lista de Espera) ---
-  async saveWaitlistEntry(entry: { name: string; linkedin?: string; whatsapp: string; email: string; interestZone?: string; source?: string }): Promise<void> {
+  async saveWaitlistEntry(entry: { name: string; linkedin?: string; whatsapp: string; email: string; interestZone?: string; source?: string; consent1581?: boolean }): Promise<void> {
     const data = cleanFirestoreData({
       ...entry,
       createdAt: new Date().toISOString()
