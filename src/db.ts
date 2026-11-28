@@ -183,12 +183,30 @@ export interface NightMenuCocktail {
   ingredients?: string;
 }
 
+/** Cóctel de la carta de cortesía (nombre + ingredientes). */
+export interface CourtesyDrink {
+  name: string;
+  ingredients: string;
+}
+
 /** Carta de la noche acordada con el local para un evento concreto. */
 export interface NightMenu {
   cocktails: NightMenuCocktail[];
   priceCop?: number;
   updatedAt?: string;
   updatedBy?: string;
+}
+
+/** Solicitud pendiente de cambio de carta de cortesía enviada al Superadmin. */
+export interface CourtesyMenuPending {
+  status: 'pending' | 'approved' | 'rejected';
+  requestedAt: string;
+  requestedBy: string;
+  proposedDrinks: CourtesyDrink[];
+  notes: string;
+  reviewedAt?: string;
+  reviewedBy?: string;
+  rejectionReason?: string;
 }
 
 export interface RondaEvent {
@@ -209,6 +227,10 @@ export interface RondaEvent {
   dayDate?: string;
   roundEndsAt?: number; // Timestamp (epoch ms) de fin de ronda activa
   menu?: NightMenu;    // Carta de la noche (cócteles de cortesía + precio)
+  /** Carta oficial vigente que ven sala y clientes hasta que se apruebe un cambio. */
+  courtesyDrinks?: CourtesyDrink[];
+  /** Solicitud pendiente de cambio de carta enviada al Superadmin. */
+  courtesyMenuPending?: CourtesyMenuPending;
 }
 
 export interface NightClosing {

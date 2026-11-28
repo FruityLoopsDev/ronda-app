@@ -383,7 +383,7 @@ export class SuperAdminController {
 
     switch (section) {
       case 'summary':
-        this.renderSummarySection(stage);
+        await this.renderSummarySection(stage);
         break;
       case 'venues':
         await this.venues.render(stage);
@@ -417,8 +417,9 @@ export class SuperAdminController {
   }
 
   // --- SECCIÓN 1: RESUMEN GENERAL ---
-  private renderSummarySection(stage: HTMLElement) {
+  private async renderSummarySection(stage: HTMLElement) {
     const venuesCount = Object.keys(DB.memoryDb?.venues || {}).length || 6;
+    const pendingRequests = await this.getPendingCourtesyRequests();
 
     stage.innerHTML = `
       <div style="display: flex; flex-direction: column; gap: 24px;">
@@ -523,6 +524,7 @@ export class SuperAdminController {
         </div>
 
       </div>
+      ${this.courtesyRequestsSummaryHtml(pendingRequests)}
     `;
 
     this.attachSummaryListeners();
@@ -533,6 +535,12 @@ export class SuperAdminController {
     // Cada módulo vive ahora en su propia sección: el Resumen solo enlaza.
     document.getElementById('sa-goto-kyc')?.addEventListener('click', () => void this.switchSection('kyc'));
     document.getElementById('sa-goto-treasury')?.addEventListener('click', () => void this.switchSection('treasury'));
+    document.querySelectorAll<HTMLElement>('[data-sa-courtesy-approve]').forEach((btn) => {
+      btn.addEventListener('click', () => void this.approveCourtesyRequest(btn.getAttribute('data-sa-courtesy-approve')!));
+    });
+    document.querySelectorAll<HTMLElement>('[data-sa-courtesy-reject]').forEach((btn) => {
+      btn.addEventListener('click', () => void this.rejectCourtesyRequest(btn.getAttribute('data-sa-courtesy-reject')!));
+    });
   }
 
   // --- SECCIÓN 2: BARES Y ANFITRIONES ---
@@ -1611,6 +1619,102 @@ export class SuperAdminController {
       this.showEventError(err?.message || 'No se pudo guardar la noche.');
     } finally {
       if (saveBtn) { saveBtn.disabled = false; saveBtn.textContent = '✓ Programar Noche en Firme'; }
+    }
+  }
+
+  // --- Solicitudes de Carta de Cortesía Pendientes ---
+
+  private async getPendingCourtesyRequests(): Promise<RondaEvent[]> {
+    const events = await DB.getAllEvents().catch(() => [] as RondaEvent[]);
+    return events.filter((e) => e.courtesyMenuPending?.status === 'pending');
+  }
+
+  private courtesyRequestsSummaryHtml(pending: RondaEvent[]): string {
+    if (pending.length === 0) return '';
+    const rows = pending
+      .map((e) => {
+        const p = e.courtesyMenuPending!;
+        const current = (e.courtesyDrinks || [])
+          .map((d) => `${escapeHtml(d.name)}: ${escapeHtml(d.ingredients)}`)
+          .join('; ') || '(ninguna)';
+        const proposed = p.proposedDrinks
+          .map((d) => `${escapeHtml(d.name)}: ${escapeHtml(d.ingredients)}`)
+          .join('; ');
+        const requested = new Date(p.requestedAt).toLocaleString('es-CO', {
+          day: 'numeric',
+          month: 'short',
+          hour: '2-digit',
+          minute: '2-digit',
+        });
+        return `<div style="display:flex;justify-content:space-between;align-items:center;background:rgba(240,168,48,.08);border:1px solid rgba(240,168,48,.25);border-radius:10px;padding:12px 14px;margin:0 0 10px;">
+          <div style="flex:1;">
+            <div style="font-size:11px;color:var(--humo);font-family:var(--font-mono);text-transform:uppercase;letter-spacing:.08em;margin-bottom:4px;">Solicitud de carta de cortesía</div>
+            <div style="font-size:12.5px;color:var(--papel);font-weight:700;margin-bottom:4px;">${escapeHtml(e.venueName || 'Local')} · ${escapeHtml(e.name || 'Evento')}</div>
+            <div style="font-size:10.5px;color:var(--humo);margin-bottom:6px;">
+              <span style="color:#F0A830;">🟡 ${escapeHtml(p.requestedBy || 'Admin Bar')}</span>
+              <span style="color:var(--humo);">· ${requested}</span>
+            </div>
+            <div style="font-size:11px;color:var(--humo);margin-bottom:2px;"><b style="color:var(--papel);">Actual:</b> <span style="color:var(--humo);">${current}</span></div>
+            <div style="font-size:11px;color:var(--humo);margin-bottom:2px;"><b style="color:var(--papel);">Propuesto:</b> <span style="color:var(--luz);">${proposed}</span></div>
+            ${p.notes
+              ? `<div style="font-size:10.5px;color:var(--humo);font-style:italic;margin-top:4px;">Nota: ${escapeHtml(p.notes)}</div>`
+              : ''}
+          </div>
+          <div style="display:flex;gap:8px;">
+            <button class="btn" data-sa-courtesy-approve="${escapeHtml(e.id)}" style="padding:6px 10px;font-size:11px;font-weight:700;border:1px solid #79D3AC;color:#79D3AC;background:transparent;border-radius:8px;">✅ Autorizar</button>
+            <button class="btn" data-sa-courtesy-reject="${escapeHtml(e.id)}" style="padding:6px 10px;font-size:11px;font-weight:700;border:1px solid var(--vino);color:var(--vino);background:transparent;border-radius:8px;">❌ Rechazar</button>
+          </div>
+        </div>`;
+      })
+      .join('');
+    return `<div style="margin-top:24px;padding:18px;border:1px solid rgba(240,168,48,.35);background:rgba(240,168,48,.08);border-radius:14px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+        <div style="font-size:11px;color:var(--luz);font-family:var(--font-mono);text-transform:uppercase;letter-spacing:.08em;font-weight:700;">Solicitudes de Carta de Cortesía Pendientes</div>
+        <span style="font-size:10.5px;color:#F0A830;font-weight:700;">${pending.length}</span>
+      </div>
+      ${rows}
+    </div>`;
+  }
+
+  private async approveCourtesyRequest(eventId: string): Promise<void> {
+    const event = await DB.getEvent(eventId);
+    if (!event || !event.courtesyMenuPending) return;
+    event.courtesyDrinks = event.courtesyMenuPending.proposedDrinks;
+    event.courtesyMenuPending.status = 'approved';
+    event.courtesyMenuPending.reviewedAt = new Date().toISOString();
+    event.courtesyMenuPending.reviewedBy = this.currentUser?.email || 'Superadmin';
+    try {
+      await DB.saveEvent(event);
+      notifications.showLegacyToast('✅ Carta de cortesía autorizada y publicada.');
+      if (this.currentSection === 'summary') await this.switchSection('summary');
+    } catch (err) {
+      console.error('[SuperAdmin] No se pudo autorizar la carta:', err);
+      notifications.showLegacyToast('❌ No se pudo autorizar la carta.');
+    }
+  }
+
+  private async rejectCourtesyRequest(eventId: string): Promise<void> {
+    const event = await DB.getEvent(eventId);
+    if (!event || !event.courtesyMenuPending) return;
+    const reason = await RondaDialog.prompt({
+      title: 'Rechazar solicitud',
+      message: 'Motivo del rechazo (se le notificará al local).',
+      icon: '⚠️',
+      confirmText: '✅ Confirmar rechazo',
+      cancelText: '✕ Cancelar'
+    });
+    if (reason === null || reason.trim() === '') return;
+    event.courtesyMenuPending.status = 'rejected';
+    event.courtesyMenuPending.reviewedAt = new Date().toISOString();
+    event.courtesyMenuPending.reviewedBy = this.currentUser?.email || 'Superadmin';
+    event.courtesyMenuPending.rejectionReason = reason.trim();
+    try {
+      await DB.saveEvent(event);
+      notifications.showLegacyToast('❌ Solicitud de carta rechazada.');
+      if (this.currentSection === 'summary') await this.switchSection('summary');
+    } catch (err) {
+      console.error('[SuperAdmin] No se pudo rechazar la solicitud:', err);
+      notifications.showLegacyToast('❌ No se pudo rechazar la solicitud.');
     }
   }
 

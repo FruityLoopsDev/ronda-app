@@ -659,6 +659,7 @@ export class HostAdminController {
     const event = this.currentEvent;
     const venue = this.activeVenue;
     const participantsCount = event?.participants?.length ?? 0;
+    const isPending = event?.courtesyMenuPending?.status === 'pending';
     const tablesCount = venue?.tablesCount || 12;
     const minDrinks = participantsCount * 1;
     const guaranteedRev = minDrinks * 22000;
@@ -781,6 +782,11 @@ export class HostAdminController {
                   <b style="color:var(--papel); display:block; margin-bottom:2px;">✓ Carta de Bienvenida Lista</b>
                   <span style="color:var(--humo);">Coctel de bienvenida: <i>${escapeHtml(menuSummary)}</i>.</span>
                 </div>
+                ${isPending ? `
+                <div style="background:rgba(240,168,48,.1); border-left:3px solid var(--luz); padding:10px 12px; border-radius:6px; font-size:12px; color:#F0A830; font-weight:700; font-family:var(--font-mono);">
+                  🟡 Solicitud de cambio de carta enviada a Superadmin. En espera de autorización.
+                </div>
+                ` : ''}
 
                 <div style="background:rgba(243,237,226,0.03); border-left:3px solid var(--humo); padding:10px 12px; border-radius:6px; font-size:12px;">
                   <b style="color:var(--papel); display:block; margin-bottom:2px;">📋 Aforo Verificado</b>
@@ -2757,59 +2763,130 @@ export class HostAdminController {
 
     const menu = normalizeNightMenu(event.menu);
     const price = event.price ?? menu.priceCop ?? DEFAULT_DRINK_PRICE_COP;
+    const pending = event.courtesyMenuPending;
+    const isPending = pending?.status === 'pending';
 
-    const wantsEdit = await RondaDialog.confirm({
-      title: 'Carta de la Noche',
-      message: buildNightMenuHtml(menu, price),
-      icon: '🍸',
-      html: true,
-      confirmText: '✏️ Ajustar Precio',
-      cancelText: '✓ Cerrar'
+    const overlay = document.createElement('div');
+    overlay.style.cssText = 'position:fixed;inset:0;z-index:10200;display:flex;align-items:center;justify-content:center;background:rgba(10,7,14,.88);backdrop-filter:blur(8px);padding:16px;font-family:var(--font-body,"Space Grotesk",sans-serif);';
+    overlay.innerHTML = `
+      <div style="max-width:470px;width:100%;background:#1a1120;border:1px solid rgba(240,168,48,.35);border-radius:24px;box-shadow:0 30px 70px rgba(0,0,0,.85);padding:24px 20px 20px;text-align:center;overflow:auto;max-height:88dvh;box-sizing:border-box;">
+        <div style="width:56px;height:56px;margin:0 auto 14px;border-radius:50%;background:rgba(240,168,48,.12);border:1.5px solid rgba(240,168,48,.4);display:flex;align-items:center;justify-content:center;font-size:25px;">🍸</div>
+        <h3 style="font-family:var(--font-display,'Bodoni Moda',serif);font-size:20px;font-weight:700;color:var(--papel,#f3ede2);margin:0 0 10px;letter-spacing:-.01em;">Carta de la Noche</h3>
+        ${isPending ? `<div style="margin:0 0 14px;padding:8px 10px;border-radius:8px;background:rgba(240,168,48,.12);border:1px solid rgba(240,168,48,.35);color:#F0A830;font-size:11.5px;font-weight:700;font-family:var(--font-mono);">🟡 Solicitud de cambio enviada a Superadmin. En espera de autorización.</div>` : ''}
+        <div id="ronda-menu-view" style="text-align:left;margin:0 0 16px;">${buildNightMenuHtml(menu, price)}</div>
+        <div id="ronda-menu-edit" style="text-align:left;margin:0 0 14px;display:none;">
+          <div style="font-size:11px;color:var(--humo,#8c8378);font-family:var(--font-mono);margin-bottom:8px;text-transform:uppercase;letter-spacing:.08em;">Editar cócteles de cortesía</div>
+          <input id="ronda-menu-name1" class="ronda-input" placeholder="Nombre Cóctel 1" value="${escapeHtml(menu.cocktails[0]?.name || '')}" style="width:100%;box-sizing:border-box;margin:0 0 8px;padding:9px 10px;border:1px solid var(--linea);border-radius:10px;background:#0e0a12;color:var(--papel);font-size:13px;">
+          <input id="ronda-menu-ing1" class="ronda-input" placeholder="Ingredientes Cóctel 1" value="${escapeHtml(menu.cocktails[0]?.ingredients || '')}" style="width:100%;box-sizing:border-box;margin:0 0 8px;padding:9px 10px;border:1px solid var(--linea);border-radius:10px;background:#0e0a12;color:var(--papel);font-size:13px;">
+          <input id="ronda-menu-name2" class="ronda-input" placeholder="Nombre Cóctel 2" value="${escapeHtml(menu.cocktails[1]?.name || '')}" style="width:100%;box-sizing:border-box;margin:0 0 8px;padding:9px 10px;border:1px solid var(--linea);border-radius:10px;background:#0e0a12;color:var(--papel);font-size:13px;">
+          <input id="ronda-menu-ing2" class="ronda-input" placeholder="Ingredientes Cóctel 2" value="${escapeHtml(menu.cocktails[1]?.ingredients || '')}" style="width:100%;box-sizing:border-box;margin:0 0 8px;padding:9px 10px;border:1px solid var(--linea);border-radius:10px;background:#0e0a12;color:var(--papel);font-size:13px;">
+          <input id="ronda-menu-notes" class="ronda-input" placeholder="Motivo / Nota para Superadmin (opcional)" value="${escapeHtml(pending?.notes || '')}" style="width:100%;box-sizing:border-box;margin:0 0 14px;padding:9px 10px;border:1px solid var(--linea);border-radius:10px;background:#0e0a12;color:var(--papel);font-size:13px;">
+        </div>
+        <div id="ronda-menu-actions-main" style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap;">
+          <button id="ronda-menu-close" class="btn" style="padding:10px 16px;font-size:12px;font-weight:700;border:1px solid var(--linea);color:var(--humo);background:transparent;border-radius:999px;">✓ Cerrar</button>
+          <button id="ronda-menu-price" class="btn" style="padding:10px 16px;font-size:12px;font-weight:700;border:1px solid var(--linea);color:var(--humo);background:transparent;border-radius:999px;">🏷️ Ajustar Precio</button>
+          <button id="ronda-menu-edit" class="btn ambar" style="padding:10px 16px;font-size:12px;font-weight:700;border:none;color:#14101a;background:var(--luz,#f0a830);border-radius:999px;">✏️ Editar Carta</button>
+        </div>
+        <div id="ronda-menu-actions-edit" style="display:flex;gap:10px;justify-content:center;margin-top:12px;display:none;">
+          <button id="ronda-menu-edit-cancel" class="btn" style="padding:10px 16px;font-size:12px;font-weight:700;border:1px solid var(--linea);color:var(--humo);background:transparent;border-radius:999px;">✕ Cancelar</button>
+          <button id="ronda-menu-edit-send" class="btn ambar" style="padding:10px 16px;font-size:12px;font-weight:700;border:none;color:#14101a;background:var(--luz,#f0a830);border-radius:999px;">🚀 Enviar a Superadmin</button>
+        </div>
+      </div>
+    `;
+    document.body.appendChild(overlay);
+
+    const $ = (id: string) => document.getElementById(id) as HTMLElement | null;
+    const viewEl = $('ronda-menu-view');
+    const editEl = $('ronda-menu-edit');
+    const mainActions = $('ronda-menu-actions-main');
+    const editActions = $('ronda-menu-actions-edit');
+
+    const closeModal = () => overlay.remove();
+
+    $('ronda-menu-close')?.addEventListener('click', closeModal);
+    overlay.addEventListener('click', (e) => { if ((e.target as HTMLElement) === overlay) closeModal(); });
+
+    $('ronda-menu-edit')?.addEventListener('click', () => {
+      viewEl!.style.display = 'none';
+      editEl!.style.display = 'block';
+      mainActions!.style.display = 'none';
+      editActions!.style.display = 'flex';
+      const n1 = $('ronda-menu-name1') as HTMLInputElement | null;
+      if (n1) n1.focus();
     });
-    if (!wantsEdit) return;
 
-    const raw = await RondaDialog.prompt({
-      title: 'Precio de la Consumición',
-      message: 'Valor acordado por cada consumición incluida en la entrada (COP).',
-      icon: '💵',
-      inputType: 'number',
-      defaultValue: String(price),
-      placeholder: '45000',
-      confirmText: '✓ Guardar Carta',
-      cancelText: '✕ Cancelar'
-    });
-    if (raw === null) return;
-
-    const newPrice = parseInt(raw.replace(/[^\d]/g, ''), 10);
-    if (!Number.isFinite(newPrice) || newPrice <= 0) {
-      await RondaDialog.alert({
-        title: 'Precio inválido',
-        message: 'Ingresa un valor mayor a cero, sin puntos ni símbolos (ej. 45000).',
-        icon: '⚠️',
-        type: 'danger'
+    $('ronda-menu-price')?.addEventListener('click', async () => {
+      closeModal();
+      const raw = await RondaDialog.prompt({
+        title: 'Precio de la Consumición',
+        message: 'Valor acordado por cada consumición incluida en la entrada (COP).',
+        icon: '💵',
+        inputType: 'number',
+        defaultValue: String(price),
+        placeholder: '45000',
+        confirmText: '✓ Guardar Carta',
+        cancelText: '✕ Cancelar'
       });
-      return;
-    }
+      if (raw === null) return;
+      const newPrice = parseInt(raw.replace(/[^\d]/g, ''), 10);
+      if (!Number.isFinite(newPrice) || newPrice <= 0) {
+        await RondaDialog.alert({ title: 'Precio inválido', message: 'Ingresa un valor mayor a cero, sin puntos ni símbolos (ej. 45000).', icon: '⚠️', type: 'danger' });
+        return;
+      }
+      event.price = newPrice;
+      event.priceFormatted = `$${newPrice.toLocaleString('es-CO')} COP`;
+      event.menu = { ...menu, priceCop: newPrice, updatedAt: new Date().toISOString(), updatedBy: this.currentUser?.uid || '' };
+      event.courtesyDrinks = menu.cocktails.map((c) => ({ name: c.name.trim(), ingredients: (c.ingredients || '').trim() }));
+      try {
+        await DB.saveEvent(event);
+        notifications.showLegacyToast(`✓ Carta guardada · $${newPrice.toLocaleString('es-CO')} COP por consumición.`);
+        const elPrice = document.getElementById('nn-price');
+        if (elPrice) elPrice.textContent = event.priceFormatted;
+        this.renderSectionContent(this.currentSection);
+      } catch (err) {
+        console.error('[HostAdmin] No se pudo guardar la carta:', err);
+        notifications.showLegacyToast('❌ No se pudo guardar la carta. Revisa tu conexión.');
+      }
+    });
 
-    event.price = newPrice;
-    event.priceFormatted = `$${newPrice.toLocaleString('es-CO')} COP`;
-    event.menu = {
-      ...menu,
-      priceCop: newPrice,
-      updatedAt: new Date().toISOString(),
-      updatedBy: this.currentUser?.uid || ''
-    };
+    $('ronda-menu-edit-cancel')?.addEventListener('click', () => {
+      viewEl!.style.display = 'block';
+      editEl!.style.display = 'none';
+      mainActions!.style.display = 'flex';
+      editActions!.style.display = 'none';
+    });
 
-    try {
-      await DB.saveEvent(event);
-      notifications.showLegacyToast(`✓ Carta guardada · $${newPrice.toLocaleString('es-CO')} COP por consumición.`);
-      const elPrice = document.getElementById('nn-price');
-      if (elPrice) elPrice.textContent = event.priceFormatted;
-      this.renderSectionContent(this.currentSection);
-    } catch (err) {
-      console.error('[HostAdmin] No se pudo guardar la carta:', err);
-      notifications.showLegacyToast('❌ No se pudo guardar la carta. Revisa tu conexión.');
-    }
+    $('ronda-menu-edit-send')?.addEventListener('click', async () => {
+      const n1 = $('ronda-menu-name1') as HTMLInputElement | null;
+      const i1 = $('ronda-menu-ing1') as HTMLInputElement | null;
+      const n2 = $('ronda-menu-name2') as HTMLInputElement | null;
+      const i2 = $('ronda-menu-ing2') as HTMLInputElement | null;
+      const notesEl = $('ronda-menu-notes') as HTMLInputElement | null;
+      const name1 = n1?.value.trim() || '';
+      const ing1 = i1?.value.trim() || '';
+      const name2 = n2?.value.trim() || '';
+      const ing2 = i2?.value.trim() || '';
+      if (!name1 || !ing1 || !name2 || !ing2) {
+        await RondaDialog.alert({ title: 'Datos incompletos', message: 'Completa nombre e ingredientes de ambos cócteles.', icon: '⚠️', type: 'danger' });
+        return;
+      }
+      closeModal();
+      event.courtesyMenuPending = {
+        status: 'pending',
+        requestedAt: new Date().toISOString(),
+        requestedBy: this.currentUser?.email || this.currentUser?.name || 'Admin Bar',
+        proposedDrinks: [{ name: name1, ingredients: ing1 }, { name: name2, ingredients: ing2 }],
+        notes: notesEl?.value.trim() || ''
+      };
+      try {
+        await DB.saveEvent(event);
+        notifications.showLegacyToast('✓ Propuesta de carta enviada a Superadmin.');
+        this.renderSectionContent(this.currentSection);
+      } catch (err) {
+        console.error('[HostAdmin] No se pudo enviar la propuesta:', err);
+        notifications.showLegacyToast('❌ No se pudo enviar la propuesta. Revisa tu conexión.');
+      }
+    });
   }
 
   private formatCop(n: number): string {
