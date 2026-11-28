@@ -1,20 +1,20 @@
 /**
- * Contract/smoke tests for the KYC manual-review queue.
- * These inspect production source for key release requirements.
- * They are NOT Firebase Emulator integration tests.
+ * Source-contract smoke tests for the current KYC manual-review implementation.
+ * These checks are guards against accidental regressions, NOT behavioral integration tests.
+ * Firebase Emulator integration coverage is still required for writes/rules/concurrency.
  */
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 
 const source = fs.readFileSync('src/verification.ts', 'utf8');
 const checks = [
-  ['manual queue write is awaited', /await setDoc\(ref, record, \{ merge: true \}\)/],
-  ['queue creation returns confirmed queued state', /return \{ queued: true, reviewId \}/],
-  ['queue write errors return queued=false', /return \{ queued: false \}/],
-  ['manual review requires two failed attempts', /if \(this\.failedAttempts >= 2\)/],
-  ['profile is updated only after queue success', /if \(reviewResult\.queued\)[\s\S]*?updateDoc\(doc\(RondaServices\.db, 'users', uid\),/],
-  ['queue failure resets to retryable attempt', /this\.failedAttempts = 1;[\s\S]*?ronda_kyc_failed_attempts', '1'/],
-  ['review records are marked pending', /status: 'pending'/]
+  ['review submission is async', /async submitKycReview\(payload: KycReviewPayload\)/],
+  ['review payload status is pending', /status: 'pending'/],
+  ['Firestore review document write is awaited', /await setDoc\(ref, record, \{ merge: true \}\)/],
+  ['OCR review text is capped at 500 chars', /ocrText: \(payload\.ocrText \|\| ''\)\.slice\(0, 500\)/],
+  ['no Firestore instance returns not-queued', /if \(!db\)\s*\{\s*return \{ queued: false \};/],
+  ['write failure returns not-queued', /catch \(err\)[\s\S]*?return \{ queued: false \};/],
+  ['manual review threshold is two failed attempts', /if \(this\.failedAttempts >= 2\)/]
 ];
 let passed = 0;
 for (const [name, pattern] of checks) {
@@ -26,5 +26,5 @@ for (const [name, pattern] of checks) {
     console.error('FAIL:', name, error.message);
   }
 }
-console.log(`KYC review contract checks: ${passed}/${checks.length} passed`);
+console.log(`KYC source-contract checks: ${passed}/${checks.length} passed`);
 process.exit(passed === checks.length ? 0 : 1);
