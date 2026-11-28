@@ -1,12 +1,15 @@
 import { onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut, getIdToken, setPersistence, browserSessionPersistence, sendPasswordResetEmail } from "firebase/auth";
 import { RondaServices } from "./firebase-config.js";
 import { DB, User } from "./db.js";
+import { devLog, devWarn } from "./utils.js";
 
 export class AuthService {
   currentUser: User | null;
 
   /** Perfil guardado localmente durante registro para evitar race condition con onAuthStateChanged */
   private _pendingProfile: User | null = null;
+  /** Datos provisionales de registro para blindar onAuthStateChanged contra sobrescritura vacía */
+  private _pendingRegistrationData: Partial<User> | null = null;
   private _persistencePromise: Promise<void> | null = null;
 
   constructor() {
@@ -37,17 +40,39 @@ export class AuthService {
                                 window.location.hostname === '127.0.0.1';
       if (isLocalOrEmulator) {
         await setPersistence(this._getAuth(), browserSessionPersistence);
-        console.log("[Auth] Persistencia en local establecida en sesión temporal (browserSessionPersistence).");
+        devLog("[Auth] Persistencia en local establecida en sesión temporal (browserSessionPersistence).");
       }
     } catch (e) {
-      console.warn("[Auth] No se pudo establecer browserSessionPersistence:", e);
+      devWarn("[Auth] No se pudo establecer browserSessionPersistence:", e);
     }
   }
 
   initAuthStateListener() {
     onAuthStateChanged(this._getAuth(), async (firebaseUser) => {
       if (firebaseUser) {
-        console.log("[Auth] Usuario de Firebase detectado:", firebaseUser.uid);
+        devLog("[Auth] Usuario de Firebase detectado:", firebaseUser.uid);
+
+        // Si hay un registro en curso, no releer Firestore ni crear perfil inicial vacío
+        if (this._pendingRegistrationData) {
+          devLog("[Auth] Registro en curso detectado en onAuthStateChanged. Blindando perfil contra sobrescritura...");
+          const profile: User = {
+            ...this._pendingRegistrationData,
+            uid: firebaseUser.uid,
+            role: 'client',
+            email: firebaseUser.email || '',
+            name: this._pendingRegistrationData.name || 'Anónimo',
+            birthDate: this._pendingRegistrationData.birthDate || '',
+            zodiacSign: this._pendingRegistrationData.zodiacSign || '',
+            age: this._pendingRegistrationData.age || 0,
+            gender: this._pendingRegistrationData.gender || '',
+            orientation: this._pendingRegistrationData.orientation || '',
+            isVerified: false,
+            stats: { roundsPlayed: 0, venuesVisited: 0, matchesCount: 0 }
+          } as User;
+          this._pendingProfile = profile;
+          this.currentUser = profile;
+          return;
+        }
 
         // Si registerWithEmail ya guardó el perfil, usarlo directamente
         // para evitar la race condition de Firestore read-after-write
@@ -55,20 +80,20 @@ export class AuthService {
           const profile = this._pendingProfile;
           this._pendingProfile = null;
           this.currentUser = profile;
-          console.log("[Auth] Usando perfil pendiente del registro (sin releer Firestore).");
+          devLog("[Auth] Usando perfil pendiente del registro (sin releer Firestore).");
           window.dispatchEvent(new CustomEvent('auth:login', { detail: profile }));
           return;
         }
 
         // Si ya tenemos el perfil cargado para este UID, no releer
         if (this.currentUser && this.currentUser.uid === firebaseUser.uid) {
-          console.log("[Auth] Perfil ya cargado, reemitiendo auth:login.");
+          devLog("[Auth] Perfil ya cargado, reemitiendo auth:login.");
           window.dispatchEvent(new CustomEvent('auth:login', { detail: this.currentUser }));
           return;
         }
         
         // Blindaje permanente para cuentas staff maestras (SuperAdmin)
-        const isMasterSuperAdmin = firebaseUser.email === 'cesar@ronda.uno' || firebaseUser.uid === 'hVX2RL2xJhRFurJJsAgdyVIaDT53';
+        const isMasterSuperAdmin = DB.isSuperAdmin(firebaseUser.uid, firebaseUser.email);
 
         let userProfile: User | null = null;
         try {
@@ -77,11 +102,11 @@ export class AuthService {
             new Promise<null>((resolve) => setTimeout(() => resolve(null), 2500))
           ]);
         } catch (err) {
-          console.warn("[Auth] Lectura de perfil en Firestore falló, activando fallback en memoria:", err);
+          devWarn("[Auth] Lectura de perfil en Firestore falló, activando fallback en memoria:", err);
         }
 
         if (!userProfile) {
-          console.warn("[Auth] No se encontró perfil en Firestore o tiempo agotado. Creando perfil inicial...");
+          devWarn("[Auth] No se encontró perfil en Firestore o tiempo agotado. Creando perfil inicial...");
           userProfile = {
             uid: firebaseUser.uid,
             name: isMasterSuperAdmin ? 'César Dela Croix' : (firebaseUser.displayName || ''),
@@ -92,26 +117,26 @@ export class AuthService {
             orientation: isMasterSuperAdmin ? 'straight' : ''
           } as User;
           
-          void DB.saveUser(userProfile).catch(e => console.warn('[Auth] Error guardando perfil en segundo plano:', e));
+          void DB.saveUser(userProfile).catch(e => devWarn('[Auth] Error guardando perfil en segundo plano:', e));
         } else if (isMasterSuperAdmin && userProfile.role !== 'superadmin') {
           // Auto-reparación permanente: elevar cuenta staff maestra si su rol fue degradado
-          console.log("[Auth] Restaurando rol superadmin para cuenta maestra...");
+          devLog("[Auth] Restaurando rol superadmin para cuenta maestra...");
           userProfile.role = 'superadmin';
           userProfile.email = 'cesar@ronda.uno';
           if (!userProfile.name) userProfile.name = 'César Dela Croix';
-          void DB.saveUser(userProfile).catch(e => console.warn('[Auth] Error elevando superadmin en segundo plano:', e));
+          void DB.saveUser(userProfile).catch(e => devWarn('[Auth] Error elevando superadmin en segundo plano:', e));
         }
         
         this.currentUser = userProfile;
         
         if (userProfile.role === 'client' && (!userProfile.name || !userProfile.gender || !userProfile.orientation)) {
-          console.log("[Auth] Perfil incompleto para cliente. Mostrando modal...");
+          devLog("[Auth] Perfil incompleto para cliente. Mostrando modal...");
           window.dispatchEvent(new CustomEvent('auth:needsProfile', { detail: userProfile }));
         } else {
           window.dispatchEvent(new CustomEvent('auth:login', { detail: userProfile }));
         }
       } else {
-        console.log("[Auth] Ningún usuario autenticado en Firebase.");
+        devLog("[Auth] Ningún usuario autenticado en Firebase.");
         this.currentUser = null;
         this._pendingProfile = null;
         window.dispatchEvent(new Event('auth:logout'));
@@ -120,7 +145,7 @@ export class AuthService {
   }
 
   async loginWithEmail(email: string, password: string) {
-    console.log(`[Auth] Login intent: ${email}`);
+    devLog(`[Auth] Login intent: ${email}`);
     try {
       if (this._persistencePromise) await this._persistencePromise;
       await signInWithEmailAndPassword(this._getAuth(), email, password);
@@ -150,10 +175,10 @@ export class AuthService {
     if (!cleanEmail) {
       throw new Error('Por favor, ingresa tu correo electrónico.');
     }
-    console.log('[Auth] Solicitando restablecimiento de contraseña para:', cleanEmail);
+    devLog('[Auth] Solicitando restablecimiento de contraseña para:', cleanEmail);
     try {
       await sendPasswordResetEmail(this._getAuth(), cleanEmail);
-      console.log('[Auth] Enlace de recuperación enviado exitosamente a:', cleanEmail);
+      devLog('[Auth] Enlace de recuperación enviado exitosamente a:', cleanEmail);
     } catch (error: any) {
       console.error('[Auth] Error al enviar restablecimiento:', error);
       const code = error?.code;
@@ -169,7 +194,9 @@ export class AuthService {
   }
 
   async registerWithEmail(email: string, password: string, profileData: Partial<User>) {
-    console.log(`[Auth] Register intent: ${email}`);
+    devLog(`[Auth] Register intent: ${email}`);
+    // Blindar contra race condition de onAuthStateChanged antes de la llamada de red
+    this._pendingRegistrationData = profileData;
     try {
       if (this._persistencePromise) await this._persistencePromise;
       const userCredential = await createUserWithEmailAndPassword(this._getAuth(), email, password);
@@ -203,15 +230,16 @@ export class AuthService {
           newProfile.founderNumber = usersCount + 1;
         }
       } catch (e) {
-        console.warn('[Auth] No se pudo evaluar membresía fundadora:', e);
+        devWarn('[Auth] No se pudo evaluar membresía fundadora:', e);
       }
 
       // Guardar localmente ANTES de Firestore para ganarle a onAuthStateChanged
       this._pendingProfile = newProfile;
       this.currentUser = newProfile;
+      this._pendingRegistrationData = null;
 
       await DB.saveUser(newProfile);
-      console.log("[Auth] Registro y perfil creados exitosamente.");
+      devLog("[Auth] Registro y perfil creados exitosamente.");
 
       // Si onAuthStateChanged ya se disparó y consumió _pendingProfile, bien.
       // Si no, emitimos auth:login explícitamente.
@@ -223,6 +251,7 @@ export class AuthService {
       return newProfile;
     } catch (error: any) {
       this._pendingProfile = null;
+      this._pendingRegistrationData = null;
       console.error("Error durante el registro:", error);
 
       const code = error?.code || '';

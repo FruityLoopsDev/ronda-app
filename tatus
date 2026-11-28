@@ -1,0 +1,11 @@
+  feat/admin-host-workspace        [m 085ccd4 [[34morigin/feat/admin-host-workspace[m] chore(graphify): actualizar grafo de conocimiento AST tras recuperacion
+  feat/engine-mem-rr-v2            [m 94100b3 test(kyc): harness local aislado de verificacion facial (selfie vs documento)
+  feat/kyc-face-verify             [m f35a309 [[34morigin/feat/kyc-face-verify[m: ahead 7] chore(prod): plan 100% produccion - purga BD, backup, blindajes build/CI
+  main                             [m 7d19541 [[34morigin/main[m] feat: add growth launch documentation, avatars, and social media assets
+  rescue/2026-10-27-cline-stash    [m 514e099 On v0/maxiapp-recipe-to-cart: cline restore transaction 1aecd7e0-946d-4ba9-be07-0b98265d667c
+  rescue/2026-10-27-cline-untracked[m f8b95e8 untracked files on v0/maxiapp-recipe-to-cart: aadcc64 docs/chore: plan Fase 16 y 17 para Cline, reemplazo citas rapidas y humanizacion de copy
+  rescue/2026-10-27-main           [m 0ff28ca feat(auth): hacer opcional el perfil de linkedin en registro y perfil de usuario
+  rescue/2026-10-27-wip-stash      [m ddd52da WIP on main: ef77602 feat(pagos): widget Wompi con fallback Nequi, docs de agentes y limpieza functions/
+  rescue/2026-10-27-wip-untracked  [m ddc9d04 untracked files on main: ef77602 feat(pagos): widget Wompi con fallback Nequi, docs de agentes y limpieza functions/
+* [32msecurity/remediation-p0          [m 7d19541 feat: add growth launch documentation, avatars, and social media assets
+  v0/maxiapp-recipe-to-cart        [m 0ff28ca [[34morigin/v0/maxiapp-recipe-to-cart[m] feat(auth): hacer opcional el perfil de linkedin en registro y perfil de usuario

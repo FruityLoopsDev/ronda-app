@@ -45,7 +45,9 @@ class ApiClient {
       }
 
       if (!response.ok) {
-        throw new Error(responseData.error?.message || responseData.error || responseData.message || `HTTP error! status: ${response.status}`);
+        const err: any = new Error(responseData.error?.message || responseData.error || responseData.message || `HTTP error! status: ${response.status}`);
+        err.statusCode = response.status;
+        throw err;
       }
 
       return responseData as T;

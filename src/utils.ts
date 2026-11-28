@@ -45,6 +45,11 @@ export function generateCalendarEventUrl(title: string, description: string, loc
   return `https://calendar.google.com/calendar/render?action=TEMPLATE&text=${encodeURIComponent(title)}&dates=${start}/${end}&details=${encodeURIComponent(description)}&location=${encodeURIComponent(location)}`;
 }
 
+/** Logger solo en desarrollo: evita ruido de console en builds de producción. */
+const _isDev = typeof import.meta !== 'undefined' && (import.meta as any).env && (import.meta as any).env.DEV === true;
+export const devLog = (...args: any[]): void => { if (_isDev) console.log(...args); };
+export const devWarn = (...args: any[]): void => { if (_isDev) console.warn(...args); };
+
 export function escapeHtml(s: string | null | undefined): string {
   if (s == null) return '';
   return String(s).replace(/[&<>"']/g, (c) => ({

@@ -1,9 +1,9 @@
-import { DB, User, Scout, Host, Reservation } from './db.js';
+import { DB, User, Scout, Host, Reservation, RondaEvent, Venue } from './db.js';
 import { RondaDialog } from './dialog.js';
 import { Auth } from './auth.js';
 import { escapeHtml } from './utils.js';
-import { collection, query, where, getDocs, doc, setDoc, updateDoc, deleteDoc, limit, getCountFromServer, onSnapshot } from 'firebase/firestore';
-import type { Unsubscribe } from 'firebase/firestore';
+import notifications from './notifications.js';
+import { collection, query, where, getDocs, doc, setDoc, updateDoc, deleteDoc, limit, getCountFromServer } from 'firebase/firestore';
 import { RondaServices } from './firebase-config.js';
 import { renderRondaFooter } from './footer.js';
 import { APP_VERSION } from './version.js';
@@ -40,13 +40,21 @@ export class SuperAdminController {
   private readonly kyc = new KycPanel();
   private readonly treasury = new TreasuryPanel({ navigate: (section) => void this.switchSection(section) });
   private readonly venues = new VenuesPanel();
-  private bookingsUnsubscribe: Unsubscribe | null = null;
-  private summaryBookingsUnsubscribe: Unsubscribe | null = null;
-  private liveBookings: { user: User; reservation: Reservation }[] = [];
 
   // --- T-8.2: Tokens de inversión Pista Privada FFF ---
   private tokens: InvestToken[] = [];
   private tokensLoading = false;
+
+  // Referencia al stage de la sección de eventos para poder refrescar tras guardar una noche.
+  private eventsStage: HTMLElement | null = null;
+  private eventModalInjected = false;
+
+  // --- Sincronización en tiempo real (onSnapshot) ---
+  private liveEvents: RondaEvent[] = [];
+  private eventsReady: Promise<void> | null = null;
+  private liveBookings: { user: User; reservation: Reservation }[] = [];
+  private bookingsReady: Promise<void> | null = null;
+  private bookingsStage: HTMLElement | null = null;
 
   constructor() {}
 
@@ -55,7 +63,41 @@ export class SuperAdminController {
     this.currentUser = user || Auth.currentUser;
     this.setupShellNavigation();
     renderRondaFooter();
+    // Arranca la escucha global de noches: mantiene el panel en vivo y publica
+    // la proyección `public_events` que alimenta la cartelera del cliente.
+    void this.ensureEventsSubscription();
     await this.switchSection('summary');
+  }
+
+  private ensureEventsSubscription(): Promise<void> {
+    if (this.eventsReady) return this.eventsReady;
+    this.eventsReady = new Promise<void>((resolve) => {
+      let first = true;
+      DB.subscribeToAllEvents((events, changed) => {
+        this.liveEvents = events;
+        if (changed.length > 0) void DB.syncPublicEvents(changed);
+        if (first) { first = false; resolve(); return; }
+        if (this.currentSection === 'events' && this.eventsStage?.isConnected) {
+          void this.renderEventsSection(this.eventsStage);
+        }
+      }, () => { if (first) { first = false; resolve(); } });
+    });
+    return this.eventsReady;
+  }
+
+  private ensureBookingsSubscription(): Promise<void> {
+    if (this.bookingsReady) return this.bookingsReady;
+    this.bookingsReady = new Promise<void>((resolve) => {
+      let first = true;
+      DB.subscribeToAllBookings((bookings) => {
+        this.liveBookings = bookings;
+        if (first) { first = false; resolve(); return; }
+        if (this.currentSection === 'bookings' && this.bookingsStage?.isConnected) {
+          void this.renderBookingsSection(this.bookingsStage);
+        }
+      }, () => { if (first) { first = false; resolve(); } });
+    });
+    return this.bookingsReady;
   }
 
   // Configura navegación lateral, menú móvil, selector de portal y logout único
@@ -130,15 +172,6 @@ export class SuperAdminController {
 
   // Cambia la vista activa del SuperAdmin
   public async switchSection(section: AdminSection): Promise<void> {
-    if (section !== 'bookings' && this.bookingsUnsubscribe) {
-      this.bookingsUnsubscribe();
-      this.bookingsUnsubscribe = null;
-      this.liveBookings = [];
-    }
-    if (section !== 'summary' && this.summaryBookingsUnsubscribe) {
-      this.summaryBookingsUnsubscribe();
-      this.summaryBookingsUnsubscribe = null;
-    }
     this.currentSection = section;
 
     // Actualizar clase activa en el menú lateral
@@ -168,7 +201,7 @@ export class SuperAdminController {
         titleEl.textContent = 'Resumen General';
         subtitleEl.textContent = 'Indicadores clave del ecosistema y accesos directos a los módulos operativos.';
         actionsEl.innerHTML = `
-          <button class="btn ambar" id="sa-header-refresh-summary" style="font-size: 11.5px; padding: 8px 16px; font-weight: 700;">
+          <button class="btn ambar" id="sa-header-refresh-summary" style="font-size: 11.5px; padding: 8px 16px; font-weight: 700; width: auto; flex: 0 0 auto; white-space: nowrap;">
             ↻ Actualizar
           </button>
         `;
@@ -187,9 +220,9 @@ export class SuperAdminController {
 
       case 'kyc':
         titleEl.textContent = 'Verificación KYC';
-        subtitleEl.textContent = 'Cola de revisión manual para casos existentes. La captura biométrica está pausada durante el piloto.';
+        subtitleEl.textContent = 'Cola prioritaria de verificación manual: selfie vs documento y validación del umbral biométrico.';
         actionsEl.innerHTML = `
-          <button class="btn" id="sa-kyc-refresh" style="font-size: 11.5px; padding: 8px 16px; background: rgba(243,237,226,0.06); border: 1px solid var(--linea); color: var(--papel);">
+          <button class="btn" id="sa-kyc-refresh" style="font-size: 11.5px; padding: 8px 16px; background: rgba(243,237,226,0.06); border: 1px solid var(--linea); color: var(--papel); width: auto; flex: 0 0 auto; white-space: nowrap;">
             ↻ Actualizar cola
           </button>
         `;
@@ -198,7 +231,7 @@ export class SuperAdminController {
             ● Revisión manual · Tier 2
           </span>
           <span style="font-size: 10.5px; color: var(--humo); font-family: var(--font-mono);">
-            Aprobar eleva al usuario a Tier 2; la reserva piloto no depende del KYC
+            Aprobar eleva al usuario a Tier 2 y desbloquea reservas
           </span>
         `;
         document.getElementById('sa-kyc-refresh')?.addEventListener('click', () => void this.kyc.refresh());
@@ -208,7 +241,7 @@ export class SuperAdminController {
         titleEl.textContent = 'Liquidaciones B2B & Tesorería';
         subtitleEl.textContent = 'Gestión de comisiones para Scouts de expansión y Hosters de sala, con bloqueo fiscal por RUT y PILA.';
         actionsEl.innerHTML = `
-          <button class="btn" id="sa-liq-refresh" style="font-size: 11.5px; padding: 8px 16px; background: rgba(243,237,226,0.06); border: 1px solid var(--linea); color: var(--papel);">
+          <button class="btn" id="sa-liq-refresh" style="font-size: 11.5px; padding: 8px 16px; background: rgba(243,237,226,0.06); border: 1px solid var(--linea); color: var(--papel); width: auto; flex: 0 0 auto; white-space: nowrap;">
             ↻ Actualizar
           </button>
         `;
@@ -250,10 +283,11 @@ export class SuperAdminController {
         titleEl.textContent = 'Noches y Eventos';
         subtitleEl.textContent = 'Programación de citas Speed Dating, aforos vendidos y orquestación del motor MEM-RR.';
         actionsEl.innerHTML = `
-          <button class="btn ambar" id="sa-btn-new-event" style="font-size: 11.5px; padding: 8px 16px; font-weight: 700;">
+          <button class="btn ambar sa-btn-open-new-event" id="sa-btn-header-new-event" style="font-size: 11.5px; padding: 8px 16px; font-weight: 700; width: auto; flex: 0 0 auto; white-space: nowrap;">
             + Programar Noche
           </button>
         `;
+        document.getElementById('sa-btn-header-new-event')?.addEventListener('click', () => void this.openCreateEventModal());
         filtersEl.innerHTML = `
           <select class="ronda-input" style="margin-bottom:0; max-width:190px; font-size:11.5px; padding:6px 10px;">
             <option value="upcoming">Próximas noches</option>
@@ -268,7 +302,7 @@ export class SuperAdminController {
         titleEl.textContent = 'Reservas y Asistentes';
         subtitleEl.textContent = 'Comprobantes de pago Nequi, estado de verificación de identidad y control de acceso.';
         actionsEl.innerHTML = `
-          <button class="btn" id="sa-btn-export-bookings" style="font-size: 11.5px; padding: 8px 16px; background: rgba(243,237,226,0.06); border: 1px solid var(--linea); color: var(--papel);">
+          <button class="btn" id="sa-btn-export-bookings" style="font-size: 11.5px; padding: 8px 16px; background: rgba(243,237,226,0.06); border: 1px solid var(--linea); color: var(--papel); width: auto; flex: 0 0 auto; white-space: nowrap;">
             📥 Exportar Asistentes
           </button>
         `;
@@ -286,7 +320,7 @@ export class SuperAdminController {
         titleEl.textContent = 'Lista de Espera';
         subtitleEl.textContent = 'Demanda acumulada por zonas para apertura y balanceo de nuevas fechas.';
         actionsEl.innerHTML = `
-          <button class="btn ambar" id="sa-btn-notify-waitlist" style="font-size: 11.5px; padding: 8px 16px; font-weight: 700;">
+          <button class="btn ambar" id="sa-btn-notify-waitlist" style="font-size: 11.5px; padding: 8px 16px; font-weight: 700; width: auto; flex: 0 0 auto; white-space: nowrap;">
             📢 Notificar Nueva Fecha
           </button>
         `;
@@ -312,7 +346,7 @@ export class SuperAdminController {
         titleEl.textContent = 'Métricas y Finanzas';
         subtitleEl.textContent = 'Desglose analítico de las 4 líneas de ingresos, márgenes de liquidación y retención.';
         actionsEl.innerHTML = `
-          <button class="btn ambar" id="sa-btn-download-report" style="font-size: 11.5px; padding: 8px 16px; font-weight: 700;">
+          <button class="btn ambar" id="sa-btn-download-report" style="font-size: 11.5px; padding: 8px 16px; font-weight: 700; width: auto; flex: 0 0 auto; white-space: nowrap;">
             📊 Descargar Reporte
           </button>
         `;
@@ -329,7 +363,7 @@ export class SuperAdminController {
         titleEl.textContent = 'Configuración del Sistema';
         subtitleEl.textContent = 'Parámetros del motor MEM-RR, reglas de acceso KYC y pasarela de pago.';
         actionsEl.innerHTML = `
-          <button class="btn ambar" id="sa-btn-save-settings" style="font-size: 11.5px; padding: 8px 18px; font-weight: 700;">
+          <button class="btn ambar" id="sa-btn-save-settings" style="font-size: 11.5px; padding: 8px 18px; font-weight: 700; width: auto; flex: 0 0 auto; white-space: nowrap;">
             💾 Guardar Cambios
           </button>
         `;
@@ -349,7 +383,7 @@ export class SuperAdminController {
 
     switch (section) {
       case 'summary':
-        this.renderSummarySection(stage);
+        await this.renderSummarySection(stage);
         break;
       case 'venues':
         await this.venues.render(stage);
@@ -383,8 +417,9 @@ export class SuperAdminController {
   }
 
   // --- SECCIÓN 1: RESUMEN GENERAL ---
-  private renderSummarySection(stage: HTMLElement) {
+  private async renderSummarySection(stage: HTMLElement) {
     const venuesCount = Object.keys(DB.memoryDb?.venues || {}).length || 6;
+    const pendingRequests = await this.getPendingCourtesyRequests();
 
     stage.innerHTML = `
       <div style="display: flex; flex-direction: column; gap: 24px;">
@@ -452,8 +487,8 @@ export class SuperAdminController {
             <div style="display: flex; align-items: center; gap: 12px; background: rgba(243,237,226,0.03); padding: 12px 14px; border-radius: 10px; border: 1px solid rgba(243,237,226,0.08);">
               <span style="font-size: 20px;">🛡️</span>
               <div>
-                <b style="font-size: 12px; color: var(--papel); display: block;">Verificación biométrica</b>
-                <span style="font-size: 10px; color: var(--luz); font-family: var(--font-mono);">⏸ Pausada durante piloto de reservas</span>
+                <b style="font-size: 12px; color: var(--papel); display: block;">Biometría & OCR</b>
+                <span style="font-size: 10px; color: #79D3AC; font-family: var(--font-mono);">● MediaPipe + Tesseract</span>
               </div>
             </div>
 
@@ -489,35 +524,31 @@ export class SuperAdminController {
         </div>
 
       </div>
+      ${this.courtesyRequestsSummaryHtml(pendingRequests)}
     `;
 
     this.attachSummaryListeners();
     void this.loadRealMetrics();
-
-    const liveBookingsQuery = query(
-      collection(RondaServices.db, 'users'),
-      where('activeReservation.status', 'in', ['confirmed', 'checked_in'])
-    );
-    if (this.summaryBookingsUnsubscribe) this.summaryBookingsUnsubscribe();
-    this.summaryBookingsUnsubscribe = onSnapshot(liveBookingsQuery, (snapshot) => {
-      if (this.currentSection !== 'summary') return;
-      const subEl = document.getElementById('sa-metric-b2c-sub');
-      if (subEl) subEl.textContent = `${snapshot.size} reservas confirmadas · sincronización en vivo`;
-    }, (error) => {
-      console.error('[SuperAdmin] Error sincronizando KPI de reservas:', error);
-    });
   }
 
   private attachSummaryListeners() {
     // Cada módulo vive ahora en su propia sección: el Resumen solo enlaza.
     document.getElementById('sa-goto-kyc')?.addEventListener('click', () => void this.switchSection('kyc'));
     document.getElementById('sa-goto-treasury')?.addEventListener('click', () => void this.switchSection('treasury'));
+    document.querySelectorAll<HTMLElement>('[data-sa-courtesy-approve]').forEach((btn) => {
+      btn.addEventListener('click', () => void this.approveCourtesyRequest(btn.getAttribute('data-sa-courtesy-approve')!));
+    });
+    document.querySelectorAll<HTMLElement>('[data-sa-courtesy-reject]').forEach((btn) => {
+      btn.addEventListener('click', () => void this.rejectCourtesyRequest(btn.getAttribute('data-sa-courtesy-reject')!));
+    });
   }
 
   // --- SECCIÓN 2: BARES Y ANFITRIONES ---
   // --- SECCIÓN 3: NOCHES Y EVENTOS ---
   private async renderEventsSection(stage: HTMLElement) {
-    const events = await DB.getAllEvents();
+    this.eventsStage = stage;
+    await this.ensureEventsSubscription();
+    const events = this.liveEvents;
     const upcomingEvents = events.filter(e => e.status !== 'completed' && e.status !== 'cancelled');
     const nextEvent = upcomingEvents[0];
     const totalSold = events.reduce((acc, e) => acc + (e.participants?.length || 0), 0);
@@ -546,7 +577,7 @@ export class SuperAdminController {
         <div style="background:rgba(20,15,26,0.8); border:1px solid var(--linea); border-radius:16px; padding:22px;">
           <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:16px; flex-wrap:wrap; gap:10px;">
             <h4 style="font-family:var(--font-display); font-size:16px; color:var(--papel); margin:0;">Calendario de Noches Programadas (${events.length})</h4>
-            <button id="sa-btn-new-event" class="btn ambar" style="font-size:11px; font-weight:700; padding:6px 14px;">+ Nueva Noche</button>
+            <button id="sa-btn-card-new-event" class="btn ambar sa-btn-open-new-event" style="font-size:11px; font-weight:700; padding:6px 14px; width:auto; flex:0 0 auto; white-space:nowrap;">+ Nueva Noche</button>
           </div>
           
           <div style="display:flex; flex-direction:column; gap:12px;">
@@ -570,7 +601,7 @@ export class SuperAdminController {
                 </div>
                 <div style="display:flex; align-items:center; gap:10px;">
                   <span style="font-size:10.5px; font-family:var(--font-mono); color:#79D3AC; background:rgba(121,211,172,0.1); padding:4px 10px; border-radius:999px;">${e.status || 'Activa'}</span>
-                  <a href="/admin.html" class="btn ambar" style="font-size:11px; padding:7px 14px; text-decoration:none; font-weight:700;">Control en Sala</a>
+                  <a href="/admin.html" class="btn ambar" style="font-size:11px; padding:7px 14px; text-decoration:none; font-weight:700; width:auto; flex:0 0 auto; white-space:nowrap; display:inline-flex; align-items:center;">Control en Sala</a>
                 </div>
               </div>
             `).join('')}
@@ -579,36 +610,14 @@ export class SuperAdminController {
       </div>
     `;
 
-    document.getElementById('sa-btn-new-event')?.addEventListener('click', async () => {
-      await RondaDialog.alert({
-        title: 'Nueva Noche Speed Dating',
-        message: 'Para habilitar una nueva noche, selecciona el venue aliado y confirma la disponibilidad de las 12 mesas.',
-        icon: '🍸'
-      });
-    });
+    document.getElementById('sa-btn-card-new-event')?.addEventListener('click', () => void this.openCreateEventModal());
   }
 
   // --- SECCIÓN 4: RESERVAS Y ASISTENTES ---
-  private async renderBookingsSection(
-    stage: HTMLElement,
-    liveBookings?: { user: User; reservation: Reservation }[]
-  ) {
-    const bookingsQuery = query(
-      collection(RondaServices.db, 'users'),
-      where('activeReservation.status', 'in', ['confirmed', 'checked_in'])
-    );
-
-    if (liveBookings) {
-      this.liveBookings = liveBookings;
-    } else if (!this.bookingsUnsubscribe && this.liveBookings.length === 0) {
-      const initial = await getDocs(bookingsQuery);
-      this.liveBookings = initial.docs.map(d => {
-        const user = { uid: d.id, ...(d.data() as any) } as User;
-        return { user, reservation: user.activeReservation! };
-      }).filter(b => Boolean(b.reservation));
-    }
-    if (this.currentSection !== 'bookings' || !stage.isConnected) return;
-    const allBookings = this.liveBookings;
+  private async renderBookingsSection(stage: HTMLElement) {
+    this.bookingsStage = stage;
+    await this.ensureBookingsSubscription();
+    const allBookings: { user: User; reservation: Reservation }[] = this.liveBookings;
 
     stage.innerHTML = `
       <div style="display:flex; flex-direction:column; gap:20px;">
@@ -655,10 +664,10 @@ export class SuperAdminController {
                       ${escapeHtml(b.reservation.venueName)} · ${escapeHtml(b.reservation.dayDate)}
                     </td>
                     <td style="padding:14px 16px;">
-                      <span style="font-size:10.5px; font-family:var(--font-mono); color:#79D3AC; background:rgba(121,211,172,0.1); padding:2px 8px; border-radius:999px;">${b.user.paymentPending ? '⚠️ Pendiente Puerta' : `✅ ${b.user.paymentMethod || 'Pagado'}`}</span>
+                      <span style="font-size:10.5px; font-family:var(--font-mono); color:#79D3AC; background:rgba(121,211,172,0.1); padding:2px 8px; border-radius:999px;">${b.user.paymentPending ? '⚠️ Pendiente Puerta' : '✅ Pagado Wompi'}</span>
                     </td>
                     <td style="padding:14px 16px;">
-                      <span style="font-size:10.5px; font-family:var(--font-mono); color:var(--luz); background:rgba(240,168,48,0.1); padding:2px 8px; border-radius:999px;">${(b.user.trustTier ?? (b.user.isVerified ? 2 : 0)) >= 2 ? '🛡️ Tier 2 verificado' : (b.user.trustTier ?? 0) >= 1 ? 'Tier 1 básico' : '⏸ Identidad pendiente · piloto'}</span>
+                      <span style="font-size:10.5px; font-family:var(--font-mono); color:var(--luz); background:rgba(240,168,48,0.1); padding:2px 8px; border-radius:999px;">🛡️ Tier ${b.user.trustTier || 1}</span>
                     </td>
                     <td style="padding:14px 16px; text-align:right;">
                       <span style="font-size:10.5px; font-family:var(--font-mono); color:${b.user.checkedIn ? '#79D3AC' : 'var(--humo)'};">${b.user.checkedIn ? '✅ En Sala' : '⏳ Esperando'}</span>
@@ -675,21 +684,6 @@ export class SuperAdminController {
     document.getElementById('sa-btn-export-bookings')?.addEventListener('click', () => {
       alert('Generando archivo CSV para personal en puerta...');
     });
-
-    if (!this.bookingsUnsubscribe) {
-      this.bookingsUnsubscribe = onSnapshot(bookingsQuery, (snapshot) => {
-        const updated = snapshot.docs.map(d => {
-          const user = { uid: d.id, ...(d.data() as any) } as User;
-          return { user, reservation: user.activeReservation! };
-        }).filter(b => Boolean(b.reservation));
-        this.liveBookings = updated;
-        if (this.currentSection === 'bookings' && stage.isConnected) {
-          void this.renderBookingsSection(stage, updated);
-        }
-      }, (error) => {
-        console.error('[SuperAdmin] Error sincronizando reservas en vivo:', error);
-      });
-    }
   }
 
   // --- SECCIÓN 5: LISTA DE ESPERA ---
@@ -765,21 +759,21 @@ export class SuperAdminController {
             Cambia el rol del usuario activo en memoria para auditar y verificar cualquier perfil sin reiniciar la sesión:
           </p>
           <div style="display: flex; gap: 10px; flex-wrap: wrap;">
-            <button class="btn ambar sa-set-role" data-role="superadmin" style="font-size: 11px; padding: 10px 16px; font-weight: 700;">👑 Rol: Super Admin</button>
-            <button class="btn sa-set-role" data-role="sales" style="font-size: 11px; padding: 10px 16px; background: rgba(0,0,0,0.3); border-color: var(--luz); color: var(--luz);">💼 Rol: Vendedor (Sales)</button>
-            <button class="btn sa-set-role" data-role="admin" style="font-size: 11px; padding: 10px 16px; background: rgba(0,0,0,0.3); border-color: var(--linea);">🏢 Rol: Anfitrión Bar</button>
-            <button class="btn sa-set-role" data-role="client" style="font-size: 11px; padding: 10px 16px; background: rgba(0,0,0,0.3); border-color: var(--linea);">🍸 Rol: Cliente / Usuario</button>
+            <button class="btn ambar sa-set-role" data-role="superadmin" style="font-size: 11px; padding: 10px 16px; font-weight: 700; width: auto; flex: 0 0 auto; white-space: nowrap;">👑 Rol: Super Admin</button>
+            <button class="btn sa-set-role" data-role="sales" style="font-size: 11px; padding: 10px 16px; background: rgba(0,0,0,0.3); border-color: var(--luz); color: var(--luz); width: auto; flex: 0 0 auto; white-space: nowrap;">💼 Rol: Vendedor (Sales)</button>
+            <button class="btn sa-set-role" data-role="admin" style="font-size: 11px; padding: 10px 16px; background: rgba(0,0,0,0.3); border-color: var(--linea); width: auto; flex: 0 0 auto; white-space: nowrap;">🏢 Rol: Anfitrión Bar</button>
+            <button class="btn sa-set-role" data-role="client" style="font-size: 11px; padding: 10px 16px; background: rgba(0,0,0,0.3); border-color: var(--linea); width: auto; flex: 0 0 auto; white-space: nowrap;">🍸 Rol: Cliente / Usuario</button>
           </div>
         </div>
 
         <!-- T2: Gestión de Scouts y Hosters B2B -->
         <div style="background: rgba(20,15,26,0.8); border: 1px solid var(--linea); border-radius: 16px; padding: 22px;">
-          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px;">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px; flex-wrap:wrap; gap:12px;">
             <div>
               <h4 style="font-family: var(--font-display); font-size: 17px; color: var(--papel); margin: 0;">👥 Scouts y Hosters B2B</h4>
               <p style="font-size: 12px; color: var(--humo); margin: 4px 0 0;">Alta de personal comercial y coordinadores de sala con validación tributaria.</p>
             </div>
-            <button class="btn" id="sa-people-toggle" style="font-size: 11px; padding: 8px 14px; background:rgba(243,237,226,0.06); border-color:var(--linea);">+ Nuevo Agente</button>
+            <button class="btn" id="sa-people-toggle" style="font-size: 11px; padding: 8px 16px; background:rgba(243,237,226,0.06); border-color:var(--linea); width:auto; flex:0 0 auto; white-space:nowrap;">+ Nuevo Agente</button>
           </div>
 
           <div id="sa-people-panel" style="display:none; margin-bottom: 20px; padding: 16px; background:rgba(0,0,0,0.3); border: 1px dashed var(--linea); border-radius:12px;">
@@ -803,7 +797,7 @@ export class SuperAdminController {
               <label style="display:flex; align-items:center; gap:6px; font-size:11.5px; color:var(--papel); font-family:var(--font-mono);">
                 <input type="checkbox" id="sa-people-pila"> PILA vigente
               </label>
-              <button type="submit" class="btn ambar" style="font-size:11px; padding:10px; font-weight:700;">Guardar Agente</button>
+              <button type="submit" class="btn ambar" style="font-size:11px; padding:10px 18px; font-weight:700; width:auto; flex:0 0 auto; white-space:nowrap; max-width:max-content;">Guardar Agente</button>
             </form>
           </div>
 
@@ -814,7 +808,7 @@ export class SuperAdminController {
 
         <!-- T-8.2: Tokens de inversión Pista Privada FFF (/invest) -->
         <div style="background: rgba(20,15,26,0.8); border: 1px solid var(--linea); border-radius: 16px; padding: 22px;">
-          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom: 12px;">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom: 12px; flex-wrap:wrap; gap:10px;">
             <div>
               <h4 style="font-family: var(--font-display); font-size: 17px; color: var(--papel); margin: 0;">🎟️ Pista Privada FFF: Tokens de Inversión (/invest)</h4>
               <p style="font-size: 12px; color: var(--humo); margin: 4px 0 0;">Emisión de tokens para inversionistas ángeles y acceso a la ronda Friends & Family.</p>
@@ -834,7 +828,7 @@ export class SuperAdminController {
             <input id="sa-token-token" class="ronda-input" placeholder="Slug/Token (rnd-…)" required style="margin-bottom:0;">
             <input id="sa-token-phone" class="ronda-input" placeholder="WhatsApp (opcional)" style="margin-bottom:0;">
             <input id="sa-token-notes" class="ronda-input" placeholder="Notas (opcional)" style="margin-bottom:0;">
-            <button type="submit" class="btn ambar" style="font-size:11px; padding:10px 16px; font-weight:700;">➕ Emitir Token</button>
+            <button type="submit" class="btn ambar" style="font-size:11px; padding:10px 18px; font-weight:700; width:auto; flex:0 0 auto; white-space:nowrap; max-width:max-content;">➕ Emitir Token</button>
           </form>
 
           <p id="sa-tokens-empty" style="font-size:12px; color:var(--humo); display:none;">Sin tokens emitidos.</p>
@@ -1001,13 +995,13 @@ export class SuperAdminController {
           
           <div style="display:flex; flex-direction:column; gap:12px;">
             <label style="display:flex; align-items:center; gap:10px; font-size:13px; color:var(--papel); cursor:pointer;">
-              <input type="checkbox" id="sa-setting-kyc-req" disabled>
-              <span>KYC permanece separado del flujo piloto de primera reserva; la identidad sigue pendiente hasta revisión válida.</span>
+              <input type="checkbox" id="sa-setting-kyc-req" checked disabled>
+              <span>Exigir KYC Tier 1 (Selfie + Cédula) para visualizar sedes aliadas y reservar (Acuerdo de Negocio Vigente).</span>
             </label>
 
             <label style="display:flex; align-items:center; gap:10px; font-size:13px; color:var(--papel); cursor:pointer;">
-              <input type="checkbox" id="sa-setting-biometry" disabled>
-              <span>Biometría y prueba de vida pausadas temporalmente; no se abre cámara ni se ejecuta liveness.</span>
+              <input type="checkbox" id="sa-setting-biometry" checked>
+              <span>Validar prueba de vida (Liveness) con MediaPipe antes de permitir envío a cola de revisión.</span>
             </label>
           </div>
         </div>
@@ -1066,7 +1060,7 @@ export class SuperAdminController {
 
       // Reservas confirmadas: NO existe colección `confirmedBookings`; viven en
       // users/{uid}.activeReservation.status == 'confirmed' (client.ts:confirmBooking).
-      const bookingsAgg = await getCountFromServer(query(collection(fs, 'users'), where('activeReservation.status', 'in', ['confirmed', 'checked_in'])));
+      const bookingsAgg = await getCountFromServer(query(collection(fs, 'users'), where('activeReservation.status', '==', 'confirmed')));
       const confirmedBookings = bookingsAgg.data().count;
 
       const subText = `${closedEvents} eventos cerrados · ${confirmedBookings} reservas confirmadas`;
@@ -1080,7 +1074,7 @@ export class SuperAdminController {
 
       // Volumen B2C real: suma de priceFormatted de las reservas confirmadas (muestra limitada).
       const snap = await getDocs(query(collection(fs, 'users'),
-        where('activeReservation.status', 'in', ['confirmed', 'checked_in']),
+        where('activeReservation.status', '==', 'confirmed'),
         limit(50)));
       let sum = 0;
       let priced = 0;
@@ -1394,6 +1388,333 @@ export class SuperAdminController {
     } catch (err: any) {
       console.error('[SuperAdmin] Error eliminando token:', err);
       await RondaDialog.alert({ title: 'No se pudo eliminar', message: err?.message || String(err), icon: '⚠️', type: 'danger' });
+    }
+  }
+
+  // =========================================================================
+  // FASE 24: Modal operativo de alta y programación de noches Speed Dating
+  // =========================================================================
+
+  private ensureEventModal(): void {
+    if (this.eventModalInjected) return;
+    this.eventModalInjected = true;
+
+    if (!document.getElementById('modal-sa-new-event')) {
+      const wrapper = document.createElement('div');
+      wrapper.innerHTML = `
+        <div id="modal-sa-new-event" style="display:none; position:fixed; inset:0; z-index:10003; background:rgba(10,7,14,0.88); backdrop-filter:blur(8px); padding:16px; align-items:center; justify-content:center;">
+          <div style="background:rgba(22,16,27,0.98); border:1px solid var(--linea); border-radius:18px; width:100%; max-width:620px; max-height:90vh; overflow-y:auto; padding:24px 22px; color:var(--papel); box-sizing:border-box;">
+            <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:12px; margin-bottom:10px;">
+              <div>
+                <h4 id="sa-event-modal-title" style="font-family:var(--font-display); font-size:18px; color:var(--papel); margin:0;">🍸 Programar Nueva Noche Speed Dating</h4>
+                <p id="sa-event-modal-hint" style="font-size:11.5px; color:var(--humo); margin:4px 0 0;">Completa los datos de la noche y programa el evento en Firestore.</p>
+              </div>
+              <button id="sa-event-close" style="background:none; border:none; color:var(--humo); font-size:20px; cursor:pointer;" title="Cerrar">✕</button>
+            </div>
+
+            <form id="sa-event-form" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:12px; margin-top:14px;">
+              <label style="display:flex; flex-direction:column; gap:5px; font-size:10.5px; color:var(--humo); font-family:var(--font-mono); text-transform:uppercase; grid-column:1 / -1;">
+                Venue Aliado *
+                <select id="sa-event-venue" class="ronda-input" style="margin-bottom:0;">
+                  <option value="">Cargando locales aliados…</option>
+                </select>
+              </label>
+              <label style="display:flex; flex-direction:column; gap:5px; font-size:10.5px; color:var(--humo); font-family:var(--font-mono); text-transform:uppercase;">
+                Nombre de la Noche *
+                <input id="sa-event-name" class="ronda-input" type="text" value="Speed Dating · Noche Clásica" style="margin-bottom:0;">
+              </label>
+              <label style="display:flex; flex-direction:column; gap:5px; font-size:10.5px; color:var(--humo); font-family:var(--font-mono); text-transform:uppercase;">
+                Fecha *
+                <input id="sa-event-date" class="ronda-input" type="date" style="margin-bottom:0;">
+              </label>
+              <label style="display:flex; flex-direction:column; gap:5px; font-size:10.5px; color:var(--humo); font-family:var(--font-mono); text-transform:uppercase;">
+                Hora *
+                <input id="sa-event-time" class="ronda-input" type="time" value="20:00" style="margin-bottom:0;">
+              </label>
+              <label style="display:flex; flex-direction:column; gap:5px; font-size:10.5px; color:var(--humo); font-family:var(--font-mono); text-transform:uppercase;">
+                Mesas *
+                <input id="sa-event-tables" class="ronda-input" type="number" min="1" max="120" value="12" style="margin-bottom:0;">
+                <span id="sa-event-aforo" style="font-size:10px; color:var(--humo); font-family:var(--font-mono); display:block; margin-top:4px;">Aforo: 24 cupos</span>
+              </label>
+              <label style="display:flex; flex-direction:column; gap:5px; font-size:10.5px; color:var(--humo); font-family:var(--font-mono); text-transform:uppercase;">
+                Precio de Boleta (COP) *
+                <input id="sa-event-price" class="ronda-input" type="number" min="0" step="500" value="45000" style="margin-bottom:0;">
+              </label>
+            </form>
+
+            <p id="sa-event-error" style="display:none; margin:12px 0 0; font-size:11.5px; color:#ff8ca8; line-height:1.45;"></p>
+
+            <div style="display:flex; gap:10px; margin-top:22px;">
+              <button id="sa-event-cancel" class="btn" style="flex:1; padding:11px; font-size:12px; background:rgba(243,237,226,0.05); border-color:var(--linea); color:var(--papel);">Cancelar</button>
+              <button id="sa-event-save" class="btn ambar" style="flex:2; padding:11px; font-size:12.5px; font-weight:700;">✓ Programar Noche en Firme</button>
+            </div>
+          </div>
+        </div>
+      `;
+      document.body.appendChild(wrapper);
+    }
+
+    document.getElementById('sa-event-close')?.addEventListener('click', () => this.closeCreateEventModal());
+    document.getElementById('sa-event-cancel')?.addEventListener('click', () => this.closeCreateEventModal());
+    document.getElementById('modal-sa-new-event')?.addEventListener('click', (e) => {
+      if ((e.target as HTMLElement).id === 'modal-sa-new-event') this.closeCreateEventModal();
+    });
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && this.isEventModalOpen()) this.closeCreateEventModal();
+    });
+
+    const tablesInput = document.getElementById('sa-event-tables') as HTMLInputElement | null;
+    const aforoEl = document.getElementById('sa-event-aforo');
+    if (tablesInput && aforoEl) {
+      const updateAforo = () => {
+        const t = Math.max(0, Math.floor(Number(tablesInput.value) || 0));
+        aforoEl.textContent = `Aforo: ${t * 2} cupos`;
+      };
+      tablesInput.addEventListener('input', updateAforo);
+      updateAforo();
+    }
+
+    document.getElementById('sa-event-form')?.addEventListener('submit', (e) => {
+      e.preventDefault();
+      void this.saveCreateEvent();
+    });
+  }
+
+  private isEventModalOpen(): boolean {
+    const overlay = document.getElementById('modal-sa-new-event');
+    return !!overlay && overlay.style.display === 'flex';
+  }
+
+  /** Abre el modal de creación de noche (conectado a ambos botones +). */
+  public openCreateEventModal(): void {
+    this.ensureEventModal();
+    const overlay = document.getElementById('modal-sa-new-event');
+    if (!overlay) return;
+
+    const nameInput = document.getElementById('sa-event-name') as HTMLInputElement | null;
+    const dateInput = document.getElementById('sa-event-date') as HTMLInputElement | null;
+    const timeInput = document.getElementById('sa-event-time') as HTMLInputElement | null;
+    const tablesInput = document.getElementById('sa-event-tables') as HTMLInputElement | null;
+    const priceInput = document.getElementById('sa-event-price') as HTMLInputElement | null;
+    const venueSelect = document.getElementById('sa-event-venue') as HTMLSelectElement | null;
+    const errorEl = document.getElementById('sa-event-error');
+
+    if (nameInput) nameInput.value = 'Speed Dating · Noche Clásica';
+    if (dateInput) dateInput.value = '';
+    if (timeInput) timeInput.value = '20:00';
+    if (tablesInput) tablesInput.value = '12';
+    if (priceInput) priceInput.value = '45000';
+    if (venueSelect) venueSelect.value = '';
+    if (errorEl) { errorEl.style.display = 'none'; errorEl.textContent = ''; }
+
+    void this.loadEventVenues();
+
+    overlay.style.display = 'flex';
+    overlay.scrollTop = 0;
+  }
+
+  private closeCreateEventModal(): void {
+    const overlay = document.getElementById('modal-sa-new-event');
+    if (overlay) overlay.style.display = 'none';
+    this.clearEventError();
+  }
+
+  private async loadEventVenues(): Promise<void> {
+    const select = document.getElementById('sa-event-venue') as HTMLSelectElement | null;
+    if (!select) return;
+    select.innerHTML = '<option value="">Cargando locales aliados…</option>';
+    try {
+      const venues = await DB.getVenues().catch(() => [] as Venue[]);
+      const activeVenues = venues.filter((v: Venue) => v.status === 'active');
+      select.innerHTML = '<option value="">Selecciona un local aliado…</option>' +
+        activeVenues.map((v) => `<option value="${escapeHtml(v.id)}">${escapeHtml(v.name)} · ${escapeHtml(v.zone)}</option>`).join('');
+    } catch (err) {
+      select.innerHTML = '<option value="">Error cargando locales</option>';
+      console.error('[SuperAdmin] Error cargando venues para evento:', err);
+    }
+  }
+
+  private formatEventDate(dateStr: string, timeStr: string): string {
+    const d = new Date(dateStr + 'T' + timeStr);
+    const dias = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
+    const meses = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
+    const diaNombre = dias[d.getDay()];
+    const diaNum = d.getDate();
+    const mesNombre = meses[d.getMonth()];
+    return `${diaNombre} ${diaNum} de ${mesNombre} · ${timeStr}`;
+  }
+
+  private showEventError(message: string): void {
+    const el = document.getElementById('sa-event-error');
+    if (!el) return;
+    el.textContent = message;
+    el.style.display = 'block';
+  }
+
+  private clearEventError(): void {
+    const el = document.getElementById('sa-event-error');
+    if (!el) return;
+    el.textContent = '';
+    el.style.display = 'none';
+  }
+
+  /** Guarda la nueva noche en Firestore y refresca la sección de eventos. */
+  private async saveCreateEvent(): Promise<void> {
+    const venueSelect = document.getElementById('sa-event-venue') as HTMLSelectElement | null;
+    const nameInput = document.getElementById('sa-event-name') as HTMLInputElement | null;
+    const dateInput = document.getElementById('sa-event-date') as HTMLInputElement | null;
+    const timeInput = document.getElementById('sa-event-time') as HTMLInputElement | null;
+    const tablesInput = document.getElementById('sa-event-tables') as HTMLInputElement | null;
+    const priceInput = document.getElementById('sa-event-price') as HTMLInputElement | null;
+    const saveBtn = document.getElementById('sa-event-save') as HTMLButtonElement | null;
+
+    if (!venueSelect || !nameInput || !dateInput || !timeInput || !tablesInput || !priceInput) return;
+
+    const venueId = venueSelect.value;
+    if (!venueId) {
+      this.showEventError('Selecciona un local aliado.');
+      return;
+    }
+    if (!dateInput.value) {
+      this.showEventError('Selecciona una fecha válida.');
+      return;
+    }
+
+    const venues = await DB.getVenues().catch(() => [] as Venue[]);
+    const selectedVenue = venues.find((v: Venue) => v.id === venueId);
+    if (!selectedVenue) {
+      this.showEventError('Local aliado no válido.');
+      return;
+    }
+
+    const eventName = nameInput.value.trim() || 'Speed Dating · Noche Clásica';
+    const formattedDate = this.formatEventDate(dateInput.value, timeInput.value);
+    const numTables = Math.max(0, Math.floor(Number(tablesInput.value) || 0)) || 12;
+    const ticketPrice = Math.max(0, Math.floor(Number(priceInput.value) || 45000));
+
+    const venueSlug = this.slugify(selectedVenue.name);
+    const newEvent: RondaEvent = {
+      id: `rnd-${venueSlug}-${Date.now().toString(36)}`,
+      venueId: selectedVenue.id,
+      venueName: selectedVenue.name,
+      name: eventName,
+      dayDate: formattedDate,
+      tables: numTables,
+      tablesCount: numTables,
+      capacity: numTables * 2,
+      price: ticketPrice,
+      status: 'upcoming',
+      participants: [],
+      currentRound: 0
+    };
+
+    try {
+      if (saveBtn) { saveBtn.disabled = true; saveBtn.textContent = 'Programando…'; }
+      await DB.saveEvent(newEvent);
+      notifications.showLegacyToast('✅ Noche programada con éxito');
+      this.closeCreateEventModal();
+      if (this.eventsStage) await this.renderEventsSection(this.eventsStage);
+    } catch (err: any) {
+      console.error('[SuperAdmin] Error guardando evento:', err);
+      this.showEventError(err?.message || 'No se pudo guardar la noche.');
+    } finally {
+      if (saveBtn) { saveBtn.disabled = false; saveBtn.textContent = '✓ Programar Noche en Firme'; }
+    }
+  }
+
+  // --- Solicitudes de Carta de Cortesía Pendientes ---
+
+  private async getPendingCourtesyRequests(): Promise<RondaEvent[]> {
+    const events = await DB.getAllEvents().catch(() => [] as RondaEvent[]);
+    return events.filter((e) => e.courtesyMenuPending?.status === 'pending');
+  }
+
+  private courtesyRequestsSummaryHtml(pending: RondaEvent[]): string {
+    if (pending.length === 0) return '';
+    const rows = pending
+      .map((e) => {
+        const p = e.courtesyMenuPending!;
+        const current = (e.courtesyDrinks || [])
+          .map((d) => `${escapeHtml(d.name)}: ${escapeHtml(d.ingredients)}`)
+          .join('; ') || '(ninguna)';
+        const proposed = p.proposedDrinks
+          .map((d) => `${escapeHtml(d.name)}: ${escapeHtml(d.ingredients)}`)
+          .join('; ');
+        const requested = new Date(p.requestedAt).toLocaleString('es-CO', {
+          day: 'numeric',
+          month: 'short',
+          hour: '2-digit',
+          minute: '2-digit',
+        });
+        return `<div style="display:flex;justify-content:space-between;align-items:center;background:rgba(240,168,48,.08);border:1px solid rgba(240,168,48,.25);border-radius:10px;padding:12px 14px;margin:0 0 10px;">
+          <div style="flex:1;">
+            <div style="font-size:11px;color:var(--humo);font-family:var(--font-mono);text-transform:uppercase;letter-spacing:.08em;margin-bottom:4px;">Solicitud de carta de cortesía</div>
+            <div style="font-size:12.5px;color:var(--papel);font-weight:700;margin-bottom:4px;">${escapeHtml(e.venueName || 'Local')} · ${escapeHtml(e.name || 'Evento')}</div>
+            <div style="font-size:10.5px;color:var(--humo);margin-bottom:6px;">
+              <span style="color:#F0A830;">🟡 ${escapeHtml(p.requestedBy || 'Admin Bar')}</span>
+              <span style="color:var(--humo);">· ${requested}</span>
+            </div>
+            <div style="font-size:11px;color:var(--humo);margin-bottom:2px;"><b style="color:var(--papel);">Actual:</b> <span style="color:var(--humo);">${current}</span></div>
+            <div style="font-size:11px;color:var(--humo);margin-bottom:2px;"><b style="color:var(--papel);">Propuesto:</b> <span style="color:var(--luz);">${proposed}</span></div>
+            ${p.notes
+              ? `<div style="font-size:10.5px;color:var(--humo);font-style:italic;margin-top:4px;">Nota: ${escapeHtml(p.notes)}</div>`
+              : ''}
+          </div>
+          <div style="display:flex;gap:8px;">
+            <button class="btn" data-sa-courtesy-approve="${escapeHtml(e.id)}" style="padding:6px 10px;font-size:11px;font-weight:700;border:1px solid #79D3AC;color:#79D3AC;background:transparent;border-radius:8px;">✅ Autorizar</button>
+            <button class="btn" data-sa-courtesy-reject="${escapeHtml(e.id)}" style="padding:6px 10px;font-size:11px;font-weight:700;border:1px solid var(--vino);color:var(--vino);background:transparent;border-radius:8px;">❌ Rechazar</button>
+          </div>
+        </div>`;
+      })
+      .join('');
+    return `<div style="margin-top:24px;padding:18px;border:1px solid rgba(240,168,48,.35);background:rgba(240,168,48,.08);border-radius:14px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+        <div style="font-size:11px;color:var(--luz);font-family:var(--font-mono);text-transform:uppercase;letter-spacing:.08em;font-weight:700;">Solicitudes de Carta de Cortesía Pendientes</div>
+        <span style="font-size:10.5px;color:#F0A830;font-weight:700;">${pending.length}</span>
+      </div>
+      ${rows}
+    </div>`;
+  }
+
+  private async approveCourtesyRequest(eventId: string): Promise<void> {
+    const event = await DB.getEvent(eventId);
+    if (!event || !event.courtesyMenuPending) return;
+    event.courtesyDrinks = event.courtesyMenuPending.proposedDrinks;
+    event.courtesyMenuPending.status = 'approved';
+    event.courtesyMenuPending.reviewedAt = new Date().toISOString();
+    event.courtesyMenuPending.reviewedBy = this.currentUser?.email || 'Superadmin';
+    try {
+      await DB.saveEvent(event);
+      notifications.showLegacyToast('✅ Carta de cortesía autorizada y publicada.');
+      if (this.currentSection === 'summary') await this.switchSection('summary');
+    } catch (err) {
+      console.error('[SuperAdmin] No se pudo autorizar la carta:', err);
+      notifications.showLegacyToast('❌ No se pudo autorizar la carta.');
+    }
+  }
+
+  private async rejectCourtesyRequest(eventId: string): Promise<void> {
+    const event = await DB.getEvent(eventId);
+    if (!event || !event.courtesyMenuPending) return;
+    const reason = await RondaDialog.prompt({
+      title: 'Rechazar solicitud',
+      message: 'Motivo del rechazo (se le notificará al local).',
+      icon: '⚠️',
+      confirmText: '✅ Confirmar rechazo',
+      cancelText: '✕ Cancelar'
+    });
+    if (reason === null || reason.trim() === '') return;
+    event.courtesyMenuPending.status = 'rejected';
+    event.courtesyMenuPending.reviewedAt = new Date().toISOString();
+    event.courtesyMenuPending.reviewedBy = this.currentUser?.email || 'Superadmin';
+    event.courtesyMenuPending.rejectionReason = reason.trim();
+    try {
+      await DB.saveEvent(event);
+      notifications.showLegacyToast('❌ Solicitud de carta rechazada.');
+      if (this.currentSection === 'summary') await this.switchSection('summary');
+    } catch (err) {
+      console.error('[SuperAdmin] No se pudo rechazar la solicitud:', err);
+      notifications.showLegacyToast('❌ No se pudo rechazar la solicitud.');
     }
   }
 

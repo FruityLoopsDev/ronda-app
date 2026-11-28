@@ -10,15 +10,18 @@ export interface ViewHandler {
 
 /** Mapeo de rutas URL → viewId */
 const PATH_TO_VIEW: Record<string, string> = {
-  '/client': 'view-client',
-  '/ronda':  'view-client',
-  '/lobby':  'view-lobby',
+  '/client':  'view-client',
+  '/ronda':   'view-client',
+  '/lobby':   'view-lobby',
+  '/profile': 'view-profile',
+  '/perfil':  'view-profile',
 };
 
 /** Mapeo inverso viewId → ruta URL */
 const VIEW_TO_PATH: Record<string, string> = {
-  'view-client': '/client',
-  'view-lobby':  '/',
+  'view-client':  '/client',
+  'view-lobby':   '/',
+  'view-profile': '/profile',
 };
 
 class RouterService {

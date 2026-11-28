@@ -37,7 +37,9 @@
   },
   "homepage": "https://github.com/FruityLoopsDev/ronda-app#readme",
   "devDependencies": {
+    "@firebase/rules-unit-testing": "^6.0.0",
     "@types/qrcode": "^1.5.6",
+    "firebase-admin": "^12.7.0",
     "terser": "^5.51.2",
     "typescript": "^7.0.2",
     "vite": "^8.2.2"

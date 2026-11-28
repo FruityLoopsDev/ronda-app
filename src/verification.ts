@@ -636,12 +636,13 @@ class VerificationService {
                 break;
               }
             } else {
-              // Si el modelo devolvió descriptor sin landmarks de ojos, aceptar tras 3 frames estables
-              blinkState.framesProcessed++;
-              if (blinkState.framesProcessed >= 3) {
-                blinkState.blinkDetected = true;
-                break;
-              }
+              // Si el modelo devolvió descriptor SIN landmarks de ojos (EAR no disponible):
+              // No se debe aprobar el parpadeo automáticamente. Ausencia de landmarks o EAR
+              // debe producir un estado inconcluso, nunca una aprobación.
+              // Reiniciar framesProcessed para no contar frames sin EAR contra ningún umbral.
+              blinkState.framesProcessed = 0;
+              // Permanece en la fase actual sin avanzar a blinkDetected.
+              // El bucle continuará intentando obtener descriptors con landmarks válidos.
             }
           }
         }
@@ -849,11 +850,30 @@ class VerificationService {
         const distLabel = typeof verdict.distance === 'number' ? ` (dist: ${verdict.distance.toFixed(2)})` : '';
         this.setStatus(`✓ Identidad biométrica verificada con éxito${distLabel}. Ya puedes guardar tu perfil.`, 'ok');
 
-        // Si el usuario no completó el parpadeo completo pero la coincidencia facial es <= 0.52,
-        // o si el OCR hizo timeout, dejamos trazabilidad silenciosa en kycReviews sin bloquearlo.
-        if (!selfieResult.livenessPassed || ocr.timedOut) {
+        // CORRECCIÓN H-03: Si el usuario no completó el parpadeo (liveness no passed),
+        // la verificación biométrica no puede conceder aprobación automática aun cuando
+        // la distancia sea <= threshold. Solo se permite revisión manual en kycReviews.
+        const livenessOk = selfieResult.livenessPassed === true;
+        if (livenessOk && verdict.ok) {
+          this.isVerified = true;
+          this.isPendingManualReview = false;
+          this.failedAttempts = 0;
+          try {
+            sessionStorage.removeItem('ronda_kyc_failed_attempts');
+            sessionStorage.removeItem('ronda_kyc_pending_manual');
+          } catch {}
+          this.setStatus(`✓ Identidad biométrica verificada con éxito${distLabel}. Ya puedes guardar tu perfil.`, 'ok');
+          return true;
+        } else if (!livenessOk && verdict.ok) {
+          // Liveness no passed pero biometría OK -> revisión manual, NO aprobación automática
+          this.isVerified = false;
+          this.isPendingManualReview = true;
+          try {
+            sessionStorage.setItem('ronda_kyc_failed_attempts', '1');
+            sessionStorage.setItem('ronda_kyc_pending_manual', 'true');
+          } catch {}
           void this.submitKycReview({
-            reason: !selfieResult.livenessPassed ? 'verified_with_low_blink_delta' : 'verified_biometric_ocr_timeout',
+            reason: 'liveness_not_passed_biometric_ok',
             distance: verdict.distance,
             threshold: verdict.threshold,
             ocrText: ocr.rawText,
@@ -865,8 +885,17 @@ class VerificationService {
             userId: Auth.currentUser?.uid,
             status: 'pending'
           });
+          this.setStatus('⏳ Verificación incomplete: liveness no completado. Caso enviado a revisión manual por el equipo Ronda.', 'warn');
+          return false;
+        } else if (!verdict.ok) {
+          // Biométrica falló
+          await this.handleFailedAttempt(verdict.reason || 'rostro_no_coincide', selfieResult, docCapture, ocr, verdict);
+          return false;
+        } else {
+          // Caso inesperado
+          await this.handleFailedAttempt('unknown', selfieResult, docCapture, ocr, verdict);
+          return false;
         }
-        return true;
       }
 
       // Si la distancia supera 0.52, registrar en kycReviews y procesar intento

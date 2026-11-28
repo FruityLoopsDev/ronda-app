@@ -139,10 +139,12 @@ body::before{
 .frente p{margin:0 0 12px;font-size:12px;color:var(--humo)}
 .tags{display:flex;gap:6px;justify-content:center;flex-wrap:wrap}
 .acciones{display:flex;gap:10px;margin-top:14px}
+.acciones .btn{flex:1;width:100%;white-space:normal}
 .btn{
-  flex:1;padding:13px;border-radius:12px;border:1px solid var(--linea);background:transparent;color:var(--papel);
+  display:inline-flex;align-items:center;justify-content:center;
+  padding:10px 18px;border-radius:12px;border:1px solid var(--linea);background:transparent;color:var(--papel);
   font-family:"Space Grotesk",sans-serif;font-size:14px;font-weight:500;cursor:pointer;transition:.16s;
-  width:100%;
+  width:auto;max-width:100%;flex:0 0 auto;white-space:nowrap;box-sizing:border-box;text-align:center;
 }
 .btn:hover{background:rgba(243,237,226,.06)}
 .btn.si{background:var(--botella);border-color:var(--botella);color:#F3EDE2;font-weight:700}
@@ -150,6 +152,10 @@ body::before{
 .btn.pri, .btn.amber, .btn.ambar, .btn.luz{background:var(--luz);border-color:var(--luz);color:var(--tinta);font-weight:700}
 .btn.pri:hover, .btn.amber:hover, .btn.ambar:hover, .btn.luz:hover{filter:brightness(1.12)}
 .btn:focus-visible{outline:2px solid var(--luz);outline-offset:2px}
+.btn-block, .btn-full, .w-full{width:100%!important;flex:1 1 100%!important;white-space:normal}
+@media (max-width: 480px){
+  .btn:not(.btn-mini){white-space:normal}
+}
 
 /* === Fase 1: Utility classes for inline styles extraction === */
 .text-decoration-none{text-decoration:none;color:inherit}

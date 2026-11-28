@@ -668,3 +668,62 @@ Ejecuta los requerimientos detallados en `docs/cline-task-liquidaciones-b2b.md`:
 - [ ] **T-23.4: Generación de Reporte de Evidencia (`docs/bench-results/stress-test-prod.md`)**
   - Generar un informe técnico compacto con tabla de tiempos (ms), memoria RAM pico (MB), tasa de éxito en concurrencia (100%) y veredicto final `✅ STRESS TEST OK — APTO PARA PRODUCCIÓN`.
   - Ejecutar `npx tsc --noEmit` para asegurar 0 errores de tipos tras la creación de los tests.
+
+---
+
+## 🍸 FASE 24: MODAL OPERATIVO DE ALTA Y PROGRAMACIÓN DE NOCHES SPEED DATING (PARA CLINE)
+
+> **Diagnóstico del Arquitecto (Antigravity):**
+> 1. **Causa Raíz de Bloqueo:** En `src/superadmin.ts`, existen dos botones con el mismo `id="sa-btn-new-event"` (uno en la cabecera dinámica `actionsEl` y otro en la tarjeta del calendario en `renderEventsSection`). El método `document.getElementById('sa-btn-new-event')` únicamente enlaza el primer nodo en la cabecera, dejando el botón de la tarjeta huérfano sin listener.
+> 2. **Lógica Incompleta:** El listener existente en `src/superadmin.ts:556` solo despliega un `RondaDialog.alert` estático que no ofrece formulario, ni selección de venue, ni persistencia en Firestore.
+>
+> **Reglas para Cline:**
+> 1. Código Vanilla TypeScript / DOM nativo con estilos de diseño Luxury tokens (`var(--linea)`, `var(--papel)`, `var(--luz)`, `var(--humo)`, `var(--noche)`).
+> 2. Cero librerías externas o Tailwind.
+> 3. Al terminar cada tarea, marcar con `[x]`.
+> 4. Validar con `npx tsc --noEmit` y `npm run check:html`.
+
+### 📋 Tareas Paso a Paso para Cline:
+
+- [x] **T-24.1: Corrección de IDs y Delegación de Eventos**
+  - En `src/superadmin.ts`, renombrar el botón de cabecera a `id="sa-btn-header-new-event"` y el de la tarjeta a `id="sa-btn-card-new-event"`, o añadir la clase común `.sa-btn-open-new-event`.
+  - Asegurar que ambos botones llamen a un nuevo método privado: `this.openCreateEventModal()`.
+
+- [x] **T-24.2: Implementación del Modal de Alta de Noches (`#modal-sa-event`)**
+  - En `src/superadmin.ts` (siguiendo el patrón de modal de `src/panels/venues-panel.ts`), crear el modal accesible inyectado en el DOM con:
+    1. **Título:** `🍸 Programar Nueva Noche Speed Dating`.
+    2. **Selector de Local Aliado (`#sa-event-venue`):** `<select>` poblado asíncronamente con los locales activos obtenidos de `DB.getAllVenues()`. Mostrar nombre del bar y zona.
+    3. **Nombre de la Noche (`#sa-event-name`):** Valor por defecto `"Speed Dating · Noche Clásica"`.
+    4. **Fecha y Hora (`#sa-event-date` y `#sa-event-time`):** Selector de fecha (`type="date"`) y hora (`type="time"`, default `20:00`), generando el formato legible (ej. `"Jueves 26 de Noviembre · 20:00"`).
+    5. **Capacidad / Mesas (`#sa-event-tables`):** Número de mesas (default `12`), mostrando en vivo el aforo calculado (`tables * 2 = 24 cupos`).
+    6. **Precio de Boleta (`#sa-event-price`):** Valor por boleta en COP (default `$45.000` o `$55.000`).
+    7. **Botones de Acción:** Botón cancelar y botón primario `"✓ Programar Noche en Firme"`.
+
+- [x] **T-24.3: Persistencia en Firestore y Validación**
+  - Al enviar el formulario:
+    1. Validar que se haya seleccionado un venue y una fecha válida.
+    2. Construir el objeto `RondaEvent`:
+       ```ts
+       const newEvent: RondaEvent = {
+         id: `rnd-${venueSlug}-${Date.now().toString(36)}`,
+         venueId: selectedVenue.id,
+         venueName: selectedVenue.name,
+         name: eventName,
+         dayDate: formattedDate,
+         tables: numTables,
+         tablesCount: numTables,
+         capacity: numTables * 2,
+         price: ticketPrice,
+         status: 'upcoming',
+         participants: [],
+         currentRound: 0
+       };
+       ```
+    3. Guardar en Firestore mediante `await DB.saveEvent(newEvent)`.
+    4. Notificar al operador con `notifications.showLegacyToast('✅ Noche programada con éxito')`.
+    5. Cerrar el modal y refrescar la sección actual llamando a `await this.renderEventsSection(stage)`.
+
+- [x] **T-24.4: Verificación y Compilación Limpia**
+  - Ejecutar `npx tsc --noEmit` para certificar 0 errores de TypeScript.
+  - Ejecutar `npm run check:html` para validar integridad de assets.
+  - Comprobar visualmente en el navegador (`http://localhost:5000/superadmin.html?emulator=true`) que ambos botones abren el modal y guardan el evento en la colección `events` del emulador.
