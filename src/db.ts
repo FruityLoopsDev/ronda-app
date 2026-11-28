@@ -14,11 +14,15 @@ import {
   serverTimestamp, 
   query, 
   where,
+  orderBy,
   getCountFromServer,
   FirestoreError
 } from "firebase/firestore";
 import { RondaServices } from "./firebase-config.js";
 import { Matches } from "./matches.js";
+
+// Estados en los que una noche aparece (y es reservable) en la cartelera pública.
+export const PUBLIC_EVENT_STATUSES = ['upcoming', 'active', 'waiting', 'in_progress', 'open'];
 
 // =========================================================================
 // Tipos de Roles y Sistema
@@ -667,33 +671,107 @@ export class DatabaseInterface {
   async saveEvent(event: RondaEvent): Promise<RondaEvent> {
     const docRef = doc(this._getFirestore(), 'events', event.id);
     await setDoc(docRef, event, { merge: true });
+    await this.syncPublicEvents([event]);
     return event;
+  }
+
+  /**
+   * Proyección pública de una noche (`public_events/{id}`): la cartelera del
+   * cliente no puede leer `events` (reglas protegen la lista de participants),
+   * así que se publica una copia sin datos personales y con un contador.
+   */
+  private toPublicEvent(event: any): Record<string, any> {
+    const { participants, activeMatches, playedPairs, ...rest } = event || {};
+    const projection: Record<string, any> = {
+      ...rest,
+      id: event.id,
+      publicUpdatedAt: new Date().toISOString()
+    };
+    if (Array.isArray(participants)) projection.participantsCount = participants.length;
+    return cleanFirestoreData(projection);
+  }
+
+  /** Publica/actualiza la proyección pública. No bloquea el guardado principal si falla. */
+  async syncPublicEvents(events: Partial<RondaEvent>[]): Promise<void> {
+    const valid = events.filter(e => e && e.id);
+    if (valid.length === 0) return;
+    try {
+      const fs = this._getFirestore();
+      const batch = writeBatch(fs);
+      valid.forEach(e => batch.set(doc(fs, 'public_events', e.id!), this.toPublicEvent(e), { merge: true }));
+      await batch.commit();
+    } catch (e) {
+      console.warn('[DB] No se pudo sincronizar public_events:', e);
+    }
   }
 
   async getUpcomingEvents(): Promise<any[]> {
     try {
-      const colRef = collection(this._getFirestore(), 'events');
-      const q = query(colRef, where('status', 'in', ['upcoming', 'active', 'waiting', 'in_progress']));
+      const colRef = collection(this._getFirestore(), 'public_events');
+      const q = query(colRef, where('status', 'in', PUBLIC_EVENT_STATUSES));
       const snap = await getDocs(q);
-      return snap.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+      return snap.docs.map(d => ({ ...d.data(), id: d.id }));
     } catch (e) {
-      console.warn("getUpcomingEvents con query optimizado falló, usando fallback:", e);
-      try {
-        const colRef = collection(this._getFirestore(), 'events');
-        const snap = await getDocs(colRef);
-        const events: any[] = [];
-        snap.forEach(doc => {
-          const data = doc.data();
-          if (data.status === 'upcoming' || data.status === 'active' || data.status === 'waiting' || data.status === 'in_progress') {
-            events.push({ id: doc.id, ...data });
-          }
-        });
-        return events;
-      } catch (fallbackErr) {
-        console.error("Fallback de getUpcomingEvents falló:", fallbackErr);
-        return [];
-      }
+      console.warn("getUpcomingEvents falló:", e);
+      return [];
     }
+  }
+
+  /** Cartelera en vivo para clientes (lectura pública de la proyección). */
+  subscribeToPublicEvents(callback: (events: any[]) => void, onError?: (err: Error) => void): Unsubscribe {
+    const colRef = collection(this._getFirestore(), 'public_events');
+    const q = query(colRef, where('status', 'in', PUBLIC_EVENT_STATUSES));
+    return onSnapshot(q, (snap) => {
+      callback(snap.docs.map(d => ({ ...d.data(), id: d.id })));
+    }, (err) => {
+      console.warn('[DB] Error en suscripción a public_events:', err);
+      onError?.(err);
+    });
+  }
+
+  /** Todas las noches en vivo (staff). `changed` trae solo los docs modificados en el snapshot. */
+  subscribeToAllEvents(
+    callback: (events: RondaEvent[], changed: RondaEvent[]) => void,
+    onError?: (err: Error) => void
+  ): Unsubscribe {
+    const colRef = collection(this._getFirestore(), 'events');
+    return onSnapshot(colRef, (snap) => {
+      const events = snap.docs.map(d => ({ ...(d.data() as any), id: d.id } as RondaEvent));
+      const changed = snap.docChanges()
+        .filter(c => c.type !== 'removed' && !c.doc.metadata.hasPendingWrites)
+        .map(c => ({ ...(c.doc.data() as any), id: c.doc.id } as RondaEvent));
+      callback(events, changed);
+    }, (err) => {
+      console.error('[DB] Error en suscripción a events:', err);
+      onError?.(err);
+    });
+  }
+
+  /** Noches de un local en vivo (panel anfitrión). */
+  subscribeToVenueEvents(venueId: string, callback: (events: RondaEvent[]) => void, onError?: (err: Error) => void): Unsubscribe {
+    const q = query(collection(this._getFirestore(), 'events'), where('venueId', '==', venueId));
+    return onSnapshot(q, (snap) => {
+      callback(snap.docs.map(d => ({ ...(d.data() as any), id: d.id } as RondaEvent)));
+    }, (err) => {
+      console.warn('[DB] Error en suscripción a noches del local:', err);
+      onError?.(err);
+    });
+  }
+
+  /** Todas las reservas activas en vivo (staff): usuarios con activeReservation.eventId. */
+  subscribeToAllBookings(callback: (bookings: { user: User; reservation: Reservation }[]) => void, onError?: (err: Error) => void): Unsubscribe {
+    const q = query(collection(this._getFirestore(), 'users'), orderBy('activeReservation.eventId'));
+    return onSnapshot(q, (snap) => {
+      const list: { user: User; reservation: Reservation }[] = [];
+      snap.forEach(d => {
+        const u = { uid: d.id, ...(d.data() as any) } as User;
+        if (u.activeReservation) list.push({ user: u, reservation: u.activeReservation });
+      });
+      callback(list);
+    }, (err) => {
+      console.warn('[DB] Error en suscripción a reservas globales:', err);
+      onError?.(err);
+    });
   }
 
   async getEventsForVenue(venueId: string): Promise<RondaEvent[]> {

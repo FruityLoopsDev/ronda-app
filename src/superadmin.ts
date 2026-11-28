@@ -49,6 +49,13 @@ export class SuperAdminController {
   private eventsStage: HTMLElement | null = null;
   private eventModalInjected = false;
 
+  // --- Sincronización en tiempo real (onSnapshot) ---
+  private liveEvents: RondaEvent[] = [];
+  private eventsReady: Promise<void> | null = null;
+  private liveBookings: { user: User; reservation: Reservation }[] = [];
+  private bookingsReady: Promise<void> | null = null;
+  private bookingsStage: HTMLElement | null = null;
+
   constructor() {}
 
   async init(user?: any) {
@@ -56,7 +63,41 @@ export class SuperAdminController {
     this.currentUser = user || Auth.currentUser;
     this.setupShellNavigation();
     renderRondaFooter();
+    // Arranca la escucha global de noches: mantiene el panel en vivo y publica
+    // la proyección `public_events` que alimenta la cartelera del cliente.
+    void this.ensureEventsSubscription();
     await this.switchSection('summary');
+  }
+
+  private ensureEventsSubscription(): Promise<void> {
+    if (this.eventsReady) return this.eventsReady;
+    this.eventsReady = new Promise<void>((resolve) => {
+      let first = true;
+      DB.subscribeToAllEvents((events, changed) => {
+        this.liveEvents = events;
+        if (changed.length > 0) void DB.syncPublicEvents(changed);
+        if (first) { first = false; resolve(); return; }
+        if (this.currentSection === 'events' && this.eventsStage?.isConnected) {
+          void this.renderEventsSection(this.eventsStage);
+        }
+      }, () => { if (first) { first = false; resolve(); } });
+    });
+    return this.eventsReady;
+  }
+
+  private ensureBookingsSubscription(): Promise<void> {
+    if (this.bookingsReady) return this.bookingsReady;
+    this.bookingsReady = new Promise<void>((resolve) => {
+      let first = true;
+      DB.subscribeToAllBookings((bookings) => {
+        this.liveBookings = bookings;
+        if (first) { first = false; resolve(); return; }
+        if (this.currentSection === 'bookings' && this.bookingsStage?.isConnected) {
+          void this.renderBookingsSection(this.bookingsStage);
+        }
+      }, () => { if (first) { first = false; resolve(); } });
+    });
+    return this.bookingsReady;
   }
 
   // Configura navegación lateral, menú móvil, selector de portal y logout único
@@ -498,7 +539,8 @@ export class SuperAdminController {
   // --- SECCIÓN 3: NOCHES Y EVENTOS ---
   private async renderEventsSection(stage: HTMLElement) {
     this.eventsStage = stage;
-    const events = await DB.getAllEvents();
+    await this.ensureEventsSubscription();
+    const events = this.liveEvents;
     const upcomingEvents = events.filter(e => e.status !== 'completed' && e.status !== 'cancelled');
     const nextEvent = upcomingEvents[0];
     const totalSold = events.reduce((acc, e) => acc + (e.participants?.length || 0), 0);
@@ -565,9 +607,9 @@ export class SuperAdminController {
 
   // --- SECCIÓN 4: RESERVAS Y ASISTENTES ---
   private async renderBookingsSection(stage: HTMLElement) {
-    const events = await DB.getAllEvents();
-    const bookingLists = await Promise.all(events.map(ev => DB.getBookingsForEvent(ev.id)));
-    const allBookings: { user: User; reservation: Reservation }[] = bookingLists.flat();
+    this.bookingsStage = stage;
+    await this.ensureBookingsSubscription();
+    const allBookings: { user: User; reservation: Reservation }[] = this.liveBookings;
 
     stage.innerHTML = `
       <div style="display:flex; flex-direction:column; gap:20px;">

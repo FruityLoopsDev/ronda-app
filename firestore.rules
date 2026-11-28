@@ -159,6 +159,17 @@ service cloud.firestore {
       }
     }
 
+    // --- Cartelera pública (proyección de events sin participants) ---
+    // Lectura abierta (fecha, local, precio, cupos). Escritura solo staff del
+    // evento: superadmin o anfitrión del venue (espejo de /events).
+    match /public_events/{eventId} {
+      allow read: if true;
+      allow create, update: if isSuperAdmin() || (
+        isAdmin() && isVenueStaff(request.resource.data.get('venueId', ''))
+      );
+      allow delete: if isSuperAdmin();
+    }
+
     // --- Eventos / Salas ---
     // Lectura restringida: staff, participantes del evento o staff del venue
     // asociado. Evita exposición de la lista de participants a terceros.

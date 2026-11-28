@@ -824,9 +824,32 @@ export class HostAdminController {
     });
   }
 
+  // Noches del local en vivo: una suscripción por venue; re-pinta la sección
+  // "Noches" cuando SuperAdmin programa/edita una fecha de este local.
+  private liveVenueEvents: RondaEvent[] = [];
+  private venueEventsUnsub: (() => void) | null = null;
+  private venueEventsVenueId: string | null = null;
+  private venueEventsReady: Promise<void> | null = null;
+
+  private ensureVenueEventsSubscription(venueId: string, stage: HTMLElement): Promise<void> {
+    if (this.venueEventsVenueId === venueId && this.venueEventsReady) return this.venueEventsReady;
+    this.venueEventsUnsub?.();
+    this.venueEventsVenueId = venueId;
+    this.venueEventsReady = new Promise<void>((resolve) => {
+      let first = true;
+      this.venueEventsUnsub = DB.subscribeToVenueEvents(venueId, (events) => {
+        this.liveVenueEvents = events;
+        if (first) { first = false; resolve(); return; }
+        if (this.currentSection === 'nights' && stage.isConnected) void this.renderNightsSection(stage);
+      }, () => { if (first) { first = false; resolve(); } });
+    });
+    return this.venueEventsReady;
+  }
+
   private async renderNightsSection(stage: HTMLElement) {
     const venue = this.activeVenue;
-    let nightsList: RondaEvent[] = venue ? await DB.getEventsForVenue(venue.id) : [];
+    if (venue) await this.ensureVenueEventsSubscription(venue.id, stage);
+    let nightsList: RondaEvent[] = venue ? [...this.liveVenueEvents] : [];
     if (nightsList.length === 0 && this.currentEvent && (!venue || this.currentEvent.venueId === venue.id)) {
       nightsList = [this.currentEvent];
     }
@@ -972,9 +995,25 @@ export class HostAdminController {
    * PASO 6: MÓDULO RESERVAS & RECEPCIÓN CON QR IDEMPOTENTE
    * ===================================================================== */
 
+  // Reservas de la noche activa en vivo (nuevas compras / check-ins).
+  private hostBookingsUnsub: (() => void) | null = null;
+  private hostBookingsEventId: string | null = null;
+
+  private ensureHostBookingsSubscription(eventId: string, stage: HTMLElement) {
+    if (this.hostBookingsEventId === eventId && this.hostBookingsUnsub) return;
+    this.hostBookingsUnsub?.();
+    this.hostBookingsEventId = eventId;
+    let first = true;
+    this.hostBookingsUnsub = DB.subscribeToBookings(eventId, () => {
+      if (first) { first = false; return; }
+      if (this.currentSection === 'bookings' && stage.isConnected) void this.renderBookingsSection(stage);
+    });
+  }
+
   private async renderBookingsSection(stage: HTMLElement) {
     const venue = this.activeVenue;
     const event = this.currentEvent;
+    if (event?.id) this.ensureHostBookingsSubscription(event.id, stage);
 
     // Obtener asistentes reales de Firestore para la noche activa
     let attendees: any[] = [];

@@ -24,9 +24,9 @@
     "semantic_hash": "7f64dad26b5659694df635c4ce8455db"
   },
   "functions-vercel/api/_lib.js": {
-    "mtime": 1795658638.9050286,
-    "seen": 1795659087.8125062,
-    "ast_hash": "b88512954fae6c4da911bc54891b458d",
+    "mtime": 1795753038.7987998,
+    "seen": 1795880492.0457144,
+    "ast_hash": "2f10a1d20484376d140e57d92f427fe8",
     "semantic_hash": ""
   },
   "functions-vercel/api/mint-nft.js": {
@@ -42,9 +42,9 @@
     "semantic_hash": ""
   },
   "functions-vercel/api/wompi-webhook.js": {
-    "mtime": 1795659305.128523,
-    "seen": 1795664323.4715881,
-    "ast_hash": "9262ae8c906ea59ef64e9a2e695bdbf1",
+    "mtime": 1795752990.3772266,
+    "seen": 1795880492.0457144,
+    "ast_hash": "42ccadb3a5c50c7d672238cff56f5f1d",
     "semantic_hash": ""
   },
   "functions-vercel/package.json": {
@@ -66,8 +66,8 @@
     "semantic_hash": "73c825ad1398a1efdec3989aff95ced0"
   },
   "package.json": {
-    "mtime": 1795656375.7182066,
-    "seen": 1795659087.8125062,
+    "mtime": 1795753039.518788,
+    "seen": 1795880492.0457144,
     "ast_hash": "ca160cfbcb22b93ea245d8f6d1f36901",
     "semantic_hash": ""
   },
@@ -222,9 +222,9 @@
     "semantic_hash": "c624722295ea19432950863658ef7c0d"
   },
   "src/app.ts": {
-    "mtime": 1795663902.0121586,
-    "seen": 1795664323.4715881,
-    "ast_hash": "1a1d108662c31fada47f5251bc3301af",
+    "mtime": 1795753039.5367618,
+    "seen": 1795880492.0467124,
+    "ast_hash": "4200dff5daf46a1125ec022aabdb2d51",
     "semantic_hash": ""
   },
   "src/auth-ui.ts": {
@@ -234,9 +234,9 @@
     "semantic_hash": "7c3fbbc5153783679633c228f22d1978"
   },
   "src/auth.ts": {
-    "mtime": 1795663881.5001273,
-    "seen": 1795664323.4736013,
-    "ast_hash": "41028ee18f826fc82f42b24ba41876b9",
+    "mtime": 1795753039.5494697,
+    "seen": 1795880492.0467124,
+    "ast_hash": "be5f0c1b2ab3d92ae4c196d1fc1cbb3e",
     "semantic_hash": ""
   },
   "src/bar.ts": {
@@ -246,9 +246,9 @@
     "semantic_hash": ""
   },
   "src/client.ts": {
-    "mtime": 1795664000.184021,
-    "seen": 1795664323.4736013,
-    "ast_hash": "c562bf2e392bcd0edd09da668a18e0f1",
+    "mtime": 1795880476.0390644,
+    "seen": 1795880492.0467124,
+    "ast_hash": "c8258d99a7769f181578a96a2cf2e8c4",
     "semantic_hash": ""
   },
   "src/crm.ts": {
@@ -258,9 +258,9 @@
     "semantic_hash": ""
   },
   "src/db.ts": {
-    "mtime": 1795660862.6795692,
-    "seen": 1795664323.4736013,
-    "ast_hash": "e34b9c66ad39b8066d92c42f4e9ee945",
+    "mtime": 1795880476.7906559,
+    "seen": 1795880492.0467124,
+    "ast_hash": "5f29f9e24b02117b6658cead97e34f0e",
     "semantic_hash": ""
   },
   "src/dialog.ts": {
@@ -306,9 +306,9 @@
     "semantic_hash": ""
   },
   "src/firebase-config.ts": {
-    "mtime": 1793719326.6733027,
-    "seen": 1795659087.8125062,
-    "ast_hash": "f13f0845e0134bc92d6c73bd5568bd08",
+    "mtime": 1795753015.3844266,
+    "seen": 1795880492.0467124,
+    "ast_hash": "3a51638b77b09d83d19c0db5f206edf5",
     "semantic_hash": ""
   },
   "src/icebreakers.ts": {
@@ -414,9 +414,9 @@
     "semantic_hash": ""
   },
   "src/profile.ts": {
-    "mtime": 1795664173.608384,
-    "seen": 1795664323.4736013,
-    "ast_hash": "79b0a2a1cb5b9e2035a8a4ad20e37f89",
+    "mtime": 1795753040.3188746,
+    "seen": 1795880492.0467124,
+    "ast_hash": "bbf6de63b76d76c8cf83ab30bfdc2107",
     "semantic_hash": ""
   },
   "src/qrcode-generator.d.ts": {
@@ -426,8 +426,8 @@
     "semantic_hash": "1757c878790d9a424158266c3c2621f6"
   },
   "src/router.ts": {
-    "mtime": 1795664173.7799351,
-    "seen": 1795664323.4736013,
+    "mtime": 1795753040.3188746,
+    "seen": 1795880492.0467124,
     "ast_hash": "5898d12dbe52c5304010fec7c6ef4d58",
     "semantic_hash": ""
   },
@@ -438,21 +438,21 @@
     "semantic_hash": ""
   },
   "src/superadmin.ts": {
-    "mtime": 1795704949.8264718,
-    "seen": 1795705096.6225767,
-    "ast_hash": "150d48e48619d598e8ea894fefce20f7",
+    "mtime": 1795880349.3448606,
+    "seen": 1795880492.0467124,
+    "ast_hash": "2c3e823ad8bd9fbf7fa24871dac6a48e",
     "semantic_hash": ""
   },
   "src/utils.ts": {
-    "mtime": 1793062737.0486355,
-    "seen": 1793067570.1704144,
-    "ast_hash": "f9978f9eef98264fdf0d25798b5763ed",
+    "mtime": 1795753040.3308377,
+    "seen": 1795880492.0467124,
+    "ast_hash": "81fd69266ae6c48436a25f7084932dc8",
     "semantic_hash": ""
   },
   "src/verification.ts": {
-    "mtime": 1793681849.552624,
-    "seen": 1793681990.5658696,
-    "ast_hash": "5669050ab62a12b47f94873769273b0f",
+    "mtime": 1795753015.4145205,
+    "seen": 1795880492.0467124,
+    "ast_hash": "3b479297d309bb1b98bb92e3f3226bbd",
     "semantic_hash": ""
   },
   "src/views/auth-view.ts": {
@@ -462,8 +462,8 @@
     "semantic_hash": ""
   },
   "src/views/profile-modal.ts": {
-    "mtime": 1795664174.5981686,
-    "seen": 1795664323.4736013,
+    "mtime": 1795753040.3338377,
+    "seen": 1795880492.0467124,
     "ast_hash": "a6e8ebe6d81efb84f90a44524e8ddb48",
     "semantic_hash": ""
   },
@@ -510,8 +510,8 @@
     "semantic_hash": ""
   },
   "src/api-client.ts": {
-    "mtime": 1795657370.3928719,
-    "seen": 1795659087.8125062,
+    "mtime": 1795753039.5327399,
+    "seen": 1795880492.0467124,
     "ast_hash": "fa2dca49a75de353f94fc3ee57e951be",
     "semantic_hash": ""
   },
@@ -534,9 +534,9 @@
     "semantic_hash": ""
   },
   ".github/workflows/firebase-hosting-pull-request.yml": {
-    "mtime": 1787513385.9255176,
-    "seen": 1790091421.9901412,
-    "ast_hash": "1dae848e1e7e1926528db086db2e9722",
+    "mtime": 1795753015.3549309,
+    "seen": 1795880492.0467124,
+    "ast_hash": "0bca76c937e17df192bdd4028d93feec",
     "semantic_hash": ""
   },
   "AGENTS.md": {
@@ -690,9 +690,9 @@
     "semantic_hash": ""
   },
   "index.html": {
-    "mtime": 1795704948.2149105,
-    "seen": 1795705096.6225767,
-    "ast_hash": "d7d4bec3057d52d2dd78372fa1a589ff",
+    "mtime": 1795753039.5147338,
+    "seen": 1795880492.0467124,
+    "ast_hash": "eb6a6b575a5a7c18a9a5384eb3a22ee2",
     "semantic_hash": ""
   },
   "invest.html": {
@@ -918,15 +918,15 @@
     "semantic_hash": ""
   },
   "superadmin.html": {
-    "mtime": 1795704950.1828024,
-    "seen": 1795705096.6225767,
+    "mtime": 1795753040.335837,
+    "seen": 1795880492.0467124,
     "ast_hash": "bd69e55202f9e9ff80cb81e7ab6e3b2a",
     "semantic_hash": ""
   },
   "task.md": {
-    "mtime": 1793364797.8418555,
-    "seen": 1793583671.918327,
-    "ast_hash": "23783df9bae3dce07dc0a8bd280b5863",
+    "mtime": 1795753040.3427072,
+    "seen": 1795880492.0467124,
+    "ast_hash": "b8cabfe72305ca8737699ee2b5f1acdb",
     "semantic_hash": ""
   },
   "test/face-verify.html": {
@@ -1224,9 +1224,9 @@
     "semantic_hash": ""
   },
   "src/version.ts": {
-    "mtime": 1795704900.7820306,
-    "seen": 1795705096.6225767,
-    "ast_hash": "0533a9c3fc8b7f3861ac81f3fe671adc",
+    "mtime": 1795753040.3318377,
+    "seen": 1795880492.0467124,
+    "ast_hash": "8085bad59633e09f5d8a356aca8291b1",
     "semantic_hash": ""
   },
   "test/face-verify.test.ts": {
@@ -1512,9 +1512,9 @@
     "semantic_hash": ""
   },
   "src/host-admin.ts": {
-    "mtime": 1795657591.492623,
-    "seen": 1795659087.8125062,
-    "ast_hash": "c94b891b23797f807c12b7145ab804c3",
+    "mtime": 1795880488.231733,
+    "seen": 1795880492.0467124,
+    "ast_hash": "8268db2609b970030b7678b0ff3d598f",
     "semantic_hash": ""
   },
   "scripts/git-lean-commit.cjs": {
@@ -1674,9 +1674,9 @@
     "semantic_hash": ""
   },
   "src/panels/kyc-panel.ts": {
-    "mtime": 1793720474.4135683,
-    "seen": 1795659087.8125062,
-    "ast_hash": "6411cd928a4ade263e07dbed3c3b3a44",
+    "mtime": 1795753015.3924708,
+    "seen": 1795880492.0467124,
+    "ast_hash": "cbc9537f622f05e1785f0d9bcea496ba",
     "semantic_hash": ""
   },
   "src/panels/treasury-panel.ts": {
@@ -1767,6 +1767,24 @@
     "mtime": 1793797153.859249,
     "seen": 1795659087.8125062,
     "ast_hash": "48a0d13f4ae8244b4678853ac176b5d4",
+    "semantic_hash": ""
+  },
+  ".github/workflows/firebase-staging-build.yml": {
+    "mtime": 1795753015.356943,
+    "seen": 1795880492.0467124,
+    "ast_hash": "4498cbfed1f9579166f8bbac8df66b24",
+    "semantic_hash": ""
+  },
+  ".github/workflows/firebase-staging-deploy.yml": {
+    "mtime": 1795753015.363786,
+    "seen": 1795880492.0467124,
+    "ast_hash": "d978c39761aa9e59e02211b678f86781",
+    "semantic_hash": ""
+  },
+  "docs/firebase-staging.md": {
+    "mtime": 1795753015.3657959,
+    "seen": 1795880492.0467124,
+    "ast_hash": "b9858f33839898716efff937b6319c68",
     "semantic_hash": ""
   }
 }

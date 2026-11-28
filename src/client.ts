@@ -409,55 +409,75 @@ class ClientAppService {
     }
   }
 
-  async loadEvents() {
-    try {
-      const dynamicEvents = await DB.getUpcomingEvents();
-      if (dynamicEvents && dynamicEvents.length > 0) {
-        // Merge with template data in RONDA_EVENTS or add new ones
-        dynamicEvents.forEach(dbEvt => {
-          const existing = RONDA_EVENTS.find(e => e.id === dbEvt.id);
-          if (existing) {
-            Object.assign(existing, dbEvt);
-          } else {
-            // New event created by host
-            RONDA_EVENTS.push({
-              ...dbEvt,
-              venueAddress: 'Dirección por confirmar',
-              mapsUrl: '#',
-              timeRange: '20:00 a 21:45',
-              roundsInfo: `${dbEvt.tables || 8} mesas · Rotación en vivo`,
-              ageRange: 'Todas las edades',
-              drinkMenuTitle: '🍸 CARTA DE AUTOR',
-              drinkOptions: [{
-                id: 'opt-generic',
-                name: 'Cóctel de la Casa',
-                desc: 'Bebida premium seleccionada por el bartender.',
-                type: 'cocktail',
-                tag: 'Firma',
-                img: '/assets/coctel-negroni.svg'
-              }],
-              cocktailIncluded: 'Cóctel de la Casa',
-              cocktailDesc: 'Bebida premium seleccionada por el bartender.',
-              cocktailImg: '/assets/coctel-negroni.svg',
-              hostTips: ['👔 Dress Code: Casual elegante.', '⏰ Llegada: 15 mins antes.'],
-              priceFormatted: `$${(dbEvt.price || 45000).toLocaleString('es-CO')}`,
-              priceSub: 'Cupos limitados',
-              statusLabel: 'Disponible',
-              chipClass: 'verde',
-              balanceTag: 'Nuevos cupos',
-              balancePercent1: 50,
-              balancePercent2: 50,
-              registeredText: 'Apuntados',
-              neededText: 'Faltan cupos',
-              tableNumber: '01',
-              bookingCode: '#RND-NEW'
-            } as unknown as RondaEvent);
-          }
-        });
+  // Cartelera en vivo: se suscribe una sola vez a `public_events` y re-pinta el
+  // feed cada vez que SuperAdmin/anfitrión crea, edita o cierra una noche.
+  private eventsUnsub: (() => void) | null = null;
+  private eventsReady: Promise<void> | null = null;
+
+  loadEvents(): Promise<void> {
+    if (this.eventsReady) return this.eventsReady;
+    this.eventsReady = new Promise<void>((resolve) => {
+      let first = true;
+      const done = () => { if (first) { first = false; resolve(); } };
+      try {
+        this.eventsUnsub = DB.subscribeToPublicEvents((dbEvents) => {
+          this.applyLiveEvents(dbEvents);
+          if (!first) this.renderDiscoveryFeed();
+          done();
+        }, () => done());
+      } catch (err) {
+        console.error("Error loading events", err);
+        done();
       }
-    } catch (err) {
-      console.error("Error loading events", err);
-    }
+    });
+    return this.eventsReady;
+  }
+
+  private applyLiveEvents(dynamicEvents: any[]) {
+    const next: RondaEvent[] = dynamicEvents.map(dbEvt => {
+      const capacity = Number(dbEvt.capacity) || (Number(dbEvt.tables || dbEvt.tablesCount) || 8) * 2;
+      const booked = Math.max(0, Number(dbEvt.participantsCount) || 0);
+      const pct = capacity > 0 ? Math.min(100, Math.round((booked / capacity) * 100)) : 0;
+      const live = {
+        ...dbEvt,
+        dayDate: dbEvt.dayDate || 'Fecha por confirmar',
+        priceFormatted: dbEvt.priceFormatted || `$${(Number(dbEvt.price) || 45000).toLocaleString('es-CO')}`,
+        roundsInfo: `${dbEvt.tables || dbEvt.tablesCount || 8} mesas · Rotación en vivo`,
+        balancePercent1: pct,
+        balancePercent2: 100 - pct,
+        registeredText: `${booked} apuntados`,
+        neededText: `${Math.max(0, capacity - booked)} cupos libres`
+      };
+      const existing = RONDA_EVENTS.find(e => e.id === dbEvt.id);
+      if (existing) return Object.assign(existing, live);
+      return {
+        venueAddress: 'Dirección por confirmar',
+        mapsUrl: '#',
+        timeRange: '20:00 a 21:45',
+        ageRange: 'Todas las edades',
+        drinkMenuTitle: '🍸 CARTA DE AUTOR',
+        drinkOptions: [{
+          id: 'opt-generic',
+          name: 'Cóctel de la Casa',
+          desc: 'Bebida premium seleccionada por el bartender.',
+          type: 'cocktail',
+          tag: 'Firma',
+          img: '/assets/coctel-negroni.svg'
+        }],
+        cocktailIncluded: 'Cóctel de la Casa',
+        cocktailDesc: 'Bebida premium seleccionada por el bartender.',
+        cocktailImg: '/assets/coctel-negroni.svg',
+        hostTips: ['👔 Dress Code: Casual elegante.', '⏰ Llegada: 15 mins antes.'],
+        priceSub: 'Cupos limitados',
+        statusLabel: 'Disponible',
+        chipClass: 'verde',
+        balanceTag: 'Nuevos cupos',
+        tableNumber: '01',
+        bookingCode: '#RND-NEW',
+        ...live
+      } as unknown as RondaEvent;
+    });
+    RONDA_EVENTS.splice(0, RONDA_EVENTS.length, ...next);
   }
 
   subscribeToActiveEvent(user: any) {
@@ -480,7 +500,7 @@ class ClientAppService {
     this.unsubscribeUser = DB.subscribeToUser(user.uid, (freshUser) => {
       if (Auth.currentUser?.uid !== user.uid) return;
       Object.assign(user, freshUser);
-      Object.assign(Auth.currentUser, freshUser);
+      Object.assign(Auth.currentUser!, freshUser);
       window.dispatchEvent(new CustomEvent('profile:updated', { detail: Auth.currentUser }));
 
       if (freshUser.activeEventId || freshUser.activeReservation?.eventId) {
