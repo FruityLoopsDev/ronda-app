@@ -69,28 +69,24 @@ service cloud.firestore {
       ) || eventIsAtVenue(userData.get('activeEventId', ''), venueId);
     }
 
-    function canAdminAccessUser(userData) {
-      let adminData = getUserData(request.auth.uid);
-      return isAdmin()
-        && (
-          adminData.get('venueId', '') == userData.get('activeReservation', {}).get('venueId', '__none__')
-          || adminData.get('venueId', '') != ''
-          || adminData.get('venueIds', []).size() > 0
-        )
-        && (
-          (adminData.get('venueId', '') != ''
-            && userIsBookedAtVenue(userData, adminData.get('venueId', '')))
-          || (
-            adminData.get('venueIds', []).size() > 0
-            && userHasReservationInAnyAssignedVenue(userData, adminData.get('venueIds', []))
-          )
-        );
+    function eventVenueId(eventId) {
+      return eventId is string
+        && eventId != ''
+        && exists(/databases/$(database)/documents/events/$(eventId))
+        ? get(/databases/$(database)/documents/events/$(eventId)).data.get('venueId', '')
+        : '';
     }
 
     function userHasReservationInAnyAssignedVenue(userData, venueIds) {
-      return venueIds.hasAny([
-        userData.get('activeReservation', {}).get('venueId', '__none__')
-      ]);
+      let reservation = userData.get('activeReservation', {});
+      let reservationEventId = reservation is map ? reservation.get('eventId', '') : '';
+      let reservationVenueId = eventVenueId(reservationEventId);
+      let activeEventVenueId = eventVenueId(userData.get('activeEventId', ''));
+      return (
+        reservationVenueId != '' && venueIds.hasAny([reservationVenueId])
+      ) || (
+        activeEventVenueId != '' && venueIds.hasAny([activeEventVenueId])
+      );
     }
 
     // Campos que el propio usuario NO puede alterar (NFTs, wallet, matches,
