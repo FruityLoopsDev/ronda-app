@@ -82,10 +82,12 @@ service cloud.firestore {
       let reservationEventId = reservation is map ? reservation.get('eventId', '') : '';
       let reservationVenueId = eventVenueId(reservationEventId);
       let activeEventVenueId = eventVenueId(userData.get('activeEventId', ''));
-      return (
-        reservationVenueId != '' && venueIds.hasAny([reservationVenueId])
-      ) || (
-        activeEventVenueId != '' && venueIds.hasAny([activeEventVenueId])
+      return venueIds is list && (
+        (
+          reservationVenueId != '' && venueIds.hasAny([reservationVenueId])
+        ) || (
+          activeEventVenueId != '' && venueIds.hasAny([activeEventVenueId])
+        )
       );
     }
 
