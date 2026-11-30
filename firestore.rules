@@ -89,6 +89,18 @@ service cloud.firestore {
       );
     }
 
+    function adminCanAccessUser(userId) {
+      let adminData = getUserData(request.auth.uid);
+      let targetData = getUserData(userId);
+      return isAdmin() && (
+        (
+          adminData.get('venueId', '') != ''
+          && userIsBookedAtVenue(targetData, adminData.get('venueId', ''))
+        )
+        || userHasReservationInAnyAssignedVenue(targetData, adminData.get('venueIds', []))
+      );
+    }
+
     // Campos que el propio usuario NO puede alterar (NFTs, wallet, matches,
     // trustTier, verifications). Solo staff/servidor los modifican.
     function clientTouchedSensitive() {
@@ -110,24 +122,11 @@ service cloud.firestore {
 
     // --- Usuarios ---
     match /users/{userId} {
-      // Privacidad: cada usuario lee su perfil; SuperAdmin tiene acceso global.
-      // Un anfitrión solo lee asistentes cuya reserva/evento pertenece a su local.
+      // Privacidad: cada usuario lee su perfil; SuperAdmin global; anfitrión limitado a eventos de sus locales.
       allow read: if request.auth != null && (
         request.auth.uid == userId
         || isSuperAdmin()
-        || (
-          isAdmin()
-          && (
-            (
-              getUserData(request.auth.uid).get('venueId', '') != ''
-              && userIsBookedAtVenue(resource.data, getUserData(request.auth.uid).get('venueId', ''))
-            )
-            || (
-              getUserData(request.auth.uid).get('venueIds', []).size() > 0
-              && userHasReservationInAnyAssignedVenue(resource.data, getUserData(request.auth.uid).get('venueIds', []))
-            )
-          )
-        )
+        || adminCanAccessUser(userId)
       );
 
       // Alta: superadmin puede aprovisionar cualquier cuenta; el propio usuario solo con rol 'client' (o cuenta maestra).
@@ -166,33 +165,23 @@ service cloud.firestore {
       // Historial de encuentros (mem-rr): el usuario gestiona sus propios registros.
       match /encounters/{otherUid} {
         allow read: if request.auth != null && (
-          request.auth.uid == userId
-          || isSuperAdmin()
-          || (
-            isAdmin()
-            && (
-              (
-                getUserData(request.auth.uid).get('venueId', '') != ''
-                && userIsBookedAtVenue(getUserData(userId), getUserData(request.auth.uid).get('venueId', ''))
-              )
-              || (
-                getUserData(request.auth.uid).get('venueIds', []).size() > 0
-                && userHasReservationInAnyAssignedVenue(getUserData(userId), getUserData(request.auth.uid).get('venueIds', []))
-              )
-            )
-          )
+          request.auth.uid == userId || isSuperAdmin() || adminCanAccessUser(userId)
         );
         allow create, update, delete: if request.auth != null && request.auth.uid == userId;
       }
       
       // Notificaciones
       match /notifications/{notificationId} {
-        allow read, write: if request.auth != null && (request.auth.uid == userId || isStaff());
+        allow read, write: if request.auth != null && (
+          request.auth.uid == userId || isSuperAdmin() || adminCanAccessUser(userId)
+        );
       }
       
       // Push Tokens
       match /pushTokens/{tokenId} {
-        allow read, write: if request.auth != null && (request.auth.uid == userId || isStaff());
+        allow read, write: if request.auth != null && (
+          request.auth.uid == userId || isSuperAdmin() || adminCanAccessUser(userId)
+        );
       }
     }
 
