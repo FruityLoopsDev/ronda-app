@@ -52,11 +52,53 @@ service cloud.firestore {
       );
     }
 
+    // Comprueba que el evento asociado al perfil pertenece al local indicado.
+    function eventIsAtVenue(eventId, venueId) {
+      return eventId is string
+        && eventId != ''
+        && exists(/databases/$(database)/documents/events/$(eventId))
+        && get(/databases/$(database)/documents/events/$(eventId)).data.get('venueId', '') == venueId;
+    }
+
+    // Los asistentes no llevan venueId: se relacionan con el local mediante
+    // activeReservation.eventId o activeEventId.
+    function userIsBookedAtVenue(userData, venueId) {
+      return (
+        userData.get('activeReservation', {}) is map
+        && eventIsAtVenue(userData.get('activeReservation', {}).get('eventId', ''), venueId)
+      ) || eventIsAtVenue(userData.get('activeEventId', ''), venueId);
+    }
+
+    function canAdminAccessUser(userData) {
+      let adminData = getUserData(request.auth.uid);
+      return isAdmin()
+        && (
+          adminData.get('venueId', '') == userData.get('activeReservation', {}).get('venueId', '__none__')
+          || adminData.get('venueId', '') != ''
+          || adminData.get('venueIds', []).size() > 0
+        )
+        && (
+          (adminData.get('venueId', '') != ''
+            && userIsBookedAtVenue(userData, adminData.get('venueId', '')))
+          || (
+            adminData.get('venueIds', []).size() > 0
+            && userHasReservationInAnyAssignedVenue(userData, adminData.get('venueIds', []))
+          )
+        );
+    }
+
+    function userHasReservationInAnyAssignedVenue(userData, venueIds) {
+      return venueIds.hasAny([
+        userData.get('activeReservation', {}).get('venueId', '__none__')
+      ]);
+    }
+
     // Campos que el propio usuario NO puede alterar (NFTs, wallet, matches,
     // trustTier, verifications). Solo staff/servidor los modifican.
     function clientTouchedSensitive() {
       return resource != null && request.resource.data.diff(resource.data).affectedKeys().hasAny([
-        'trustTier', 'verifications', 'nfts', 'wallet_address', 'matches'
+        'trustTier', 'verifications', 'nfts', 'wallet_address', 'matches',
+        'venueId', 'venueIds', 'venueCapabilities'
       ]);
     }
 
@@ -72,8 +114,25 @@ service cloud.firestore {
 
     // --- Usuarios ---
     match /users/{userId} {
-      // Privacidad: cada quien lee solo su propio documento; el staff lee todo.
-      allow read: if request.auth != null && (request.auth.uid == userId || isStaff());
+      // Privacidad: cada usuario lee su perfil; SuperAdmin tiene acceso global.
+      // Un anfitrión solo lee asistentes cuya reserva/evento pertenece a su local.
+      allow read: if request.auth != null && (
+        request.auth.uid == userId
+        || isSuperAdmin()
+        || (
+          isAdmin()
+          && (
+            (
+              getUserData(request.auth.uid).get('venueId', '') != ''
+              && userIsBookedAtVenue(resource.data, getUserData(request.auth.uid).get('venueId', ''))
+            )
+            || (
+              getUserData(request.auth.uid).get('venueIds', []).size() > 0
+              && userHasReservationInAnyAssignedVenue(resource.data, getUserData(request.auth.uid).get('venueIds', []))
+            )
+          )
+        )
+      );
 
       // Alta: superadmin puede aprovisionar cualquier cuenta; el propio usuario solo con rol 'client' (o cuenta maestra).
       allow create: if request.auth != null && (
@@ -86,7 +145,8 @@ service cloud.firestore {
                             && request.resource.data.get('trustTier', 0) == 0
                             && request.resource.data.get('isVerified', false) == false
                             && !request.resource.data.keys().hasAny([
-                              'nfts', 'wallet_address', 'matches', 'verifications'
+                              'nfts', 'wallet_address', 'matches', 'verifications',
+                              'venueId', 'venueIds', 'venueCapabilities'
                             ]))
                           || isMasterAdmin()
                         )
@@ -103,19 +163,29 @@ service cloud.firestore {
           && !clientTouchedSensitive()
           && validClientVerificationAndPayment()
           && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['kycStatus']) || request.resource.data.get('kycStatus', '') == 'pending'))
-        || (isAdmin()
-          && request.resource.data.get('role', resource.data.get('role', 'admin')) == resource.data.get('role', 'admin')
-          && request.resource.data.get('venueId', resource.data.get('venueId', '')) == resource.data.get('venueId', '')
-          && !request.resource.data.diff(resource.data).affectedKeys().hasAny([
-            'role', 'venueId', 'venueIds', 'venueCapabilities', 'trustTier', 'verifications', 'nfts', 'wallet_address', 'matches'
-          ]))
       );
 
       allow delete: if request.auth != null && (request.auth.uid == userId || isSuperAdmin());
 
       // Historial de encuentros (mem-rr): el usuario gestiona sus propios registros.
       match /encounters/{otherUid} {
-        allow read: if request.auth != null && (request.auth.uid == userId || isStaff());
+        allow read: if request.auth != null && (
+          request.auth.uid == userId
+          || isSuperAdmin()
+          || (
+            isAdmin()
+            && (
+              (
+                getUserData(request.auth.uid).get('venueId', '') != ''
+                && userIsBookedAtVenue(getUserData(userId), getUserData(request.auth.uid).get('venueId', ''))
+              )
+              || (
+                getUserData(request.auth.uid).get('venueIds', []).size() > 0
+                && userHasReservationInAnyAssignedVenue(getUserData(userId), getUserData(request.auth.uid).get('venueIds', []))
+              )
+            )
+          )
+        );
         allow create, update, delete: if request.auth != null && request.auth.uid == userId;
       }
       
@@ -137,7 +207,9 @@ service cloud.firestore {
         isAdmin() && isVenueStaff(request.resource.data.get('venueId', ''))
       );
       allow update: if isSuperAdmin() || (
-        isAdmin() && isVenueStaff(resource.data.get('venueId', request.resource.data.get('venueId', '')))
+        isAdmin()
+        && isVenueStaff(resource.data.get('venueId', ''))
+        && request.resource.data.get('venueId', '') == resource.data.get('venueId', '')
       );
       allow delete: if isSuperAdmin();
 
