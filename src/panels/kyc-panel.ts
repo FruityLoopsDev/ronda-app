@@ -41,7 +41,7 @@ export interface KycReviewCase {
   createdAt: string;
   status: 'pending' | 'approved' | 'rejected';
   reasonsForManual: string[];
-  metrics: { faceDistance: number; livenessScore: number; ocrExtractedName?: string; ocrExtractedNumber?: string };
+  metrics: { faceDistance?: number; livenessScore: number; ocrExtractedName?: string; ocrExtractedNumber?: string };
   imageUrls: { selfie: string; docFront: string; docBack?: string };
   reviewedBy?: string;
   reviewedAt?: string;
@@ -160,7 +160,32 @@ export class KycPanel implements SuperAdminPanel {
       const snap = await getDocs(q);
 
       const cases: KycReviewCase[] = [];
-      snap.forEach((d) => cases.push({ ...(d.data() as Omit<KycReviewCase, 'reviewId'>), reviewId: d.id }));
+      snap.forEach((d) => {
+        const raw = d.data() as Partial<KycReviewCase> & {
+          reason?: string;
+          distance?: number;
+          livenessPassed?: boolean;
+          ocrHits?: string[];
+          selfieDataUrl?: string;
+          documentDataUrl?: string;
+        };
+        cases.push({
+          ...raw,
+          userName: raw.userName || '',
+          userEmail: raw.userEmail || '',
+          registeredBirthDate: raw.registeredBirthDate || '',
+          reasonsForManual: raw.reasonsForManual || [raw.reason, ...(raw.ocrHits || [])].filter(Boolean),
+          metrics: raw.metrics || {
+            ...(typeof raw.distance === 'number' ? { faceDistance: raw.distance } : {}),
+            livenessScore: raw.livenessPassed ? 1 : 0
+          },
+          imageUrls: raw.imageUrls || {
+            selfie: raw.selfieDataUrl || '',
+            docFront: raw.documentDataUrl || ''
+          },
+          reviewId: d.id
+        } as KycReviewCase);
+      });
 
       // Cursor para la siguiente página.
       this.lastDoc = snap.docs.length > 0 ? snap.docs[snap.docs.length - 1] : this.lastDoc;
