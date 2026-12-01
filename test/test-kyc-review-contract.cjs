@@ -12,6 +12,8 @@ const checks = [
   ['review submission requires authenticated UID and rejects mismatched payload UID', () => assert.match(source, /const uid = Auth\.currentUser\?\.uid;[\s\S]*?if \(!uid \|\| \(payload\.uid && payload\.uid !== uid\)\)/)],
   ['KYC image payload has per-image and combined size limits', () => { assert.match(source, /imageLimit = 350_000/); assert.match(source, /totalImageLimit = 700_000/); }],
   ['KYC images are restricted to JPEG base64', () => assert.match(source, /isJpegDataUrl/)],
+  ['failed KYC escalation requires both image evidence', () => assert.match(source, /payload\.evidenceRequired && \(!selfieDataUrl \|\| !documentDataUrl\)/)],
+  ['failed KYC escalation sets evidence requirement', () => assert.match(source, /documentDataUrl: docCapture\?\.dataUrl,[\s\S]*?evidenceRequired: true/)],
   ['synthetic anonymous UID fallback is absent', () => assert.doesNotMatch(source, /anonymous_/)],
   ['review record has pending status', () => assert.match(source, /status: 'pending'/)],
   ['Firestore review document write is awaited', () => assert.match(source, /await setDoc\(ref, record, \{ merge: true \}\)/)],
