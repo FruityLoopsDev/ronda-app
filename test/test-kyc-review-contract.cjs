@@ -1,7 +1,6 @@
 /**
- * Source-contract smoke tests for the current KYC manual-review implementation.
- * These checks are guards against accidental regressions, NOT behavioral integration tests.
- * Firebase Emulator integration coverage is still required for writes/rules/concurrency.
+ * Source-contract smoke tests for manual KYC review handling.
+ * Behavioral authorization checks run separately against Firebase Emulator.
  */
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -9,11 +8,14 @@ const fs = require('node:fs');
 const source = fs.readFileSync('src/verification.ts', 'utf8');
 const checks = [
   ['review submission is async', /async submitKycReview\(payload: KycReviewPayload\)/],
+  ['review submission requires an authenticated UID', /const uid = Auth\.currentUser\?\.uid;[\s\S]*?if \(!uid \|\| \(payload\.uid && payload\.uid !== uid\)\)/],
+  ['no synthetic anonymous UID is used for reviews', /anonymous_/],
   ['review payload status is pending', /status: 'pending'/],
   ['Firestore review document write is awaited', /await setDoc\(ref, record, \{ merge: true \}\)/],
   ['OCR review text is capped at 500 chars', /ocrText: \(payload\.ocrText \|\| ''\)\.slice\(0, 500\)/],
   ['no Firestore instance returns not-queued', /if \(!db\)\s*\{\s*return \{ queued: false \};/],
   ['write failure returns not-queued', /catch \(err\)[\s\S]*?return \{ queued: false \};/],
+  ['manual review result is checked before local pending state', /if \(!reviewResult\.queued\)[\s\S]*?this\.isPendingManualReview = true;/],
   ['manual review threshold is two failed attempts', /if \(this\.failedAttempts >= 2\)/]
 ];
 let passed = 0;
