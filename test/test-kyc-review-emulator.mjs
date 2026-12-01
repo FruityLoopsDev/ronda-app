@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { initializeApp, deleteApp } from 'firebase/app';
 import { getAuth, connectAuthEmulator, signInAnonymously, signOut, createUserWithEmailAndPassword, signInWithEmailAndPassword } from 'firebase/auth';
-import { getFirestore, connectFirestoreEmulator, doc, setDoc, getDoc, updateDoc, runTransaction, deleteField } from 'firebase/firestore';
+import { getFirestore, connectFirestoreEmulator, doc, setDoc, getDoc, updateDoc, runTransaction, deleteField, deleteDoc } from 'firebase/firestore';
 
 // This suite runs only in the Firebase Emulator Suite with a demo project.
 const projectId = 'demo-ronda-kyc';
@@ -84,6 +84,29 @@ try {
   await signOut(auth);
   const masterCredential = await createUserWithEmailAndPassword(auth, 'cesar@ronda.uno', 'KycEmulator!2026');
   const masterUid = masterCredential.user.uid;
+
+  // Explicit role matrix: operational staff may read the queue but cannot decide or delete KYC cases.
+  for (const role of ['sales', 'admin', 'network']) {
+    const email = `kyc-${role}-${unique}@ronda.test`;
+    await signOut(auth);
+    const staffCredential = await createUserWithEmailAndPassword(auth, email, 'KycEmulator!2026');
+    const staffUid = staffCredential.user.uid;
+    await signOut(auth);
+    await signInWithEmailAndPassword(auth, 'cesar@ronda.uno', 'KycEmulator!2026');
+    await setDoc(doc(db, 'users', staffUid), {
+      uid: staffUid, role, hasTicket: false, trustTier: 0, isVerified: false
+    });
+    await signOut(auth);
+    await signInWithEmailAndPassword(auth, email, 'KycEmulator!2026');
+    const staffQueueSnapshot = await getDoc(reviewRef);
+    assert.equal(staffQueueSnapshot.exists(), true);
+    await denied(() => updateDoc(reviewRef, { status: 'approved', reviewedBy: staffUid }));
+    await denied(() => deleteDoc(reviewRef));
+    console.log(`PASS: ${role} can read KYC queue but cannot approve, reject, or delete reviews`);
+  }
+
+  await signOut(auth);
+  await signInWithEmailAndPassword(auth, 'cesar@ronda.uno', 'KycEmulator!2026');
   await runTransaction(db, async (transaction) => {
     const userSnap = await transaction.get(profileRef);
     const reviewSnap = await transaction.get(reviewRef);
