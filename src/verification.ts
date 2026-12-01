@@ -46,6 +46,12 @@ export interface KycReviewPayload {
   dropRatio?: number;
   selfieDataUrl?: string;
   documentDataUrl?: string;
+  userName?: string;
+  userEmail?: string;
+  registeredBirthDate?: string;
+  reasonsForManual?: string[];
+  metrics?: { faceDistance?: number; livenessScore: number };
+  imageUrls?: { selfie: string; docFront: string; docBack?: string };
   createdAt?: string;
   status?: 'pending' | 'approved' | 'rejected';
 }
@@ -239,8 +245,18 @@ class VerificationService {
         baselineEar: payload.baselineEar ?? null,
         minEarObserved: Number.isFinite(payload.minEarObserved) ? payload.minEarObserved : undefined,
         dropRatio: payload.dropRatio ?? 0,
-        selfieDataUrl: payload.selfieDataUrl,
-        documentDataUrl: payload.documentDataUrl,
+        userName: Auth.currentUser?.name || '',
+        userEmail: Auth.currentUser?.email || '',
+        registeredBirthDate: Auth.currentUser?.birthDate || '',
+        reasonsForManual: [payload.reason, ...(payload.ocrHits || [])].filter(Boolean),
+        metrics: {
+          ...(typeof payload.distance === 'number' ? { faceDistance: payload.distance } : {}),
+          livenessScore: payload.livenessPassed ? 1 : 0
+        },
+        imageUrls: {
+          selfie: payload.selfieDataUrl || '',
+          docFront: payload.documentDataUrl || ''
+        },
         createdAt: new Date().toISOString(),
         status: 'pending'
       };
