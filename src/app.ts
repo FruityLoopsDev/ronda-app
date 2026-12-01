@@ -396,6 +396,23 @@ function initApp() {
   if (btnStartKyc) {
     const kycStatus = document.getElementById('kyc-status');
     const user = Auth.currentUser;
+    if (user?.isVerified) {
+      Verification.isVerified = true;
+      Verification.isPendingManualReview = false;
+      Verification.failedAttempts = 0;
+      try {
+        sessionStorage.removeItem('ronda_kyc_pending_manual');
+        sessionStorage.removeItem('ronda_kyc_failed_attempts');
+      } catch {}
+    } else if (user?.kycStatus === 'rejected') {
+      Verification.isVerified = false;
+      Verification.isPendingManualReview = false;
+      Verification.failedAttempts = 0;
+      try {
+        sessionStorage.removeItem('ronda_kyc_pending_manual');
+        sessionStorage.removeItem('ronda_kyc_failed_attempts');
+      } catch {}
+    }
     if (user?.isVerified || Verification.isVerified) {
       if (kycStatus) {
         kycStatus.textContent = "✓ Identidad verificada.";
