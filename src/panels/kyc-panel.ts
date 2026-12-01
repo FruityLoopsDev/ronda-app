@@ -288,7 +288,7 @@ export class KycPanel implements SuperAdminPanel {
       if (target.classList.contains('sa-kyc-approve')) {
         void this.approveCase(reviewId, target.getAttribute('data-user') || '', card);
       } else {
-        void this.rejectCase(reviewId, card);
+        void this.rejectCase(reviewId, target.getAttribute('data-user') || '', card);
       }
     });
   }
@@ -360,7 +360,7 @@ export class KycPanel implements SuperAdminPanel {
       <div class="sa-kyc-photos" style="display:none; grid-template-columns:repeat(auto-fit,minmax(140px,1fr)); gap:10px; margin-bottom:10px; contain:content;"></div>
       <div style="display:flex; gap:8px; flex-wrap:wrap;">
         <button class="btn ambar sa-kyc-approve" data-review="${escapeHtml(c.reviewId)}" data-user="${escapeHtml(c.userId)}" style="font-size:11px; padding:9px 14px; font-weight:700; flex:0 0 auto; width:auto;">✅ Aprobar Tier 2</button>
-        <button class="btn sa-kyc-reject" data-review="${escapeHtml(c.reviewId)}" style="font-size:11px; padding:9px 14px; border-color:var(--vino); flex:0 0 auto; width:auto;">✕ Rechazar</button>
+        <button class="btn sa-kyc-reject" data-review="${escapeHtml(c.reviewId)}" data-user="${escapeHtml(c.userId)}" style="font-size:11px; padding:9px 14px; border-color:var(--vino); flex:0 0 auto; width:auto;">✕ Rechazar</button>
       </div>
     </article>`;
   }
@@ -385,6 +385,10 @@ export class KycPanel implements SuperAdminPanel {
         transaction.update(userRef, {
           trustTier: 2,
           isVerified: true,
+          isPendingManualReview: false,
+          kycStatus: 'approved',
+          kycReviewId: deleteField(),
+          updatedAt: now,
           verifications: { ...(prev as object | undefined), identity: { method: 'manual_admin', verifiedAt: now, reviewerUid: reviewer } },
         });
         // Mantener auditoría de decisión, pero purgar fotos y biometría al resolver.
@@ -397,6 +401,10 @@ export class KycPanel implements SuperAdminPanel {
           documentDataUrl: deleteField(),
           ocrText: deleteField(),
           ocrHits: deleteField(),
+          reasonsForManual: deleteField(),
+          userName: deleteField(),
+          userEmail: deleteField(),
+          registeredBirthDate: deleteField(),
           metrics: deleteField(),
           distance: deleteField(),
           threshold: deleteField(),
@@ -416,8 +424,8 @@ export class KycPanel implements SuperAdminPanel {
     }
   }
 
-  private async rejectCase(reviewId: string, card?: Element): Promise<void> {
-    if (!reviewId) { if (card) this.releaseCard(card); return; }
+  private async rejectCase(reviewId: string, userId: string, card?: Element): Promise<void> {
+    if (!reviewId || !userId) { if (card) this.releaseCard(card); return; }
     const rawReason = await RondaDialog.prompt({
       title: 'Rechazar caso KYC',
       message: 'Motivo del rechazo (opcional):',
@@ -436,26 +444,40 @@ export class KycPanel implements SuperAdminPanel {
       const reviewer = Auth.currentUser?.uid;
       if (!reviewer) throw new Error('Se requiere una sesión staff autenticada.');
       const reviewRef = doc(RondaServices.db, 'kycReviews', reviewId);
+      const userRef = doc(RondaServices.db, 'users', userId);
+      const now = new Date().toISOString();
       await runTransaction(RondaServices.db, async (transaction) => {
         const reviewSnap = await transaction.get(reviewRef);
+        const userSnap = await transaction.get(userRef);
         if (!reviewSnap.exists() || reviewSnap.data().status !== 'pending') throw new Error('El caso ya fue resuelto o no existe.');
+        if (!userSnap.exists()) throw new Error('El perfil del usuario no existe.');
         transaction.update(reviewRef, {
           status: 'rejected',
           reviewedBy: reviewer,
-          reviewedAt: new Date().toISOString(),
+          reviewedAt: now,
           adminNotes: rawReason,
-          // Conservar auditoría y decisión, pero purgar fotos y señales biométricas.
+          // Conservar auditoría y decisión, pero purgar fotos, OCR y biometría.
           imageUrls: deleteField(),
           selfieDataUrl: deleteField(),
           documentDataUrl: deleteField(),
           ocrText: deleteField(),
           ocrHits: deleteField(),
+          reasonsForManual: deleteField(),
+          userName: deleteField(),
+          userEmail: deleteField(),
+          registeredBirthDate: deleteField(),
           metrics: deleteField(),
           distance: deleteField(),
           threshold: deleteField(),
           baselineEar: deleteField(),
           minEarObserved: deleteField(),
           dropRatio: deleteField()
+        });
+        transaction.update(userRef, {
+          isPendingManualReview: false,
+          kycStatus: 'rejected',
+          kycReviewId: deleteField(),
+          updatedAt: now
         });
       });
       this.photos.delete(reviewId);
