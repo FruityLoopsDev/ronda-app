@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { initializeApp } from 'firebase/app';
 import { getAuth, connectAuthEmulator, signInAnonymously, signOut } from 'firebase/auth';
-import { getFirestore, connectFirestoreEmulator, doc, setDoc, getDoc } from 'firebase/firestore';
+import { getFirestore, connectFirestoreEmulator, doc, setDoc, getDoc, updateDoc } from 'firebase/firestore';
 
 // This suite must run only inside the Firebase Emulator Suite (demo project).
 const projectId = 'demo-ronda-kyc';
@@ -21,6 +21,16 @@ const denied = (operation) => assert.rejects(operation, /permission-denied|insuf
 try {
   const { user } = await signInAnonymously(auth);
   const uid = user.uid;
+  const profileRef = doc(db, 'users', uid);
+  await setDoc(profileRef, { uid, role: 'client', hasTicket: false, trustTier: 0, isVerified: false });
+  await updateDoc(profileRef, { isPendingManualReview: true, kycStatus: 'pending' });
+  const profileSnapshot = await getDoc(profileRef);
+  assert.equal(profileSnapshot.data().isPendingManualReview, true);
+  assert.equal(profileSnapshot.data().kycStatus, 'pending');
+  console.log('PASS: own profile can store non-elevating manual-review pending flags');
+  await denied(() => updateDoc(profileRef, { kycStatus: 'approved' }));
+  console.log('PASS: own profile cannot set KYC status to approved');
+
   const reviewId = `emulator_own_${unique}`;
   const reviewRef = doc(db, 'kycReviews', reviewId);
 
@@ -43,6 +53,8 @@ try {
 
   await denied(() => getDoc(reviewRef));
   console.log('PASS: regular user cannot read staff-only review queue');
+  await denied(() => updateDoc(reviewRef, { status: 'approved' }));
+  console.log('PASS: regular user cannot approve or change their queued review');
 
   await signOut(auth);
   await denied(() => setDoc(doc(db, 'kycReviews', `emulator_unauth_${unique}`), {
