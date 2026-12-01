@@ -16,7 +16,7 @@ const checks = [
   ['missing Firestore returns not-queued', () => assert.match(source, /if \(!db\)\s*\{\s*return \{ queued: false \};/)],
   ['write failure returns not-queued', () => assert.match(source, /catch \(err\)[\s\S]*?return \{ queued: false \};/)],
   ['queue failure keeps manual review false and profile save blocked', () => assert.match(source, /if \(!reviewResult\.queued\)[\s\S]*?this\.isPendingManualReview = false;[\s\S]*?if \(btnSave\) btnSave\.disabled = true;/)],
-  ['manual review state is only set after queue success', () => assert.match(source, /if \(!reviewResult\.queued\)[\s\S]*?this\.isPendingManualReview = true;/)],
+  ['manual review state is only set after queue failure branch returns', () => assert.match(source, /if \(!reviewResult\.queued\) \{[\s\S]*?return;\s*\}\s*this\.isPendingManualReview = true;/)],
   ['profile sync uses the rules-allowed pending state', () => assert.match(source, /isPendingManualReview: true,[\s\S]*?kycStatus: 'pending'/)],
   ['manual review threshold is two failed attempts', () => assert.match(source, /if \(this\.failedAttempts >= 2\)/)]
 ];
