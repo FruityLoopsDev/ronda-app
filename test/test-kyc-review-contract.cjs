@@ -7,6 +7,7 @@ const fs = require('node:fs');
 
 const source = fs.readFileSync('src/verification.ts', 'utf8');
 const panelSource = fs.readFileSync('src/panels/kyc-panel.ts', 'utf8');
+const rulesSource = fs.readFileSync('firestore.rules', 'utf8');
 const checks = [
   ['review submission is async', () => assert.match(source, /async submitKycReview\(payload: KycReviewPayload\)/)],
   ['review submission requires authenticated UID and rejects mismatched payload UID', () => assert.match(source, /const uid = Auth\.currentUser\?\.uid;[\s\S]*?if \(!uid \|\| \(payload\.uid && payload\.uid !== uid\)\)/)],
@@ -23,6 +24,9 @@ const checks = [
   ['queue failure keeps manual review false and profile save blocked', () => assert.match(source, /if \(!reviewResult\.queued \|\| !reviewResult\.reviewId\)[\s\S]*?this\.isPendingManualReview = false;[\s\S]*?if \(btnSave\) btnSave\.disabled = true;/)],
   ['manual review state is only set after queue failure branch returns', () => assert.match(source, /if \(!reviewResult\.queued \|\| !reviewResult\.reviewId\) \{[\s\S]*?return;\s*\}\s*this\.isPendingManualReview = true;/)],
   ['profile sync uses the rules-allowed pending state', () => assert.match(source, /isPendingManualReview: true,[\s\S]*?kycStatus: 'pending'/)],
+  ['manual profile state links to the created review case', () => assert.match(source, /isPendingManualReview: true,[\s\S]*?kycStatus: 'pending_manual',[\s\S]*?kycReviewId: reviewResult\.reviewId/)],
+  ['Firestore rules require linked pending review state', () => assert.match(rulesSource, /function validClientManualReviewState\(\)[\s\S]*?kycReviews[\s\S]*?status/,)],
+  ['Firestore rules bound review photo size and MIME type', () => { assert.match(rulesSource, /size\(\) <= 350000/); assert.match(rulesSource, /data:image\/jpeg;base64/); }],
   ['manual review record uses imageUrls expected by admin panel', () => assert.match(source, /imageUrls: \{[\s\S]*?selfie: payload\.selfieDataUrl \|\| '',[\s\S]*?docFront: payload\.documentDataUrl \|\| ''/)],
   ['manual review record maps face and liveness metrics', () => { assert.match(source, /faceDistance: payload\.distance/); assert.match(source, /livenessPassed: payload\.livenessPassed \?\? false/); }],
   ['admin panel normalizes legacy photo fields', () => assert.match(panelSource, /imageUrls: raw\.imageUrls \|\| \{[\s\S]*?selfie: raw\.selfieDataUrl \|\| '',[\s\S]*?docFront: raw\.documentDataUrl \|\| ''/)],
