@@ -12,8 +12,10 @@ connectAuthEmulator(auth, 'http://127.0.0.1:9099', { disableWarnings: true });
 connectFirestoreEmulator(db, '127.0.0.1', 8081);
 
 const denied = (operation) => assert.rejects(operation, /permission-denied|insufficient permissions/i);
-const uid = (await signInAnonymously(auth)).user.uid;
 const suffix = Date.now().toString();
+const clientEmail = 'kyc-client-' + suffix + '@ronda.test';
+const clientPassword = randomUUID() + 'Aa1!';
+const uid = (await createUserWithEmailAndPassword(auth, clientEmail, clientPassword)).user.uid;
 const reviewRef = doc(db, 'kycReviews', 'emulator-client-' + suffix);
 const images = {
   selfie: 'data:image/jpeg;base64,AA==',
@@ -63,6 +65,11 @@ try {
   }
   await signOut(auth);
   await signInWithEmailAndPassword(auth, 'cesar@ronda.uno', testPassword);
+  const profileRef = doc(db, 'users', uid);
+  await setDoc(profileRef, {
+    uid, role: 'client', hasTicket: false, trustTier: 0, isVerified: false,
+    isPendingManualReview: true, kycStatus: 'pending_manual', kycReviewId: reviewRef.id
+  });
   for (const account of roleAccounts) {
     await setDoc(doc(db, 'users', account.uid), {
       uid: account.uid, role: account.role, hasTicket: false, trustTier: 0, isVerified: false
@@ -77,17 +84,13 @@ try {
     await denied(() => getDoc(reviewRef));
     await denied(() => updateDoc(reviewRef, { status: 'rejected' }));
     await denied(() => deleteDoc(reviewRef));
-    console.log('PASS: ' + role + ' cannot read, resolve, or delete KYC reviews');
+    await denied(() => updateDoc(profileRef, { kycStatus: 'approved' }));
+    console.log('PASS: ' + role + ' cannot read, resolve, delete reviews, or alter profile KYC state');
   }
 
   const superadmin = roleAccounts.find((entry) => entry.role === 'superadmin');
   await signOut(auth);
   await signInWithEmailAndPassword(auth, superadmin.email, testPassword);
-  const profileRef = doc(db, 'users', uid);
-  await setDoc(profileRef, {
-    uid, role: 'client', hasTicket: false, trustTier: 0, isVerified: false,
-    isPendingManualReview: true, kycStatus: 'pending_manual', kycReviewId: reviewRef.id
-  });
   await runTransaction(db, async (transaction) => {
     const reviewSnapshot = await transaction.get(reviewRef);
     const profileSnapshot = await transaction.get(profileRef);
@@ -115,6 +118,52 @@ try {
   }
   assert.equal((await getDoc(profileRef)).data().kycStatus, 'rejected');
   console.log('PASS: SuperAdmin can reject transactionally and purge identity and biometric evidence');
+
+  await signOut(auth);
+  await signInWithEmailAndPassword(auth, clientEmail, clientPassword);
+  await denied(() => updateDoc(profileRef, {
+    isPendingManualReview: false, kycStatus: 'unverified', kycReviewId: deleteField()
+  }));
+  const approvalRef = doc(db, 'kycReviews', 'emulator-approve-' + suffix);
+  await setDoc(approvalRef, {
+    uid, userId: uid, reason: 'emulator_approval_test', status: 'pending',
+    imageUrls: images, ocrText: 'OCR aprobación', userName: 'Usuario aprobación',
+    metrics: { livenessPassed: true }, createdAt: new Date().toISOString()
+  });
+  await updateDoc(profileRef, {
+    isPendingManualReview: true, kycStatus: 'pending_manual', kycReviewId: approvalRef.id
+  });
+  console.log('PASS: client cannot self-clear a KYC decision and can only link own pending case');
+
+  await signOut(auth);
+  await signInWithEmailAndPassword(auth, superadmin.email, testPassword);
+  await runTransaction(db, async (transaction) => {
+    const reviewSnapshot = await transaction.get(approvalRef);
+    const profileSnapshot = await transaction.get(profileRef);
+    assert.equal(reviewSnapshot.data().status, 'pending');
+    assert.equal(profileSnapshot.data().kycStatus, 'pending_manual');
+    transaction.update(profileRef, {
+      trustTier: 2, isVerified: true, isPendingManualReview: false,
+      kycStatus: 'approved', kycReviewId: deleteField(),
+      verifications: { identity: { method: 'manual_admin', reviewerUid: superadmin.uid } }
+    });
+    transaction.update(approvalRef, {
+      status: 'approved', reviewedBy: superadmin.uid, reviewedAt: new Date().toISOString(),
+      reason: deleteField(), imageUrls: deleteField(), ocrText: deleteField(),
+      userName: deleteField(), metrics: deleteField()
+    });
+  });
+  const approvedReview = (await getDoc(approvalRef)).data();
+  assert.equal(approvedReview.status, 'approved');
+  assert.equal(approvedReview.reviewedBy, superadmin.uid);
+  for (const field of ['reason', 'imageUrls', 'ocrText', 'userName', 'metrics']) {
+    assert.equal(field in approvedReview, false, 'approved review retains sensitive field: ' + field);
+  }
+  const approvedProfile = (await getDoc(profileRef)).data();
+  assert.equal(approvedProfile.trustTier, 2);
+  assert.equal(approvedProfile.isVerified, true);
+  console.log('PASS: SuperAdmin can approve transactionally and purge identity and biometric evidence');
+
   await deleteDoc(reviewRef);
   console.log('PASS: SuperAdmin can delete a resolved KYC review');
 } finally {
