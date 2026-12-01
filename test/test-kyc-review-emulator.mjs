@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { initializeApp, deleteApp } from 'firebase/app';
-import { getAuth, connectAuthEmulator, signInAnonymously, signOut } from 'firebase/auth';
-import { getFirestore, connectFirestoreEmulator, doc, setDoc, getDoc, updateDoc } from 'firebase/firestore';
+import { getAuth, connectAuthEmulator, signInAnonymously, signOut, createUserWithEmailAndPassword, signInWithEmailAndPassword } from 'firebase/auth';
+import { getFirestore, connectFirestoreEmulator, doc, setDoc, getDoc, updateDoc, runTransaction, deleteField } from 'firebase/firestore';
 
 // This suite runs only in the Firebase Emulator Suite with a demo project.
 const projectId = 'demo-ronda-kyc';
@@ -80,30 +80,66 @@ try {
   await denied(() => updateDoc(reviewRef, { status: 'approved' }));
   console.log('PASS: regular client cannot approve or change its queued review');
 
-  // Solo SuperAdmin puede resolver casos; el correo maestro se valida por token Auth.
-  const { createUserWithEmailAndPassword } = await import('firebase/auth');
+  // Solo el correo maestro SuperAdmin puede aprobar/rechazar; las decisiones son transaccionales.
+  await signOut(auth);
   const masterCredential = await createUserWithEmailAndPassword(auth, 'cesar@ronda.uno', 'KycEmulator!2026');
   const masterUid = masterCredential.user.uid;
-  const approveUserRef = doc(db, 'users', `kyc_approve_target_${unique}`);
-  const approveReviewRef = doc(db, 'kycReviews', `kyc_approve_case_${unique}`);
-  // El usuario de prueba crea su propio perfil/caso antes de la decisión staff.
-  await signOut(auth);
-  const approveOwner = (await signInAnonymously(auth)).user;
-  await setDoc(approveUserRef, { uid: approveUserRef.id, role: 'client', hasTicket: false, trustTier: 0, isVerified: false });
-  await setDoc(approveReviewRef, { uid: approveOwner.uid, userId: approveUserRef.id, reason: 'admin_approval_test', status: 'pending', imageUrls: validImages, metrics: { livenessPassed: false } });
-  await signOut(auth);
-  await signInAnonymously(auth);
-  await denied(() => updateDoc(approveReviewRef, { status: 'approved' }));
-  console.log('PASS: ordinary client cannot resolve a KYC review');
-  await signOut(auth);
-  // Se vuelve a autenticar el correo maestro para ejercer la decisión privilegiada.
-  const { signInWithEmailAndPassword } = await import('firebase/auth');
-  await signInWithEmailAndPassword(auth, 'cesar@ronda.uno', 'KycEmulator!2026');
-  await updateDoc(approveReviewRef, { status: 'approved', reviewedBy: auth.currentUser.uid, reviewedAt: new Date().toISOString(), imageUrls: null, metrics: null });
-  const approvedReview = (await getDoc(approveReviewRef)).data();
+  await runTransaction(db, async (transaction) => {
+    const userSnap = await transaction.get(profileRef);
+    const reviewSnap = await transaction.get(reviewRef);
+    assert.equal(userSnap.exists(), true);
+    assert.equal(reviewSnap.data().status, 'pending');
+    transaction.update(profileRef, {
+      trustTier: 2, isVerified: true, isPendingManualReview: false,
+      kycStatus: 'approved', kycReviewId: deleteField(),
+      verifications: { identity: { method: 'manual_admin', reviewerUid: masterUid } }
+    });
+    transaction.update(reviewRef, {
+      status: 'approved', reviewedBy: masterUid, reviewedAt: new Date().toISOString(),
+      imageUrls: deleteField(), metrics: deleteField()
+    });
+  });
+  const approvedReview = (await getDoc(reviewRef)).data();
+  const approvedProfile = (await getDoc(profileRef)).data();
   assert.equal(approvedReview.status, 'approved');
   assert.equal(approvedReview.reviewedBy, masterUid);
-  console.log('PASS: master SuperAdmin can resolve a KYC review and preserve reviewer audit');
+  assert.equal('imageUrls' in approvedReview, false);
+  assert.equal('metrics' in approvedReview, false);
+  assert.equal(approvedProfile.trustTier, 2);
+  assert.equal(approvedProfile.isVerified, true);
+  console.log('PASS: SuperAdmin approval transaction elevates profile, records reviewer, and purges evidence');
+
+  await signOut(auth);
+  const rejectOwner = (await signInAnonymously(auth)).user;
+  const rejectProfileRef = doc(db, 'users', rejectOwner.uid);
+  const rejectReviewRef = doc(db, 'kycReviews', `emulator_reject_${unique}`);
+  await setDoc(rejectProfileRef, { uid: rejectOwner.uid, role: 'client', hasTicket: false, trustTier: 0, isVerified: false });
+  await setDoc(rejectReviewRef, {
+    uid: rejectOwner.uid, userId: rejectOwner.uid, reason: 'admin_rejection_test',
+    status: 'pending', imageUrls: validImages, metrics: { livenessPassed: false }
+  });
+  await signOut(auth);
+  await signInWithEmailAndPassword(auth, 'cesar@ronda.uno', 'KycEmulator!2026');
+  await runTransaction(db, async (transaction) => {
+    const userSnap = await transaction.get(rejectProfileRef);
+    const reviewSnap = await transaction.get(rejectReviewRef);
+    assert.equal(userSnap.exists(), true);
+    assert.equal(reviewSnap.data().status, 'pending');
+    transaction.update(rejectReviewRef, {
+      status: 'rejected', reviewedBy: masterUid, reviewedAt: new Date().toISOString(),
+      adminNotes: 'documento_no_reconocido', imageUrls: deleteField(), metrics: deleteField()
+    });
+    transaction.update(rejectProfileRef, {
+      isPendingManualReview: false, kycStatus: 'rejected', kycReviewId: deleteField()
+    });
+  });
+  const rejectedReview = (await getDoc(rejectReviewRef)).data();
+  const rejectedProfile = (await getDoc(rejectProfileRef)).data();
+  assert.equal(rejectedReview.status, 'rejected');
+  assert.equal(rejectedReview.reviewedBy, masterUid);
+  assert.equal('imageUrls' in rejectedReview, false);
+  assert.equal(rejectedProfile.kycStatus, 'rejected');
+  console.log('PASS: SuperAdmin rejection transaction clears pending state, records audit, and purges evidence');
 
   await signOut(auth);
   const freshUser = (await signInAnonymously(auth)).user;
