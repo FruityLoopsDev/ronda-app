@@ -7,33 +7,28 @@ const fs = require('node:fs');
 
 const source = fs.readFileSync('src/verification.ts', 'utf8');
 const checks = [
-  ['review submission is async', /async submitKycReview\(payload: KycReviewPayload\)/],
-  ['review submission requires an authenticated UID', /const uid = Auth\.currentUser\?\.uid;[\s\S]*?if \(!uid \|\| \(payload\.uid && payload\.uid !== uid\)\)/],
-  ['review payload status is pending', /status: 'pending'/],
-  ['review payload status is pending', /status: 'pending'/],
-  ['Firestore review document write is awaited', /await setDoc\(ref, record, \{ merge: true \}\)/],
-  ['OCR review text is capped at 500 chars', /ocrText: \(payload\.ocrText \|\| ''\)\.slice\(0, 500\)/],
-  ['no Firestore instance returns not-queued', /if \(!db\)\s*\{\s*return \{ queued: false \};/],
-  ['write failure returns not-queued', /catch \(err\)[\s\S]*?return \{ queued: false \};/],
-  ['manual review result is checked before local pending state', /if \(!reviewResult\.queued\)[\s\S]*?this\.isPendingManualReview = true;/],
-  ['manual review threshold is two failed attempts', /if \(this\.failedAttempts >= 2\)/]
+  ['review submission is async', () => assert.match(source, /async submitKycReview\(payload: KycReviewPayload\)/)],
+  ['review submission requires authenticated UID and rejects mismatched payload UID', () => assert.match(source, /const uid = Auth\.currentUser\?\.uid;[\s\S]*?if \(!uid \|\| \(payload\.uid && payload\.uid !== uid\)\)/)],
+  ['synthetic anonymous UID fallback is absent', () => assert.doesNotMatch(source, /anonymous_/)],
+  ['review record has pending status', () => assert.match(source, /status: 'pending'/)],
+  ['Firestore review document write is awaited', () => assert.match(source, /await setDoc\(ref, record, \{ merge: true \}\)/)],
+  ['OCR review text is capped at 500 chars', () => assert.match(source, /ocrText: \(payload\.ocrText \|\| ''\)\.slice\(0, 500\)/)],
+  ['missing Firestore returns not-queued', () => assert.match(source, /if \(!db\)\s*\{\s*return \{ queued: false \};/)],
+  ['write failure returns not-queued', () => assert.match(source, /catch \(err\)[\s\S]*?return \{ queued: false \};/)],
+  ['queue failure keeps manual review false and profile save blocked', () => assert.match(source, /if \(!reviewResult\.queued\)[\s\S]*?this\.isPendingManualReview = false;[\s\S]*?if \(btnSave\) btnSave\.disabled = true;/)],
+  ['manual review state is only set after queue success', () => assert.match(source, /if \(!reviewResult\.queued\)[\s\S]*?this\.isPendingManualReview = true;/)],
+  ['profile sync uses the rules-allowed pending state', () => assert.match(source, /isPendingManualReview: true,[\s\S]*?kycStatus: 'pending'/)],
+  ['manual review threshold is two failed attempts', () => assert.match(source, /if \(this\.failedAttempts >= 2\)/)]
 ];
 let passed = 0;
-for (const [name, pattern] of checks) {
+for (const [name, check] of checks) {
   try {
-    assert.match(source, pattern);
+    check();
     passed++;
     console.log('PASS:', name);
   } catch (error) {
     console.error('FAIL:', name, error.message);
   }
-}
-try {
-  assert.doesNotMatch(source, /anonymous_/);
-  passed++;
-  console.log('PASS:', 'no synthetic anonymous UID is used for reviews');
-} catch (error) {
-  console.error('FAIL:', 'no synthetic anonymous UID is used for reviews', error.message);
 }
 console.log(`KYC source-contract checks: ${passed}/${checks.length} passed`);
 process.exit(passed === checks.length ? 0 : 1);
