@@ -226,6 +226,23 @@ class VerificationService {
       console.warn('[KYC] Revisión manual no enviada: sesión ausente o UID no coincide.');
       return { queued: false };
     }
+    // Límites defensivos para mantener el documento por debajo del límite de Firestore.
+    const selfieDataUrl = payload.selfieDataUrl || '';
+    const documentDataUrl = payload.documentDataUrl || '';
+    const imageLimit = 350_000;
+    const totalImageLimit = 700_000;
+    const isJpegDataUrl = (value: string) => !value || /^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/i.test(value);
+    const hits = payload.ocrHits || [];
+    if (
+      typeof payload.reason !== 'string' || payload.reason.length > 120 ||
+      selfieDataUrl.length > imageLimit || documentDataUrl.length > imageLimit ||
+      selfieDataUrl.length + documentDataUrl.length > totalImageLimit ||
+      !isJpegDataUrl(selfieDataUrl) || !isJpegDataUrl(documentDataUrl) ||
+      hits.length > 10 || hits.some((hit) => typeof hit !== 'string' || hit.length > 100)
+    ) {
+      console.warn('[KYC] Revisión manual no enviada: payload fuera de límites.');
+      return { queued: false };
+    }
     const db = RondaServices.db;
     if (!db) {
       return { queued: false };
