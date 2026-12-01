@@ -19,7 +19,8 @@ import {
   getDoc,
   doc,
   updateDoc,
-  deleteDoc,
+  deleteField,
+  runTransaction,
   limit,
   startAfter,
   getCountFromServer,
@@ -41,7 +42,7 @@ export interface KycReviewCase {
   createdAt: string;
   status: 'pending' | 'approved' | 'rejected';
   reasonsForManual: string[];
-  metrics: { faceDistance: number; livenessScore: number; ocrExtractedName?: string; ocrExtractedNumber?: string };
+  metrics: { faceDistance?: number; livenessPassed?: boolean; livenessScore?: number; ocrExtractedName?: string; ocrExtractedNumber?: string };
   imageUrls: { selfie: string; docFront: string; docBack?: string };
   reviewedBy?: string;
   reviewedAt?: string;
@@ -160,7 +161,32 @@ export class KycPanel implements SuperAdminPanel {
       const snap = await getDocs(q);
 
       const cases: KycReviewCase[] = [];
-      snap.forEach((d) => cases.push({ ...(d.data() as Omit<KycReviewCase, 'reviewId'>), reviewId: d.id }));
+      snap.forEach((d) => {
+        const raw = d.data() as Partial<KycReviewCase> & {
+          reason?: string;
+          distance?: number;
+          livenessPassed?: boolean;
+          ocrHits?: string[];
+          selfieDataUrl?: string;
+          documentDataUrl?: string;
+        };
+        cases.push({
+          ...raw,
+          userName: raw.userName || '',
+          userEmail: raw.userEmail || '',
+          registeredBirthDate: raw.registeredBirthDate || '',
+          reasonsForManual: raw.reasonsForManual || [raw.reason, ...(raw.ocrHits || [])].filter(Boolean),
+          metrics: raw.metrics || {
+            ...(typeof raw.distance === 'number' ? { faceDistance: raw.distance } : {}),
+            livenessPassed: raw.livenessPassed ?? false
+          },
+          imageUrls: raw.imageUrls || {
+            selfie: raw.selfieDataUrl || '',
+            docFront: raw.documentDataUrl || ''
+          },
+          reviewId: d.id
+        } as KycReviewCase);
+      });
 
       // Cursor para la siguiente página.
       this.lastDoc = snap.docs.length > 0 ? snap.docs[snap.docs.length - 1] : this.lastDoc;
@@ -262,7 +288,7 @@ export class KycPanel implements SuperAdminPanel {
       if (target.classList.contains('sa-kyc-approve')) {
         void this.approveCase(reviewId, target.getAttribute('data-user') || '', card);
       } else {
-        void this.rejectCase(reviewId, card);
+        void this.rejectCase(reviewId, target.getAttribute('data-user') || '', card);
       }
     });
   }
@@ -327,14 +353,14 @@ export class KycPanel implements SuperAdminPanel {
           <div style="font-size:11px; color:var(--humo);">Motivos: ${reasons}</div>
         </div>
         <div style="font-size:11px; color:var(--luz); font-family:var(--font-mono); text-align:right;">
-          distancia: <b>${dist ?? '—'}</b><br/>similitud: <b>${sim}</b><br/>liveness: <b>${c.metrics?.livenessScore ?? '—'}</b>
+          distancia: <b>${dist ?? '—'}</b><br/>similitud: <b>${sim}</b><br/>liveness: <b>${c.metrics?.livenessPassed === true ? 'Superada' : c.metrics?.livenessPassed === false ? 'No superada' : c.metrics?.livenessScore ?? '—'}</b>
         </div>
       </div>
       <button type="button" class="btn sa-kyc-photos-toggle" data-review="${escapeHtml(c.reviewId)}" style="font-size:11px; padding:8px 12px; margin-bottom:10px; flex:0 0 auto; width:auto;">[👁️ Ver Fotografías KYC${photoCount ? ` (${photoCount})` : ''}]</button>
       <div class="sa-kyc-photos" style="display:none; grid-template-columns:repeat(auto-fit,minmax(140px,1fr)); gap:10px; margin-bottom:10px; contain:content;"></div>
       <div style="display:flex; gap:8px; flex-wrap:wrap;">
         <button class="btn ambar sa-kyc-approve" data-review="${escapeHtml(c.reviewId)}" data-user="${escapeHtml(c.userId)}" style="font-size:11px; padding:9px 14px; font-weight:700; flex:0 0 auto; width:auto;">✅ Aprobar Tier 2</button>
-        <button class="btn sa-kyc-reject" data-review="${escapeHtml(c.reviewId)}" style="font-size:11px; padding:9px 14px; border-color:var(--vino); flex:0 0 auto; width:auto;">✕ Rechazar</button>
+        <button class="btn sa-kyc-reject" data-review="${escapeHtml(c.reviewId)}" data-user="${escapeHtml(c.userId)}" style="font-size:11px; padding:9px 14px; border-color:var(--vino); flex:0 0 auto; width:auto;">✕ Rechazar</button>
       </div>
     </article>`;
   }
@@ -345,20 +371,53 @@ export class KycPanel implements SuperAdminPanel {
   private async approveCase(reviewId: string, userId: string, card?: Element): Promise<void> {
     if (!reviewId || !userId) { if (card) this.releaseCard(card); return; }
     try {
-      const reviewer = Auth.currentUser?.uid || 'superadmin';
+      const reviewer = Auth.currentUser?.uid;
+      if (!reviewer) throw new Error('Se requiere una sesión staff autenticada.');
       const now = new Date().toISOString();
       const userRef = doc(RondaServices.db, 'users', userId);
-      const snap = await getDoc(userRef);
-      const prev = snap.exists() ? (snap.data() as User).verifications : undefined;
-      await updateDoc(userRef, {
-        trustTier: 2,
-        isVerified: true,
-        verifications: { ...(prev as object | undefined), identity: { method: 'manual_admin', verifiedAt: now, reviewerUid: reviewer } },
+      const reviewRef = doc(RondaServices.db, 'kycReviews', reviewId);
+      await runTransaction(RondaServices.db, async (transaction) => {
+        const userSnap = await transaction.get(userRef);
+        const reviewSnap = await transaction.get(reviewRef);
+        if (!userSnap.exists()) throw new Error('El perfil del usuario no existe.');
+        if (!reviewSnap.exists() || reviewSnap.data().status !== 'pending') throw new Error('El caso ya fue resuelto o no existe.');
+        const prev = (userSnap.data() as User).verifications;
+        transaction.update(userRef, {
+          trustTier: 2,
+          isVerified: true,
+          isPendingManualReview: false,
+          kycStatus: 'approved',
+          kycReviewId: deleteField(),
+          updatedAt: now,
+          verifications: { ...(prev as object | undefined), identity: { method: 'manual_admin', verifiedAt: now, reviewerUid: reviewer } },
+        });
+        // Mantener auditoría de decisión, pero purgar fotos y biometría al resolver.
+        transaction.update(reviewRef, {
+          status: 'approved',
+          reviewedBy: reviewer,
+          reviewedAt: now,
+          reason: deleteField(),
+          adminNotes: deleteField(),
+          imageUrls: deleteField(),
+          selfieDataUrl: deleteField(),
+          documentDataUrl: deleteField(),
+          ocrText: deleteField(),
+          ocrHits: deleteField(),
+          reasonsForManual: deleteField(),
+          userName: deleteField(),
+          userEmail: deleteField(),
+          registeredBirthDate: deleteField(),
+          metrics: deleteField(),
+          distance: deleteField(),
+          threshold: deleteField(),
+          baselineEar: deleteField(),
+          minEarObserved: deleteField(),
+          dropRatio: deleteField()
+        });
       });
-      await updateDoc(doc(RondaServices.db, 'kycReviews', reviewId), { status: 'approved', reviewedBy: reviewer, reviewedAt: now });
-      await deleteDoc(doc(RondaServices.db, 'kycReviews', reviewId)).catch(() => undefined);
+      this.photos.delete(reviewId);
       if (this.total !== null) this.total = Math.max(0, this.total - 1);
-      await RondaDialog.alert({ title: 'KYC Aprobado', message: 'Usuario elevado a Tier 2.', icon: '✅' });
+      await RondaDialog.alert({ title: 'KYC Aprobado', message: 'Usuario elevado a Tier 2. Datos biométricos del caso purgados; auditoría conservada.', icon: '✅' });
       await this.loadQueue();
     } catch (err) {
       console.error('[KycPanel] Error aprobando KYC:', err);
@@ -367,8 +426,8 @@ export class KycPanel implements SuperAdminPanel {
     }
   }
 
-  private async rejectCase(reviewId: string, card?: Element): Promise<void> {
-    if (!reviewId) { if (card) this.releaseCard(card); return; }
+  private async rejectCase(reviewId: string, userId: string, card?: Element): Promise<void> {
+    if (!reviewId || !userId) { if (card) this.releaseCard(card); return; }
     const rawReason = await RondaDialog.prompt({
       title: 'Rechazar caso KYC',
       message: 'Motivo del rechazo (opcional):',
@@ -383,16 +442,53 @@ export class KycPanel implements SuperAdminPanel {
       if (card) this.releaseCard(card);
       return;
     }
+    const allowedReasonCodes = ['documento_no_reconocido', 'documento_ilegible', 'datos_no_coinciden', 'evidencia_invalida', 'otro'];
+    const decisionReasonCode = allowedReasonCodes.includes(rawReason.trim()) ? rawReason.trim() : 'otro';
     try {
-      const reviewer = Auth.currentUser?.uid || 'superadmin';
-      await updateDoc(doc(RondaServices.db, 'kycReviews', reviewId), {
-        status: 'rejected',
-        reviewedBy: reviewer,
-        reviewedAt: new Date().toISOString(),
-        adminNotes: rawReason,
+      const reviewer = Auth.currentUser?.uid;
+      if (!reviewer) throw new Error('Se requiere una sesión staff autenticada.');
+      const reviewRef = doc(RondaServices.db, 'kycReviews', reviewId);
+      const userRef = doc(RondaServices.db, 'users', userId);
+      const now = new Date().toISOString();
+      await runTransaction(RondaServices.db, async (transaction) => {
+        const reviewSnap = await transaction.get(reviewRef);
+        const userSnap = await transaction.get(userRef);
+        if (!reviewSnap.exists() || reviewSnap.data().status !== 'pending') throw new Error('El caso ya fue resuelto o no existe.');
+        if (!userSnap.exists()) throw new Error('El perfil del usuario no existe.');
+        transaction.update(reviewRef, {
+          status: 'rejected',
+          reviewedBy: reviewer,
+          reviewedAt: now,
+          decisionReasonCode,
+          reason: deleteField(),
+          adminNotes: deleteField(),
+          // Conservar solo el código de decisión y la auditoría mínima.
+          imageUrls: deleteField(),
+          selfieDataUrl: deleteField(),
+          documentDataUrl: deleteField(),
+          ocrText: deleteField(),
+          ocrHits: deleteField(),
+          reasonsForManual: deleteField(),
+          userName: deleteField(),
+          userEmail: deleteField(),
+          registeredBirthDate: deleteField(),
+          metrics: deleteField(),
+          distance: deleteField(),
+          threshold: deleteField(),
+          baselineEar: deleteField(),
+          minEarObserved: deleteField(),
+          dropRatio: deleteField()
+        });
+        transaction.update(userRef, {
+          isPendingManualReview: false,
+          kycStatus: 'rejected',
+          kycReviewId: deleteField(),
+          updatedAt: now
+        });
       });
+      this.photos.delete(reviewId);
       if (this.total !== null) this.total = Math.max(0, this.total - 1);
-      await RondaDialog.alert({ title: 'KYC Rechazado', message: 'Caso marcado como rechazado.', icon: '✕' });
+      await RondaDialog.alert({ title: 'KYC Rechazado', message: 'Caso marcado como rechazado. Datos biométricos purgados; auditoría conservada.', icon: '✕' });
       await this.loadQueue();
     } catch (err) {
       console.error('[KycPanel] Error rechazando KYC:', err);

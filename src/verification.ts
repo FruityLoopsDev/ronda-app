@@ -46,6 +46,13 @@ export interface KycReviewPayload {
   dropRatio?: number;
   selfieDataUrl?: string;
   documentDataUrl?: string;
+  userName?: string;
+  userEmail?: string;
+  registeredBirthDate?: string;
+  reasonsForManual?: string[];
+  metrics?: { faceDistance?: number; livenessPassed: boolean };
+  imageUrls?: { selfie: string; docFront: string; docBack?: string };
+  evidenceRequired?: boolean;
   createdAt?: string;
   status?: 'pending' | 'approved' | 'rejected';
 }
@@ -214,13 +221,36 @@ class VerificationService {
    * de Staff/Admin sin bloquear la experiencia del cliente.
    */
   async submitKycReview(payload: KycReviewPayload): Promise<{ queued: boolean; reviewId?: string }> {
+    // Nunca crear solicitudes con UID sintético: Firestore exige una sesión autenticada.
+    const uid = Auth.currentUser?.uid;
+    if (!uid || (payload.uid && payload.uid !== uid)) {
+      console.warn('[KYC] Revisión manual no enviada: sesión ausente o UID no coincide.');
+      return { queued: false };
+    }
+    // Límites defensivos para mantener el documento por debajo del límite de Firestore.
+    const selfieDataUrl = payload.selfieDataUrl || '';
+    const documentDataUrl = payload.documentDataUrl || '';
+    const imageLimit = 350_000;
+    const totalImageLimit = 700_000;
+    const isJpegDataUrl = (value: string) => !value || /^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/i.test(value);
+    const hits = payload.ocrHits || [];
+    if (
+      typeof payload.reason !== 'string' || payload.reason.length > 120 ||
+      selfieDataUrl.length > imageLimit || documentDataUrl.length > imageLimit ||
+      selfieDataUrl.length + documentDataUrl.length > totalImageLimit ||
+      !isJpegDataUrl(selfieDataUrl) || !isJpegDataUrl(documentDataUrl) ||
+      (payload.evidenceRequired && (!selfieDataUrl || !documentDataUrl)) ||
+      hits.length > 10 || hits.some((hit) => typeof hit !== 'string' || hit.length > 100)
+    ) {
+      console.warn('[KYC] Revisión manual no enviada: payload fuera de límites.');
+      return { queued: false };
+    }
+    const db = RondaServices.db;
+    if (!db) {
+      return { queued: false };
+    }
     try {
-      const uid = payload.uid || Auth.currentUser?.uid || 'anonymous_' + Date.now();
       const reviewId = `kyc_${uid}_${Date.now()}`;
-      const db = RondaServices.db;
-      if (!db) {
-        return { queued: false };
-      }
       const ref = doc(db, 'kycReviews', reviewId);
       const record: KycReviewPayload = {
         uid,
@@ -234,8 +264,18 @@ class VerificationService {
         baselineEar: payload.baselineEar ?? null,
         minEarObserved: Number.isFinite(payload.minEarObserved) ? payload.minEarObserved : undefined,
         dropRatio: payload.dropRatio ?? 0,
-        selfieDataUrl: payload.selfieDataUrl,
-        documentDataUrl: payload.documentDataUrl,
+        userName: Auth.currentUser?.name || '',
+        userEmail: Auth.currentUser?.email || '',
+        registeredBirthDate: Auth.currentUser?.birthDate || '',
+        reasonsForManual: [payload.reason, ...(payload.ocrHits || [])].filter(Boolean),
+        metrics: {
+          ...(typeof payload.distance === 'number' ? { faceDistance: payload.distance } : {}),
+          livenessPassed: payload.livenessPassed ?? false
+        },
+        imageUrls: {
+          selfie: payload.selfieDataUrl || '',
+          docFront: payload.documentDataUrl || ''
+        },
         createdAt: new Date().toISOString(),
         status: 'pending'
       };
@@ -268,13 +308,8 @@ class VerificationService {
     } catch {}
 
     if (this.failedAttempts >= 2) {
-      this.isPendingManualReview = true;
-      try {
-        sessionStorage.setItem('ronda_kyc_pending_manual', 'true');
-      } catch {}
-
-      // Registrar caso en Firestore kycReviews para que el equipo de RONDA lo apruebe en superadmin
-      await this.submitKycReview({
+      // La revisión solo desbloquea el perfil si Firestore confirma la creación.
+      const reviewResult = await this.submitKycReview({
         reason: reason || 'manual_approval_after_2_attempts',
         distance: verdict?.distance,
         threshold: verdict?.threshold,
@@ -286,16 +321,43 @@ class VerificationService {
         dropRatio: selfieResult?.dropRatio,
         selfieDataUrl: selfieResult?.selfieDataUrl,
         documentDataUrl: docCapture?.dataUrl,
+        evidenceRequired: true,
         status: 'pending'
       });
 
-      // Si hay usuario logueado, actualizar en DB para trazabilidad
+      const btnStartKyc = document.getElementById('btn-start-kyc') as HTMLButtonElement | null;
+      const btnSave = document.getElementById('btn-save-profile') as HTMLButtonElement | null;
+
+      if (!reviewResult.queued || !reviewResult.reviewId) {
+        this.isPendingManualReview = false;
+        try {
+          sessionStorage.removeItem('ronda_kyc_pending_manual');
+        } catch {}
+        this.setStatus(
+          'No pudimos registrar tu caso en revisión manual. No se ha enviado la solicitud y tu perfil sigue bloqueado. Revisa tu conexión e inicia sesión; luego intenta nuevamente.',
+          'err'
+        );
+        if (btnStartKyc) {
+          btnStartKyc.textContent = 'Reintentar verificación KYC';
+          btnStartKyc.disabled = false;
+        }
+        if (btnSave) btnSave.disabled = true;
+        return;
+      }
+
+      this.isPendingManualReview = true;
+      try {
+        sessionStorage.setItem('ronda_kyc_pending_manual', 'true');
+      } catch {}
+
+      // Persistir pending_manual únicamente cuando la solicitud sí quedó en cola.
       const uid = Auth.currentUser?.uid;
       if (uid && RondaServices.db) {
         try {
           await updateDoc(doc(RondaServices.db, 'users', uid), {
             isPendingManualReview: true,
             kycStatus: 'pending_manual',
+            kycReviewId: reviewResult.reviewId,
             updatedAt: new Date().toISOString()
           });
         } catch (e) {
@@ -304,20 +366,14 @@ class VerificationService {
       }
 
       this.setStatus(
-        '⏳ Tras 2 intentos, tu verificación ha pasado a aprobación manual por el equipo de Ronda (máx. 24h). Ya puedes guardar tu perfil y continuar en la app.',
+        '⏳ Tu caso quedó registrado para aprobación manual por el equipo de Ronda (máx. 24h). Ya puedes guardar tu perfil y continuar en la app.',
         'warn'
       );
-
-      const btnStartKyc = document.getElementById('btn-start-kyc') as HTMLButtonElement | null;
       if (btnStartKyc) {
         btnStartKyc.textContent = 'En revisión manual por el equipo Ronda ⏳';
         btnStartKyc.disabled = true;
       }
-
-      const btnSave = document.getElementById('btn-save-profile') as HTMLButtonElement | null;
-      if (btnSave) {
-        btnSave.disabled = false;
-      }
+      if (btnSave) btnSave.disabled = false;
     } else {
       const baseMsg = this.statusMessage(reason);
       this.setStatus(`${baseMsg} (Intento ${this.failedAttempts} de 2).`, 'err');
@@ -835,6 +891,8 @@ class VerificationService {
             baselineEar: selfieResult.baselineEar,
             minEarObserved: selfieResult.minEarObserved,
             dropRatio: selfieResult.dropRatio,
+            selfieDataUrl: selfieResult.selfieDataUrl,
+            documentDataUrl: docCapture.dataUrl,
             userId: Auth.currentUser?.uid,
             status: 'pending'
           });
