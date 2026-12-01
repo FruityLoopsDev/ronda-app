@@ -23,7 +23,8 @@
     "emulator:stop": "node scripts/firebase-emulator.cjs stop",
     "emulator:start": "firebase emulators:start --only firestore,auth,hosting",
     "commit": "node scripts/git-lean-commit.cjs",
-    "test:kyc-review": "node test/test-kyc-review-contract.cjs"
+    "test:kyc-review": "node test/test-kyc-review-contract.cjs",
+    "test:kyc-emulator": "node test/test-kyc-review-emulator.mjs"
   },
   "repository": {
     "type": "git",
