@@ -70,7 +70,7 @@ service cloud.firestore {
       return noSensitiveVerification && okPayPending && okPayMethod;
     }
 
-    // El cliente solo puede declarar revisión manual si existe una solicitud propia pendiente.
+    // KYC: los flags manuales del perfil deben vincularse a una revisión propia pendiente.
     function validClientManualReviewState() {
       let changed = resource != null ? request.resource.data.diff(resource.data).affectedKeys() : request.resource.data.keys();
       let reviewId = request.resource.data.get('kycReviewId', resource.data.get('kycReviewId', ''));
@@ -91,7 +91,7 @@ service cloud.firestore {
 
     function validKycReviewImages(images) {
       return images is map
-        && images.keys().hasOnly(['selfie', 'docFront', 'docBack'])
+        && images.keys().hasOnly(['selfie', 'docFront'])
         && images.keys().hasAll(['selfie', 'docFront'])
         && images.get('selfie', '') is string
         && images.get('docFront', '') is string
@@ -101,43 +101,28 @@ service cloud.firestore {
         && images.get('docFront', '').size() <= 350000
         && images.get('selfie', '').size() + images.get('docFront', '').size() <= 700000
         && images.get('selfie', '').matches('^data:image/jpeg;base64,[A-Za-z0-9+/]+={0,2}$')
-        && images.get('docFront', '').matches('^data:image/jpeg;base64,[A-Za-z0-9+/]+={0,2}$')
-        && (!images.keys().hasAny(['docBack']) || (images.get('docBack', '') is string && images.get('docBack', '').size() <= 350000 && images.get('docBack', '').matches('^data:image/jpeg;base64,[A-Za-z0-9+/]+={0,2}$')));
+        && images.get('docFront', '').matches('^data:image/jpeg;base64,[A-Za-z0-9+/]+={0,2}$');
     }
 
     function validKycReviewCreate() {
       let data = request.resource.data;
-      let metrics = data.get('metrics', {});
-      let hits = data.get('ocrHits', []);
-      let reasons = data.get('reasonsForManual', []);
+      let images = data.get('imageUrls', {});
       return data.keys().hasOnly([
-          'uid', 'userId', 'reason', 'distance', 'threshold', 'ocrText', 'ocrHits,
-          'livenessPassed', 'baselineEar', 'minEarObserved', 'dropRatio', 'userName,
-          'userEmail', 'registeredBirthDate', 'reasonsForManual', 'metrics', 'imageUrls,
-          'createdAt', 'status'
+          'uid', 'userId', 'reason', 'status', 'imageUrls',
+          'distance', 'threshold', 'ocrText', 'ocrHits',
+          'livenessPassed', 'baselineEar', 'minEarObserved', 'dropRatio',
+          'userName', 'userEmail', 'registeredBirthDate', 'reasonsForManual',
+          'metrics', 'createdAt'
         ])
-        && data.keys().hasAll(['uid', 'userId', 'reason', 'status', 'imageUrls', 'metrics'])
+        && data.keys().hasAll(['uid', 'userId', 'reason', 'status', 'imageUrls'])
         && data.uid == request.auth.uid
         && data.userId == request.auth.uid
         && data.status == 'pending'
-        && data.reason is string && data.reason.size() <= 120
-        && data.get('userName', '') is string && data.get('userName', '').size() <= 150
-        && data.get('userEmail', '') is string && data.get('userEmail, '') is string && data.get('userEmail, '').size() <= 150
-        && data.get('registeredBirthDate', '') is string && data.get('registeredBirthDate, '').size() <= 40
-        && data.get('createdAt, '') is string && data.get('createdAt, '').size() <= 40
-        && data.get('ocrText, '') is string && data.get('ocrText, '').size() <= 500
-        && hits is list && hits.size() <= 10
-        && reasons is list && reasons.size() <= 11
-        && data.get('livenessPassed, false) is bool
-        && (!data.keys().hasAny(['distance']) || (data.distance is number && data.distance >= 0 && data.distance <= 2))
-        && (!data.keys().hasAny(['threshold']) || (data.threshold is number && data.threshold >= 0 && data.threshold <= 1))
-        && metrics is map
-        && metrics.keys().hasOnly(['faceDistance', 'livenessPassed'])
-        && metrics.keys().hasAll(['livenessPassed'])
-        && metrics.get('livenessPassed, false) is bool
-        && (!metrics.keys().hasAny(['faceDistance']) || (metrics.get('faceDistance, 0) is number && metrics.get('faceDistance, 0) >= 0 && metrics.get('faceDistance, 0) <= 2))
-        && validKycReviewImages(data.get('imageUrls, {}));
+        && data.reason is string
+        && data.reason.size() <= 120
+        && validKycReviewImages(images);
     }
+
     // --- Usuarios ---
     match /users/{userId} {
       // Privacidad: cada quien lee solo su propio documento; el staff lee todo.
