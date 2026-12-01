@@ -56,6 +56,19 @@ const checks = [
   ['client cannot self-authorize pending manual review without a linked pending case', () => {
     assert.match(rulesSource, /function validClientManualReviewState\(\)[\s\S]*?exists\(reviewPath\)[\s\S]*?status', ''\) == 'pending'/);
   }],
+  ['client cannot clear or self-resolve an existing KYC state', () => {
+    const helper = rulesSource.match(/function validClientManualReviewState\(\)[\s\S]*?\n    \}/);
+    assert.ok(helper, 'manual review state validator exists');
+    assert.doesNotMatch(helper[0], /clearState/);
+    assert.match(helper[0], /\|\| pendingState/);
+  }],
+  ['venue admin cannot mutate KYC verification state on user profiles', () => {
+    const users = rulesSource.match(/match \/users\/\{userId\} \{([\s\S]*?)\n    \}/);
+    assert.ok(users, 'users rules block exists');
+    for (const field of ['isVerified', 'isPendingManualReview', 'kycStatus', 'kycReviewId']) {
+      assert.match(users[1], new RegExp("'" + field + "'"));
+    }
+  }],
   ['manual review threshold is two failed attempts', () => assert.match(source, /if \(this\.failedAttempts >= 2\)/)]
 ];
 let passed = 0;
