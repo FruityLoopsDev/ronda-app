@@ -95,6 +95,7 @@ try {
     assert.equal(profileSnapshot.data().kycStatus, 'pending_manual');
     transaction.update(reviewRef, {
       status: 'rejected', reviewedBy: superadmin.uid, reviewedAt: new Date().toISOString(),
+      decisionReasonCode: 'documento_no_reconocido', reason: deleteField(), adminNotes: deleteField(),
       imageUrls: deleteField(), ocrText: deleteField(), ocrHits: deleteField(),
       reasonsForManual: deleteField(), userName: deleteField(), userEmail: deleteField(),
       registeredBirthDate: deleteField(), metrics: deleteField(), distance: deleteField(),
@@ -108,7 +109,8 @@ try {
   const resolvedReview = (await getDoc(reviewRef)).data();
   assert.equal(resolvedReview.status, 'rejected');
   assert.equal(resolvedReview.reviewedBy, superadmin.uid);
-  for (const field of ['imageUrls', 'ocrText', 'ocrHits', 'reasonsForManual', 'userName', 'userEmail', 'registeredBirthDate', 'metrics', 'distance', 'threshold', 'baselineEar', 'minEarObserved', 'dropRatio']) {
+  assert.equal(resolvedReview.decisionReasonCode, 'documento_no_reconocido');
+  for (const field of ['reason', 'adminNotes', 'imageUrls', 'ocrText', 'ocrHits', 'reasonsForManual', 'userName', 'userEmail', 'registeredBirthDate', 'metrics', 'distance', 'threshold', 'baselineEar', 'minEarObserved', 'dropRatio']) {
     assert.equal(field in resolvedReview, false, 'resolved review retains sensitive field: ' + field);
   }
   assert.equal((await getDoc(profileRef)).data().kycStatus, 'rejected');
