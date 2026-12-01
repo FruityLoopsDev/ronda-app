@@ -382,10 +382,8 @@ service cloud.firestore {
     match /kycReviews/{reviewId} {
       // El cliente crea su propia solicitud en estado 'pending'; no puede leerla ni modificarla después.
       allow create: if request.auth != null && validKycReviewCreate();
-      // Lectura y resolución: solo staff.
-      // La cola puede verla el staff, pero solo SuperAdmin puede decidir casos KYC.
-      allow read: if isStaff();
-      allow update, delete: if isSuperAdmin();
+      // La evidencia KYC es confidencial: solo SuperAdmin puede leerla y resolver el caso.
+      allow read, update, delete: if isSuperAdmin();
     }
 
     // --- B2B: Scouts (comerciales) y Hostes (bares aliados) ---
