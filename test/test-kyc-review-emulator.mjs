@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { initializeApp, deleteApp } from 'firebase/app';
 import { getAuth, connectAuthEmulator, signInAnonymously, signOut, createUserWithEmailAndPassword, signInWithEmailAndPassword } from 'firebase/auth';
 import { getFirestore, connectFirestoreEmulator, doc, setDoc, getDoc, updateDoc, runTransaction, deleteField, deleteDoc } from 'firebase/firestore';
+import { applyKycDecision } from '../src/kyc-review-decision.js';
 
 // This suite runs only in the Firebase Emulator Suite with a demo project.
 const projectId = 'demo-ronda-kyc';
@@ -109,25 +110,7 @@ try {
 
   await signOut(auth);
   await signInWithEmailAndPassword(auth, 'cesar@ronda.uno', 'KycEmulator!2026');
-  await runTransaction(db, async (transaction) => {
-    const userSnap = await transaction.get(profileRef);
-    const reviewSnap = await transaction.get(reviewRef);
-    assert.equal(userSnap.exists(), true);
-    assert.equal(reviewSnap.data().status, 'pending');
-    transaction.update(profileRef, {
-      trustTier: 2, isVerified: true, isPendingManualReview: false,
-      kycStatus: 'approved', kycReviewId: deleteField(),
-      verifications: { identity: { method: 'manual_admin', reviewerUid: masterUid } }
-    });
-    transaction.update(reviewRef, {
-      status: 'approved', reviewedBy: masterUid, reviewedAt: new Date().toISOString(),
-      imageUrls: deleteField(), metrics: deleteField(),
-      ocrText: deleteField(), ocrHits: deleteField(), reasonsForManual: deleteField(),
-      userName: deleteField(), userEmail: deleteField(), registeredBirthDate: deleteField(),
-      distance: deleteField(), threshold: deleteField(), baselineEar: deleteField(),
-      minEarObserved: deleteField(), dropRatio: deleteField()
-    });
-  });
+  await applyKycDecision(db, { reviewId: reviewRef.id, userId: uid, reviewerUid: masterUid, decision: 'approved' });
   const approvedReview = (await getDoc(reviewRef)).data();
   const approvedProfile = (await getDoc(profileRef)).data();
   assert.equal(approvedReview.status, 'approved');
@@ -154,19 +137,7 @@ try {
   });
   await signOut(auth);
   await signInWithEmailAndPassword(auth, 'cesar@ronda.uno', 'KycEmulator!2026');
-  await runTransaction(db, async (transaction) => {
-    const userSnap = await transaction.get(rejectProfileRef);
-    const reviewSnap = await transaction.get(rejectReviewRef);
-    assert.equal(userSnap.exists(), true);
-    assert.equal(reviewSnap.data().status, 'pending');
-    transaction.update(rejectReviewRef, {
-      status: 'rejected', reviewedBy: masterUid, reviewedAt: new Date().toISOString(),
-      adminNotes: 'documento_no_reconocido', imageUrls: deleteField(), metrics: deleteField()
-    });
-    transaction.update(rejectProfileRef, {
-      isPendingManualReview: false, kycStatus: 'rejected', kycReviewId: deleteField()
-    });
-  });
+  await applyKycDecision(db, { reviewId: rejectReviewRef.id, userId: rejectOwner.uid, reviewerUid: masterUid, decision: 'rejected', adminNotes: 'documento_no_reconocido' });
   const rejectedReview = (await getDoc(rejectReviewRef)).data();
   const rejectedProfile = (await getDoc(rejectProfileRef)).data();
   assert.equal(rejectedReview.status, 'rejected');
@@ -176,6 +147,26 @@ try {
   }
   assert.equal(rejectedProfile.kycStatus, 'rejected');
   console.log('PASS: SuperAdmin rejection transaction clears pending state, records audit, and purges evidence');
+
+  // Competing decisions against one pending case must serialize to one winner.
+  const raceOwner = (await createUserWithEmailAndPassword(auth, `kyc-race-${unique}@ronda.test`, 'KycEmulator!2026')).user;
+  const raceProfileRef = doc(db, 'users', raceOwner.uid);
+  const raceReviewRef = doc(db, 'kycReviews', `emulator_race_${unique}`);
+  await setDoc(raceProfileRef, { uid: raceOwner.uid, role: 'client', hasTicket: false, trustTier: 0, isVerified: false, isPendingManualReview: true, kycStatus: 'pending_manual', kycReviewId: raceReviewRef.id });
+  await setDoc(raceReviewRef, { uid: raceOwner.uid, userId: raceOwner.uid, reason: 'concurrent_decision_test', status: 'pending', imageUrls: validImages });
+  const competing = await Promise.allSettled([
+    applyKycDecision(db, { reviewId: raceReviewRef.id, userId: raceOwner.uid, reviewerUid: masterUid, decision: 'approved' }),
+    applyKycDecision(db, { reviewId: raceReviewRef.id, userId: raceOwner.uid, reviewerUid: masterUid, decision: 'rejected', adminNotes: 'race-test' })
+  ]);
+  assert.equal(competing.filter((result) => result.status === 'fulfilled').length, 1, 'exactly one concurrent staff decision must commit');
+  assert.equal(competing.filter((result) => result.status === 'rejected').length, 1, 'the competing staff decision must fail');
+  const raceReview = (await getDoc(raceReviewRef)).data();
+  const raceProfile = (await getDoc(raceProfileRef)).data();
+  assert.ok(['approved', 'rejected'].includes(raceReview.status));
+  assert.equal(raceProfile.kycStatus, raceReview.status, 'profile and review must share the winning decision');
+  assert.equal(raceProfile.isPendingManualReview, false);
+  assert.equal('kycReviewId' in raceProfile, false);
+  console.log('PASS: concurrent staff approve/reject has one winner and keeps profile synchronized');
 
   await signOut(auth);
   const freshUser = (await signInAnonymously(auth)).user;
