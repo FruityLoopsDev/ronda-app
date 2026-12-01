@@ -320,7 +320,7 @@ class VerificationService {
         try {
           await updateDoc(doc(RondaServices.db, 'users', uid), {
             isPendingManualReview: true,
-            kycStatus: 'pending_manual',
+            kycStatus: 'pending',
             updatedAt: new Date().toISOString()
           });
         } catch (e) {
