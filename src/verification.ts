@@ -328,7 +328,7 @@ class VerificationService {
       const btnStartKyc = document.getElementById('btn-start-kyc') as HTMLButtonElement | null;
       const btnSave = document.getElementById('btn-save-profile') as HTMLButtonElement | null;
 
-      if (!reviewResult.queued) {
+      if (!reviewResult.queued || !reviewResult.reviewId) {
         this.isPendingManualReview = false;
         try {
           sessionStorage.removeItem('ronda_kyc_pending_manual');
@@ -356,7 +356,8 @@ class VerificationService {
         try {
           await updateDoc(doc(RondaServices.db, 'users', uid), {
             isPendingManualReview: true,
-            kycStatus: 'pending',
+            kycStatus: 'pending_manual',
+            kycReviewId: reviewResult.reviewId,
             updatedAt: new Date().toISOString()
           });
         } catch (e) {
@@ -890,6 +891,8 @@ class VerificationService {
             baselineEar: selfieResult.baselineEar,
             minEarObserved: selfieResult.minEarObserved,
             dropRatio: selfieResult.dropRatio,
+            selfieDataUrl: selfieResult.selfieDataUrl,
+            documentDataUrl: docCapture.dataUrl,
             userId: Auth.currentUser?.uid,
             status: 'pending'
           });
