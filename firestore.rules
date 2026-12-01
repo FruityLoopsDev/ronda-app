@@ -313,12 +313,22 @@ service cloud.firestore {
       // (evita spam de campos arbitrarios). Sin rate-limit a nivel de reglas; mitigar
       // con funciones o detección de abuso si fuese necesario.
       allow create: if request.resource.data.keys().hasOnly([
-            'name', 'linkedin', 'whatsapp', 'email', 'interestZone', 'source', 'createdAt'
+            'name', 'linkedin', 'whatsapp', 'email', 'interestZone', 'source', 'createdAt',
+            'utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term', 'referred_by'
           ])
           && request.resource.data.keys().size() <= 12
-          && request.resource.data.name is string && request.resource.data.name.size() <= 120
-          && request.resource.data.email is string && request.resource.data.email.size() <= 150
-          && request.resource.data.whatsapp is string;
+          && request.resource.data.name is string && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 120
+          && request.resource.data.linkedin is string && request.resource.data.linkedin.size() <= 300
+          && request.resource.data.email is string && request.resource.data.email.size() > 0 && request.resource.data.email.size() <= 150
+          && request.resource.data.whatsapp is string && request.resource.data.whatsapp.size() <= 40
+          && request.resource.data.source is string && request.resource.data.source.size() <= 80
+          && request.resource.data.createdAt is string
+          && (!request.resource.data.keys().hasAny(['utm_source']) || (request.resource.data.utm_source is string && request.resource.data.utm_source.size() <= 100))
+          && (!request.resource.data.keys().hasAny(['utm_medium']) || (request.resource.data.utm_medium is string && request.resource.data.utm_medium.size() <= 100))
+          && (!request.resource.data.keys().hasAny(['utm_campaign']) || (request.resource.data.utm_campaign is string && request.resource.data.utm_campaign.size() <= 150))
+          && (!request.resource.data.keys().hasAny(['utm_content']) || (request.resource.data.utm_content is string && request.resource.data.utm_content.size() <= 150))
+          && (!request.resource.data.keys().hasAny(['utm_term']) || (request.resource.data.utm_term is string && request.resource.data.utm_term.size() <= 150))
+          && (!request.resource.data.keys().hasAny(['referred_by']) || (request.resource.data.referred_by is string && request.resource.data.referred_by.size() <= 150));
       allow read, update, delete: if isSuperAdmin();
     }
 
