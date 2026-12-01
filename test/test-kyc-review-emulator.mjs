@@ -150,6 +150,8 @@ try {
 
   // Competing decisions against one pending case must serialize to one winner.
   const raceOwner = (await createUserWithEmailAndPassword(auth, `kyc-race-${unique}@ronda.test`, 'KycEmulator!2026')).user;
+  await signOut(auth);
+  await signInWithEmailAndPassword(auth, 'cesar@ronda.uno', 'KycEmulator!2026');
   const raceProfileRef = doc(db, 'users', raceOwner.uid);
   const raceReviewRef = doc(db, 'kycReviews', `emulator_race_${unique}`);
   await setDoc(raceProfileRef, { uid: raceOwner.uid, role: 'client', hasTicket: false, trustTier: 0, isVerified: false, isPendingManualReview: true, kycStatus: 'pending_manual', kycReviewId: raceReviewRef.id });
