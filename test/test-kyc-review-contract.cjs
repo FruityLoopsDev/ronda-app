@@ -6,6 +6,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 
 const source = fs.readFileSync('src/verification.ts', 'utf8');
+const panelSource = fs.readFileSync('src/panels/kyc-panel.ts', 'utf8');
 const checks = [
   ['review submission is async', () => assert.match(source, /async submitKycReview\(payload: KycReviewPayload\)/)],
   ['review submission requires authenticated UID and rejects mismatched payload UID', () => assert.match(source, /const uid = Auth\.currentUser\?\.uid;[\s\S]*?if \(!uid \|\| \(payload\.uid && payload\.uid !== uid\)\)/)],
@@ -18,6 +19,9 @@ const checks = [
   ['queue failure keeps manual review false and profile save blocked', () => assert.match(source, /if \(!reviewResult\.queued\)[\s\S]*?this\.isPendingManualReview = false;[\s\S]*?if \(btnSave\) btnSave\.disabled = true;/)],
   ['manual review state is only set after queue failure branch returns', () => assert.match(source, /if \(!reviewResult\.queued\) \{[\s\S]*?return;\s*\}\s*this\.isPendingManualReview = true;/)],
   ['profile sync uses the rules-allowed pending state', () => assert.match(source, /isPendingManualReview: true,[\s\S]*?kycStatus: 'pending'/)],
+  ['manual review record uses imageUrls expected by admin panel', () => assert.match(source, /imageUrls: \{[\s\S]*?selfie: payload\.selfieDataUrl \|\| '',[\s\S]*?docFront: payload\.documentDataUrl \|\| ''/)],
+  ['manual review record maps face and liveness metrics', () => assert.match(source, /metrics: \{[\s\S]*?faceDistance: payload\.distance,[\s\S]*?livenessScore: payload\.livenessPassed \? 1 : 0/)],
+  ['admin panel normalizes legacy photo fields', () => assert.match(panelSource, /imageUrls: raw\.imageUrls \|\| \{[\s\S]*?selfie: raw\.selfieDataUrl \|\| '',[\s\S]*?docFront: raw\.documentDataUrl \|\| ''/)],
   ['manual review threshold is two failed attempts', () => assert.match(source, /if \(this\.failedAttempts >= 2\)/)]
 ];
 let passed = 0;
