@@ -19,7 +19,8 @@ import {
   getDoc,
   doc,
   updateDoc,
-  deleteDoc,
+  deleteField,
+  runTransaction,
   limit,
   startAfter,
   getCountFromServer,
@@ -370,20 +371,43 @@ export class KycPanel implements SuperAdminPanel {
   private async approveCase(reviewId: string, userId: string, card?: Element): Promise<void> {
     if (!reviewId || !userId) { if (card) this.releaseCard(card); return; }
     try {
-      const reviewer = Auth.currentUser?.uid || 'superadmin';
+      const reviewer = Auth.currentUser?.uid;
+      if (!reviewer) throw new Error('Se requiere una sesión staff autenticada.');
       const now = new Date().toISOString();
       const userRef = doc(RondaServices.db, 'users', userId);
-      const snap = await getDoc(userRef);
-      const prev = snap.exists() ? (snap.data() as User).verifications : undefined;
-      await updateDoc(userRef, {
-        trustTier: 2,
-        isVerified: true,
-        verifications: { ...(prev as object | undefined), identity: { method: 'manual_admin', verifiedAt: now, reviewerUid: reviewer } },
+      const reviewRef = doc(RondaServices.db, 'kycReviews', reviewId);
+      await runTransaction(RondaServices.db, async (transaction) => {
+        const userSnap = await transaction.get(userRef);
+        const reviewSnap = await transaction.get(reviewRef);
+        if (!userSnap.exists()) throw new Error('El perfil del usuario no existe.');
+        if (!reviewSnap.exists() || reviewSnap.data().status !== 'pending') throw new Error('El caso ya fue resuelto o no existe.');
+        const prev = (userSnap.data() as User).verifications;
+        transaction.update(userRef, {
+          trustTier: 2,
+          isVerified: true,
+          verifications: { ...(prev as object | undefined), identity: { method: 'manual_admin', verifiedAt: now, reviewerUid: reviewer } },
+        });
+        // Mantener auditoría de decisión, pero purgar fotos y biometría al resolver.
+        transaction.update(reviewRef, {
+          status: 'approved',
+          reviewedBy: reviewer,
+          reviewedAt: now,
+          imageUrls: deleteField(),
+          selfieDataUrl: deleteField(),
+          documentDataUrl: deleteField(),
+          ocrText: deleteField(),
+          ocrHits: deleteField(),
+          metrics: deleteField(),
+          distance: deleteField(),
+          threshold: deleteField(),
+          baselineEar: deleteField(),
+          minEarObserved: deleteField(),
+          dropRatio: deleteField()
+        });
       });
-      await updateDoc(doc(RondaServices.db, 'kycReviews', reviewId), { status: 'approved', reviewedBy: reviewer, reviewedAt: now });
-      await deleteDoc(doc(RondaServices.db, 'kycReviews', reviewId)).catch(() => undefined);
+      this.photos.delete(reviewId);
       if (this.total !== null) this.total = Math.max(0, this.total - 1);
-      await RondaDialog.alert({ title: 'KYC Aprobado', message: 'Usuario elevado a Tier 2.', icon: '✅' });
+      await RondaDialog.alert({ title: 'KYC Aprobado', message: 'Usuario elevado a Tier 2. Datos biométricos del caso purgados; auditoría conservada.', icon: '✅' });
       await this.loadQueue();
     } catch (err) {
       console.error('[KycPanel] Error aprobando KYC:', err);
@@ -409,15 +433,34 @@ export class KycPanel implements SuperAdminPanel {
       return;
     }
     try {
-      const reviewer = Auth.currentUser?.uid || 'superadmin';
-      await updateDoc(doc(RondaServices.db, 'kycReviews', reviewId), {
-        status: 'rejected',
-        reviewedBy: reviewer,
-        reviewedAt: new Date().toISOString(),
-        adminNotes: rawReason,
+      const reviewer = Auth.currentUser?.uid;
+      if (!reviewer) throw new Error('Se requiere una sesión staff autenticada.');
+      const reviewRef = doc(RondaServices.db, 'kycReviews', reviewId);
+      await runTransaction(RondaServices.db, async (transaction) => {
+        const reviewSnap = await transaction.get(reviewRef);
+        if (!reviewSnap.exists() || reviewSnap.data().status !== 'pending') throw new Error('El caso ya fue resuelto o no existe.');
+        transaction.update(reviewRef, {
+          status: 'rejected',
+          reviewedBy: reviewer,
+          reviewedAt: new Date().toISOString(),
+          adminNotes: rawReason,
+          // Conservar auditoría y decisión, pero purgar fotos y señales biométricas.
+          imageUrls: deleteField(),
+          selfieDataUrl: deleteField(),
+          documentDataUrl: deleteField(),
+          ocrText: deleteField(),
+          ocrHits: deleteField(),
+          metrics: deleteField(),
+          distance: deleteField(),
+          threshold: deleteField(),
+          baselineEar: deleteField(),
+          minEarObserved: deleteField(),
+          dropRatio: deleteField()
+        });
       });
+      this.photos.delete(reviewId);
       if (this.total !== null) this.total = Math.max(0, this.total - 1);
-      await RondaDialog.alert({ title: 'KYC Rechazado', message: 'Caso marcado como rechazado.', icon: '✕' });
+      await RondaDialog.alert({ title: 'KYC Rechazado', message: 'Caso marcado como rechazado. Datos biométricos purgados; auditoría conservada.', icon: '✕' });
       await this.loadQueue();
     } catch (err) {
       console.error('[KycPanel] Error rechazando KYC:', err);
