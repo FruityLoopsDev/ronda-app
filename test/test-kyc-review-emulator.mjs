@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { initializeApp } from 'firebase/app';
+import { initializeApp, deleteApp } from 'firebase/app';
 import { getAuth, connectAuthEmulator, signInAnonymously, signOut } from 'firebase/auth';
 import { getFirestore, connectFirestoreEmulator, doc, setDoc, getDoc, updateDoc } from 'firebase/firestore';
 
@@ -65,5 +65,5 @@ try {
   console.log('PASS: unauthenticated client cannot create a review');
 } finally {
   try { await signOut(auth); } catch {}
-  await app.delete();
+  await deleteApp(app);
 }
