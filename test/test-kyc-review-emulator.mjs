@@ -80,6 +80,31 @@ try {
   await denied(() => updateDoc(reviewRef, { status: 'approved' }));
   console.log('PASS: regular client cannot approve or change its queued review');
 
+  // Solo SuperAdmin puede resolver casos; el correo maestro se valida por token Auth.
+  const { createUserWithEmailAndPassword } = await import('firebase/auth');
+  const masterCredential = await createUserWithEmailAndPassword(auth, 'cesar@ronda.uno', 'KycEmulator!2026');
+  const masterUid = masterCredential.user.uid;
+  const approveUserRef = doc(db, 'users', `kyc_approve_target_${unique}`);
+  const approveReviewRef = doc(db, 'kycReviews', `kyc_approve_case_${unique}`);
+  // El usuario de prueba crea su propio perfil/caso antes de la decisión staff.
+  await signOut(auth);
+  const approveOwner = (await signInAnonymously(auth)).user;
+  await setDoc(approveUserRef, { uid: approveUserRef.id, role: 'client', hasTicket: false, trustTier: 0, isVerified: false });
+  await setDoc(approveReviewRef, { uid: approveOwner.uid, userId: approveUserRef.id, reason: 'admin_approval_test', status: 'pending', imageUrls: validImages, metrics: { livenessPassed: false } });
+  await signOut(auth);
+  await signInAnonymously(auth);
+  await denied(() => updateDoc(approveReviewRef, { status: 'approved' }));
+  console.log('PASS: ordinary client cannot resolve a KYC review');
+  await signOut(auth);
+  // Se vuelve a autenticar el correo maestro para ejercer la decisión privilegiada.
+  const { signInWithEmailAndPassword } = await import('firebase/auth');
+  await signInWithEmailAndPassword(auth, 'cesar@ronda.uno', 'KycEmulator!2026');
+  await updateDoc(approveReviewRef, { status: 'approved', reviewedBy: auth.currentUser.uid, reviewedAt: new Date().toISOString(), imageUrls: null, metrics: null });
+  const approvedReview = (await getDoc(approveReviewRef)).data();
+  assert.equal(approvedReview.status, 'approved');
+  assert.equal(approvedReview.reviewedBy, masterUid);
+  console.log('PASS: master SuperAdmin can resolve a KYC review and preserve reviewer audit');
+
   await signOut(auth);
   const freshUser = (await signInAnonymously(auth)).user;
   await denied(() => setDoc(doc(db, 'users', freshUser.uid), {
