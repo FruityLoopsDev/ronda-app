@@ -41,7 +41,7 @@ export interface KycReviewCase {
   createdAt: string;
   status: 'pending' | 'approved' | 'rejected';
   reasonsForManual: string[];
-  metrics: { faceDistance?: number; livenessScore: number; ocrExtractedName?: string; ocrExtractedNumber?: string };
+  metrics: { faceDistance?: number; livenessPassed?: boolean; livenessScore?: number; ocrExtractedName?: string; ocrExtractedNumber?: string };
   imageUrls: { selfie: string; docFront: string; docBack?: string };
   reviewedBy?: string;
   reviewedAt?: string;
@@ -177,7 +177,7 @@ export class KycPanel implements SuperAdminPanel {
           reasonsForManual: raw.reasonsForManual || [raw.reason, ...(raw.ocrHits || [])].filter(Boolean),
           metrics: raw.metrics || {
             ...(typeof raw.distance === 'number' ? { faceDistance: raw.distance } : {}),
-            livenessScore: raw.livenessPassed ? 1 : 0
+            livenessPassed: raw.livenessPassed ?? false
           },
           imageUrls: raw.imageUrls || {
             selfie: raw.selfieDataUrl || '',
@@ -352,7 +352,7 @@ export class KycPanel implements SuperAdminPanel {
           <div style="font-size:11px; color:var(--humo);">Motivos: ${reasons}</div>
         </div>
         <div style="font-size:11px; color:var(--luz); font-family:var(--font-mono); text-align:right;">
-          distancia: <b>${dist ?? '—'}</b><br/>similitud: <b>${sim}</b><br/>liveness: <b>${c.metrics?.livenessScore ?? '—'}</b>
+          distancia: <b>${dist ?? '—'}</b><br/>similitud: <b>${sim}</b><br/>liveness: <b>${c.metrics?.livenessPassed === true ? 'Superada' : c.metrics?.livenessPassed === false ? 'No superada' : c.metrics?.livenessScore ?? '—'}</b>
         </div>
       </div>
       <button type="button" class="btn sa-kyc-photos-toggle" data-review="${escapeHtml(c.reviewId)}" style="font-size:11px; padding:8px 12px; margin-bottom:10px; flex:0 0 auto; width:auto;">[👁️ Ver Fotografías KYC${photoCount ? ` (${photoCount})` : ''}]</button>
