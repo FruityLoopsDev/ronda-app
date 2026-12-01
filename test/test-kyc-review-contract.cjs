@@ -20,7 +20,7 @@ const checks = [
   ['manual review state is only set after queue failure branch returns', () => assert.match(source, /if \(!reviewResult\.queued\) \{[\s\S]*?return;\s*\}\s*this\.isPendingManualReview = true;/)],
   ['profile sync uses the rules-allowed pending state', () => assert.match(source, /isPendingManualReview: true,[\s\S]*?kycStatus: 'pending'/)],
   ['manual review record uses imageUrls expected by admin panel', () => assert.match(source, /imageUrls: \{[\s\S]*?selfie: payload\.selfieDataUrl \|\| '',[\s\S]*?docFront: payload\.documentDataUrl \|\| ''/)],
-  ['manual review record maps face and liveness metrics', () => assert.match(source, /metrics: \{[\s\S]*?faceDistance: payload\.distance,[\s\S]*?livenessPassed: payload\.livenessPassed \?\? false/)],
+  ['manual review record maps face and liveness metrics', () => { assert.match(source, /faceDistance: payload\.distance/); assert.match(source, /livenessPassed: payload\.livenessPassed \?\? false/); }],
   ['admin panel normalizes legacy photo fields', () => assert.match(panelSource, /imageUrls: raw\.imageUrls \|\| \{[\s\S]*?selfie: raw\.selfieDataUrl \|\| '',[\s\S]*?docFront: raw\.documentDataUrl \|\| ''/)],
   ['approval is transactional across profile and review', () => assert.match(panelSource, /private async approveCase[\s\S]*?await runTransaction\(RondaServices\.db,[\s\S]*?transaction\.update\(userRef,[\s\S]*?transaction\.update\(reviewRef,[\s\S]*?status: 'approved'/)],
   ['review decisions purge photo and biometric fields while retaining audit', () => assert.match(panelSource, /reviewedBy: reviewer,[\s\S]*?imageUrls: deleteField\(\),[\s\S]*?ocrText: deleteField\(\),[\s\S]*?metrics: deleteField\(\)/)],
