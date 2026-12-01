@@ -32,6 +32,30 @@ const checks = [
   ['admin panel normalizes legacy photo fields', () => assert.match(panelSource, /imageUrls: raw\.imageUrls \|\| \{[\s\S]*?selfie: raw\.selfieDataUrl \|\| '',[\s\S]*?docFront: raw\.documentDataUrl \|\| ''/)],
   ['approval is transactional across profile and review', () => assert.match(panelSource, /private async approveCase[\s\S]*?await runTransaction\(RondaServices\.db,[\s\S]*?transaction\.update\(userRef,[\s\S]*?transaction\.update\(reviewRef,[\s\S]*?status: 'approved'/)],
   ['review decisions purge photo and biometric fields while retaining audit', () => assert.match(panelSource, /reviewedBy: reviewer,[\s\S]*?imageUrls: deleteField\(\),[\s\S]*?ocrText: deleteField\(\),[\s\S]*?metrics: deleteField\(\)/)],
+  ['KYC review read, update, and delete are SuperAdmin-only', () => {
+    const block = rulesSource.match(/match \/kycReviews\/\{reviewId\} \{([\s\S]*?)\n    \}/);
+    assert.ok(block, 'KYC rules block exists');
+    assert.match(block[1], /allow read, update, delete: if isSuperAdmin\(\)/);
+    assert.doesNotMatch(block[1], /isStaff\(\)/);
+  }],
+  ['KYC review creation is restricted to the authenticated owner and pending status', () => {
+    assert.match(rulesSource, /function validKycReviewCreate\(\)[\s\S]*?data\.uid == request\.auth\.uid[\s\S]*?data\.userId == request\.auth\.uid[\s\S]*?data\.status == 'pending'/);
+  }],
+  ['KYC rejection purges OCR, identity details, images, and biometric metrics', () => {
+    const reject = panelSource.match(/private async rejectCase[\s\S]*?\n  \}/);
+    assert.ok(reject, 'rejectCase exists');
+    for (const field of ['imageUrls', 'ocrText', 'ocrHits', 'reasonsForManual', 'userName', 'userEmail', 'registeredBirthDate', 'metrics', 'distance', 'threshold', 'baselineEar', 'minEarObserved', 'dropRatio']) {
+      assert.match(reject[0], new RegExp(field + ': deleteField\\(\\)'));
+    }
+  }],
+  ['KYC rejection is transactional and records reviewer identity', () => {
+    const reject = panelSource.match(/private async rejectCase[\s\S]*?\n  \}/);
+    assert.match(reject[0], /await runTransaction/);
+    assert.match(reject[0], /reviewedBy: reviewer/);
+  }],
+  ['client cannot self-authorize pending manual review without a linked pending case', () => {
+    assert.match(rulesSource, /function validClientManualReviewState\(\)[\s\S]*?exists\(reviewPath\)[\s\S]*?status', ''\) == 'pending'/);
+  }],
   ['manual review threshold is two failed attempts', () => assert.match(source, /if \(this\.failedAttempts >= 2\)/)]
 ];
 let passed = 0;
