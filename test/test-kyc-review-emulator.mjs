@@ -50,7 +50,10 @@ try {
   const reviewRef = doc(db, 'kycReviews', `emulator_own_${unique}`);
   await setDoc(reviewRef, {
     uid, userId: uid, reason: 'emulator_auth_rule_test', status: 'pending',
-    metrics: { livenessPassed: false }, imageUrls: validImages,
+    metrics: { livenessPassed: false, faceDistance: 0.42, ocrExtractedNumber: '123456789' }, imageUrls: validImages,
+    ocrText: 'texto OCR de prueba', ocrHits: ['nombre_detectado'], reasonsForManual: ['coincidencia_dudosa'],
+    userName: 'Usuario de prueba', userEmail: 'kyc-test@ronda.test', registeredBirthDate: '1990-01-01',
+    distance: 0.42, threshold: 0.6, baselineEar: 0.3, minEarObserved: 0.2, dropRatio: 0.33,
     createdAt: new Date().toISOString()
   });
   console.log('PASS: authenticated user can create own pending review with bounded evidence');
@@ -125,8 +128,9 @@ try {
   const approvedProfile = (await getDoc(profileRef)).data();
   assert.equal(approvedReview.status, 'approved');
   assert.equal(approvedReview.reviewedBy, masterUid);
-  assert.equal('imageUrls' in approvedReview, false);
-  assert.equal('metrics' in approvedReview, false);
+  for (const field of ['imageUrls', 'metrics', 'ocrText', 'ocrHits', 'reasonsForManual', 'userName', 'userEmail', 'registeredBirthDate', 'distance', 'threshold', 'baselineEar', 'minEarObserved', 'dropRatio']) {
+    assert.equal(field in approvedReview, false, `approved review retains sensitive field: ${field}`);
+  }
   assert.equal(approvedProfile.trustTier, 2);
   assert.equal(approvedProfile.isVerified, true);
   console.log('PASS: SuperAdmin approval transaction elevates profile, records reviewer, and purges evidence');
@@ -138,7 +142,11 @@ try {
   await setDoc(rejectProfileRef, { uid: rejectOwner.uid, role: 'client', hasTicket: false, trustTier: 0, isVerified: false });
   await setDoc(rejectReviewRef, {
     uid: rejectOwner.uid, userId: rejectOwner.uid, reason: 'admin_rejection_test',
-    status: 'pending', imageUrls: validImages, metrics: { livenessPassed: false }
+    status: 'pending', imageUrls: validImages,
+    metrics: { livenessPassed: false, faceDistance: 0.51, ocrExtractedNumber: '987654321' },
+    ocrText: 'texto OCR rechazo', ocrHits: ['documento_ilegible'], reasonsForManual: ['documento_no_reconocido'],
+    userName: 'Usuario rechazo', userEmail: 'reject-test@ronda.test', registeredBirthDate: '1988-02-02',
+    distance: 0.51, threshold: 0.6, baselineEar: 0.31, minEarObserved: 0.19, dropRatio: 0.39
   });
   await signOut(auth);
   await signInWithEmailAndPassword(auth, 'cesar@ronda.uno', 'KycEmulator!2026');
@@ -159,7 +167,9 @@ try {
   const rejectedProfile = (await getDoc(rejectProfileRef)).data();
   assert.equal(rejectedReview.status, 'rejected');
   assert.equal(rejectedReview.reviewedBy, masterUid);
-  assert.equal('imageUrls' in rejectedReview, false);
+  for (const field of ['imageUrls', 'metrics', 'ocrText', 'ocrHits', 'reasonsForManual', 'userName', 'userEmail', 'registeredBirthDate', 'distance', 'threshold', 'baselineEar', 'minEarObserved', 'dropRatio']) {
+    assert.equal(field in rejectedReview, false, `rejected review retains sensitive field: ${field}`);
+  }
   assert.equal(rejectedProfile.kycStatus, 'rejected');
   console.log('PASS: SuperAdmin rejection transaction clears pending state, records audit, and purges evidence');
 
