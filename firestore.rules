@@ -83,10 +83,8 @@ service cloud.firestore {
       let pendingState = linkedPendingReview
         && request.resource.data.get('isPendingManualReview', resource.data.get('isPendingManualReview', false)) == true
         && request.resource.data.get('kycStatus', resource.data.get('kycStatus', '')) in ['pending', 'pending_manual'];
-      let clearState = request.resource.data.get('isPendingManualReview', false) == false
-        && request.resource.data.get('kycStatus', resource.data.get('kycStatus', '')) in ['unverified', 'rejected']
-        && request.resource.data.get('kycReviewId', '') == '';
-      return !changed.hasAny(['isPendingManualReview', 'kycStatus', 'kycReviewId']) || pendingState || clearState;
+      // Solo SuperAdmin puede limpiar o resolver un estado KYC ya creado.
+      return !changed.hasAny(['isPendingManualReview', 'kycStatus', 'kycReviewId']) || pendingState;
     }
 
     function validKycReviewImages(images) {
@@ -160,7 +158,8 @@ service cloud.firestore {
           && request.resource.data.get('role', resource.data.get('role', 'admin')) == resource.data.get('role', 'admin')
           && request.resource.data.get('venueId', resource.data.get('venueId', '')) == resource.data.get('venueId', '')
           && !request.resource.data.diff(resource.data).affectedKeys().hasAny([
-            'role', 'venueId', 'venueIds', 'venueCapabilities', 'trustTier', 'verifications', 'nfts', 'wallet_address', 'matches'
+            'role', 'venueId', 'venueIds', 'venueCapabilities', 'trustTier', 'verifications', 'nfts', 'wallet_address', 'matches',
+            'isVerified', 'isPendingManualReview', 'kycStatus', 'kycReviewId'
           ]))
       );
 
