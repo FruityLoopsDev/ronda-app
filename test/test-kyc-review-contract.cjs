@@ -31,8 +31,8 @@ const checks = [
   ['manual review record uses imageUrls expected by admin panel', () => assert.match(source, /imageUrls: \{[\s\S]*?selfie: payload\.selfieDataUrl \|\| '',[\s\S]*?docFront: payload\.documentDataUrl \|\| ''/)],
   ['manual review record maps face and liveness metrics', () => { assert.match(source, /faceDistance: payload\.distance/); assert.match(source, /livenessPassed: payload\.livenessPassed \?\? false/); }],
   ['admin panel normalizes legacy photo fields', () => assert.match(panelSource, /imageUrls: raw\.imageUrls \|\| \{[\s\S]*?selfie: raw\.selfieDataUrl \|\| '',[\s\S]*?docFront: raw\.documentDataUrl \|\| ''/)],
-  ['SuperAdmin approval delegates to shared transaction', () => { assert.match(panelSource, /applyKycDecision\\(RondaServices\\.db,[\\s\\S]*?decision: 'approved'/); assert.match(decisionSource, /runTransaction\\(db,[\\s\\S]*?transaction\\.update\\(userRef,[\\s\\S]*?transaction\\.update\\(reviewRef,[\\s\\S]*?status: 'approved'/); }],
-  ['shared decision purges sensitive evidence and retains audit', () => { assert.match(decisionSource, /reviewedBy: reviewerUid,[\\s\\S]*?imageUrls: deleteField\\(\\),[\\s\\S]*?ocrText: deleteField\\(\\),[\\s\\S]*?metrics: deleteField\\(\\)/); assert.match(panelSource, /applyKycDecision\\(RondaServices\\.db/); }],
+  ['SuperAdmin approval delegates to shared transaction', () => { assert.match(panelSource, /applyKycDecision\(RondaServices\.db,[\s\S]*?decision: 'approved'/); assert.match(decisionSource, /runTransaction\(db,[\s\S]*?transaction\.update\(userRef,[\s\S]*?transaction\.update\(reviewRef,[\s\S]*?status: 'approved'/); }],
+  ['shared decision purges sensitive evidence and retains audit', () => { assert.match(decisionSource, /reviewedBy: reviewerUid,[\s\S]*?imageUrls: deleteField\(\),[\s\S]*?ocrText: deleteField\(\),[\s\S]*?metrics: deleteField\(\)/); assert.match(panelSource, /applyKycDecision\(RondaServices\.db/); }],
   ['manual review threshold is two failed attempts', () => assert.match(source, /if \(this\.failedAttempts >= 2\)/)]
 ];
 let passed = 0;
