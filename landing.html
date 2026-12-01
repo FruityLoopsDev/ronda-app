@@ -1542,98 +1542,16 @@
       </div>
 
       <div class="events-grid">
-        <!-- Evento 1 -->
-        <div class="event-card">
+        <div class="event-card" style="grid-column: 1 / -1; text-align: center; min-height: 180px;">
           <div>
-            <div class="event-meta">
-              <span class="event-date">Jueves 27 de Agosto · 20:00</span>
-              <span class="badge vino">Últimos 4 cupos</span>
-            </div>
-            <h3 class="event-venue">Bar Trinquete</h3>
-            <p class="event-address">Cra. 4 #52-84 · Chapinero Alto</p>
-            <div class="event-tags">
-              <span class="event-tag">25 a 35 años</span>
-              <span class="event-tag">Hetero</span>
-              <span class="event-tag">Piloto Oficial</span>
-            </div>
-            <div class="event-includes">
-              <ul>
-                <li>2 Cócteles de Autor o cervezas artesanales incluidos</li>
-                <li>9 Citas rápidas garantizadas (6 min c/u)</li>
-                <li>Ticket de Reserva digital + Bono -25% de retorno</li>
-              </ul>
-            </div>
-          </div>
-          <div class="event-bottom">
-            <div class="price-box">
-              <div class="val">$45.000 COP</div>
-              <div class="lab">Precio de Lanzamiento</div>
-            </div>
-            <button class="btn luz sm" onclick="openWaitlist('Bar Trinquete', 'Jueves 27 Ago · 20:00')">Lista de Espera ➔</button>
+            <span class="badge luz">Calendario en actualización</span>
+            <h3 class="event-venue" style="margin-top: 18px;">Próximas fechas por confirmar</h3>
+            <p class="event-address" style="margin: 12px auto 0; max-width: 620px;">
+              Estamos preparando las próximas experiencias RONDA. No publicaremos fechas ni cupos hasta que estén confirmados con los locales aliados.
+            </p>
           </div>
         </div>
-
-        <!-- Evento 2 -->
-        <div class="event-card">
-          <div>
-            <div class="event-meta">
-              <span class="event-date">Martes 1 de Septiembre · 20:00</span>
-              <span class="badge botella">Cupos Abiertos</span>
-            </div>
-            <h3 class="event-venue">Gastrobar La Terraza</h3>
-            <p class="event-address">Calle 70 #10-34 · Quinta Camacho</p>
-            <div class="event-tags">
-              <span class="event-tag">28 a 42 años</span>
-              <span class="event-tag">Hetero</span>
-              <span class="event-tag">Afterwork</span>
-            </div>
-            <div class="event-includes">
-              <ul>
-                <li>2 Cócteles de Autor o bebidas premium</li>
-                <li>9 Citas de 6 minutos con rotación perfecta</li>
-                <li>Ambiente curado y música lounge</li>
-              </ul>
-            </div>
-          </div>
-          <div class="event-bottom">
-            <div class="price-box">
-              <div class="val">$55.000 COP</div>
-              <div class="lab">Preventa Oficial</div>
-            </div>
-            <button class="btn luz sm" onclick="openWaitlist('Gastrobar La Terraza', 'Martes 1 Sep · 20:00')">Lista de Espera ➔</button>
-          </div>
-        </div>
-
-        <!-- Evento 3 -->
-        <div class="event-card">
-          <div>
-            <div class="event-meta">
-              <span class="event-date">Jueves 3 de Septiembre · 20:00</span>
-              <span class="badge luz">Nuevo Lanzamiento</span>
-            </div>
-            <h3 class="event-venue">Club Social Quinta</h3>
-            <p class="event-address">Cra. 5 #69-26 · Zona G</p>
-            <div class="event-tags">
-              <span class="event-tag">25 a 36 años</span>
-              <span class="event-tag">Inclusivo All-Genders</span>
-            </div>
-            <div class="event-includes">
-              <ul>
-                <li>2 Cócteles de Autor de la casa o cerveza</li>
-                <li>9 citas dinámicas de 6 minutos sin repetir personas</li>
-                <li>Descuento exclusivo post-evento en barra</li>
-              </ul>
-            </div>
-          </div>
-          <div class="event-bottom">
-            <div class="price-box">
-              <div class="val">$55.000 COP</div>
-              <div class="lab">Preventa Oficial</div>
-            </div>
-            <button class="btn luz sm" onclick="openWaitlist('Club Social Quinta', 'Jueves 3 Sep · 20:00')">Lista de Espera ➔</button>
-          </div>
-        </div>
-      </div>
+      </div></div>
     </div>
   </section>
 
@@ -2127,23 +2045,34 @@
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(payload)
         });
-        const data = await response.json();
-        if (data && data.name) {
-          const parts = data.name.split('/');
-          const docId = parts[parts.length - 1];
-          const refLinkInput = document.getElementById('wl-ref-link');
-          if (refLinkInput) {
-            refLinkInput.value = window.location.origin + window.location.pathname + '?ref=' + docId;
-          }
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok || !data || !data.name) {
+          const detail = data?.error?.message || 'No fue posible guardar tu solicitud.';
+          throw new Error(detail);
         }
+
+        const parts = data.name.split('/');
+        const docId = parts[parts.length - 1];
+        const refLinkInput = document.getElementById('wl-ref-link');
+        if (refLinkInput) {
+          refLinkInput.value = window.location.origin + window.location.pathname + '?ref=' + docId;
+        }
+
+        const formEl = document.getElementById('landing-waitlist-form');
+        const successEl = document.getElementById('wl-success-box');
+        if (formEl) formEl.style.display = 'none';
+        if (successEl) successEl.style.display = 'block';
       } catch (err) {
         console.error("Error al guardar en waitlist:", err);
+        btn.disabled = false;
+        btn.textContent = '✨ Unirme a la Lista de Espera';
+        const message = 'No pudimos registrar tus datos. Inténtalo de nuevo en unos minutos.';
+        if (window.RondaDialog) {
+          RondaDialog.alert({ title: 'No se pudo guardar', message, icon: '⚠️' });
+        } else {
+          alert(message);
+        }
       }
-
-      const formEl = document.getElementById('landing-waitlist-form');
-      const successEl = document.getElementById('wl-success-box');
-      if (formEl) formEl.style.display = 'none';
-      if (successEl) successEl.style.display = 'block';
     }
 
     function copyRefLink() {
