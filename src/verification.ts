@@ -52,6 +52,7 @@ export interface KycReviewPayload {
   reasonsForManual?: string[];
   metrics?: { faceDistance?: number; livenessPassed: boolean };
   imageUrls?: { selfie: string; docFront: string; docBack?: string };
+  evidenceRequired?: boolean;
   createdAt?: string;
   status?: 'pending' | 'approved' | 'rejected';
 }
@@ -238,6 +239,7 @@ class VerificationService {
       selfieDataUrl.length > imageLimit || documentDataUrl.length > imageLimit ||
       selfieDataUrl.length + documentDataUrl.length > totalImageLimit ||
       !isJpegDataUrl(selfieDataUrl) || !isJpegDataUrl(documentDataUrl) ||
+      (payload.evidenceRequired && (!selfieDataUrl || !documentDataUrl)) ||
       hits.length > 10 || hits.some((hit) => typeof hit !== 'string' || hit.length > 100)
     ) {
       console.warn('[KYC] Revisión manual no enviada: payload fuera de límites.');
@@ -319,6 +321,7 @@ class VerificationService {
         dropRatio: selfieResult?.dropRatio,
         selfieDataUrl: selfieResult?.selfieDataUrl,
         documentDataUrl: docCapture?.dataUrl,
+        evidenceRequired: true,
         status: 'pending'
       });
 
