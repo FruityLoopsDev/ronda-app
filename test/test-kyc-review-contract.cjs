@@ -23,7 +23,7 @@ const checks = [
   ['write failure returns not-queued', () => assert.match(source, /catch \(err\)[\s\S]*?return \{ queued: false \};/)],
   ['queue failure keeps manual review false and profile save blocked', () => assert.match(source, /if \(!reviewResult\.queued \|\| !reviewResult\.reviewId\)[\s\S]*?this\.isPendingManualReview = false;[\s\S]*?if \(btnSave\) btnSave\.disabled = true;/)],
   ['manual review state is only set after queue failure branch returns', () => assert.match(source, /if \(!reviewResult\.queued \|\| !reviewResult\.reviewId\) \{[\s\S]*?return;\s*\}\s*this\.isPendingManualReview = true;/)],
-  ['profile sync uses the rules-allowed pending state', () => assert.match(source, /isPendingManualReview: true,[\s\S]*?kycStatus: 'pending'/)],
+  ['profile sync uses the rules-allowed pending_manual state', () => assert.match(source, /isPendingManualReview: true,[\s\S]*?kycStatus: 'pending_manual'/)],
   ['manual profile state links to the created review case', () => assert.match(source, /isPendingManualReview: true,[\s\S]*?kycStatus: 'pending_manual',[\s\S]*?kycReviewId: reviewResult\.reviewId/)],
   ['Firestore rules require linked pending review state', () => assert.match(rulesSource, /function validClientManualReviewState\(\)[\s\S]*?kycReviews[\s\S]*?status/,)],
   ['Firestore rules bound review photo size and MIME type', () => { assert.match(rulesSource, /size\(\) <= 350000/); assert.match(rulesSource, /data:image\/jpeg;base64/); }],
