@@ -44,7 +44,7 @@ const checks = [
   ['KYC rejection purges OCR, identity details, images, and biometric metrics', () => {
     const reject = panelSource.match(/private async rejectCase[\s\S]*?\n  \}/);
     assert.ok(reject, 'rejectCase exists');
-    for (const field of ['imageUrls', 'ocrText', 'ocrHits', 'reasonsForManual', 'userName', 'userEmail', 'registeredBirthDate', 'metrics', 'distance', 'threshold', 'baselineEar', 'minEarObserved', 'dropRatio']) {
+    for (const field of ['reason', 'adminNotes', 'imageUrls', 'selfieDataUrl', 'documentDataUrl', 'ocrText', 'ocrHits', 'reasonsForManual', 'userName', 'userEmail', 'registeredBirthDate', 'metrics', 'distance', 'threshold', 'baselineEar', 'minEarObserved', 'dropRatio']) {
       assert.match(reject[0], new RegExp(field + ': deleteField\\(\\)'));
     }
   }],
