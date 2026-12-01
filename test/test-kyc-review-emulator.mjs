@@ -85,7 +85,7 @@ try {
   const masterCredential = await createUserWithEmailAndPassword(auth, 'cesar@ronda.uno', 'KycEmulator!2026');
   const masterUid = masterCredential.user.uid;
 
-  // Explicit role matrix: operational staff may read the queue but cannot decide or delete KYC cases.
+  // KYC evidence is confidential: operational staff cannot read, decide, or delete cases.
   for (const role of ['sales', 'admin', 'network']) {
     const email = `kyc-${role}-${unique}@ronda.test`;
     await signOut(auth);
@@ -98,11 +98,10 @@ try {
     });
     await signOut(auth);
     await signInWithEmailAndPassword(auth, email, 'KycEmulator!2026');
-    const staffQueueSnapshot = await getDoc(reviewRef);
-    assert.equal(staffQueueSnapshot.exists(), true);
+    await denied(() => getDoc(reviewRef));
     await denied(() => updateDoc(reviewRef, { status: 'approved', reviewedBy: staffUid }));
     await denied(() => deleteDoc(reviewRef));
-    console.log(`PASS: ${role} can read KYC queue but cannot approve, reject, or delete reviews`);
+    console.log(`PASS: ${role} cannot read KYC evidence, approve, reject, or delete reviews`);
   }
 
   await signOut(auth);
