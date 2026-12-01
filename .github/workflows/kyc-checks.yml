@@ -29,3 +29,12 @@ jobs:
         run: npm run test:face
       - name: KYC review queue contract checks
         run: npm run test:kyc-review
+      - name: Setup Java for Firebase Emulator
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - name: Install Firebase CLI
+        run: npm install --global firebase-tools
+      - name: KYC authorization tests on Firebase Emulator
+        run: firebase emulators:exec --only auth,firestore --project demo-ronda-kyc "npm run test:kyc-emulator"
