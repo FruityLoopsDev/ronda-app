@@ -396,6 +396,8 @@ export class KycPanel implements SuperAdminPanel {
           status: 'approved',
           reviewedBy: reviewer,
           reviewedAt: now,
+          reason: deleteField(),
+          adminNotes: deleteField(),
           imageUrls: deleteField(),
           selfieDataUrl: deleteField(),
           documentDataUrl: deleteField(),
@@ -440,6 +442,8 @@ export class KycPanel implements SuperAdminPanel {
       if (card) this.releaseCard(card);
       return;
     }
+    const allowedReasonCodes = ['documento_no_reconocido', 'documento_ilegible', 'datos_no_coinciden', 'evidencia_invalida', 'otro'];
+    const decisionReasonCode = allowedReasonCodes.includes(rawReason.trim()) ? rawReason.trim() : 'otro';
     try {
       const reviewer = Auth.currentUser?.uid;
       if (!reviewer) throw new Error('Se requiere una sesión staff autenticada.');
@@ -455,8 +459,10 @@ export class KycPanel implements SuperAdminPanel {
           status: 'rejected',
           reviewedBy: reviewer,
           reviewedAt: now,
-          adminNotes: rawReason,
-          // Conservar auditoría y decisión, pero purgar fotos, OCR y biometría.
+          decisionReasonCode,
+          reason: deleteField(),
+          adminNotes: deleteField(),
+          // Conservar solo el código de decisión y la auditoría mínima.
           imageUrls: deleteField(),
           selfieDataUrl: deleteField(),
           documentDataUrl: deleteField(),
