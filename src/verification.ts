@@ -50,7 +50,7 @@ export interface KycReviewPayload {
   userEmail?: string;
   registeredBirthDate?: string;
   reasonsForManual?: string[];
-  metrics?: { faceDistance?: number; livenessScore: number };
+  metrics?: { faceDistance?: number; livenessPassed: boolean };
   imageUrls?: { selfie: string; docFront: string; docBack?: string };
   createdAt?: string;
   status?: 'pending' | 'approved' | 'rejected';
@@ -251,7 +251,7 @@ class VerificationService {
         reasonsForManual: [payload.reason, ...(payload.ocrHits || [])].filter(Boolean),
         metrics: {
           ...(typeof payload.distance === 'number' ? { faceDistance: payload.distance } : {}),
-          livenessScore: payload.livenessPassed ? 1 : 0
+          livenessPassed: payload.livenessPassed ?? false
         },
         imageUrls: {
           selfie: payload.selfieDataUrl || '',
