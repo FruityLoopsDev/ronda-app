@@ -214,13 +214,18 @@ class VerificationService {
    * de Staff/Admin sin bloquear la experiencia del cliente.
    */
   async submitKycReview(payload: KycReviewPayload): Promise<{ queued: boolean; reviewId?: string }> {
+    // Nunca crear solicitudes con UID sintético: Firestore exige una sesión autenticada.
+    const uid = Auth.currentUser?.uid;
+    if (!uid || (payload.uid && payload.uid !== uid)) {
+      console.warn('[KYC] Revisión manual no enviada: sesión ausente o UID no coincide.');
+      return { queued: false };
+    }
+    const db = RondaServices.db;
+    if (!db) {
+      return { queued: false };
+    }
     try {
-      const uid = payload.uid || Auth.currentUser?.uid || 'anonymous_' + Date.now();
       const reviewId = `kyc_${uid}_${Date.now()}`;
-      const db = RondaServices.db;
-      if (!db) {
-        return { queued: false };
-      }
       const ref = doc(db, 'kycReviews', reviewId);
       const record: KycReviewPayload = {
         uid,
@@ -268,13 +273,8 @@ class VerificationService {
     } catch {}
 
     if (this.failedAttempts >= 2) {
-      this.isPendingManualReview = true;
-      try {
-        sessionStorage.setItem('ronda_kyc_pending_manual', 'true');
-      } catch {}
-
-      // Registrar caso en Firestore kycReviews para que el equipo de RONDA lo apruebe en superadmin
-      await this.submitKycReview({
+      // La revisión solo desbloquea el perfil si Firestore confirma la creación.
+      const reviewResult = await this.submitKycReview({
         reason: reason || 'manual_approval_after_2_attempts',
         distance: verdict?.distance,
         threshold: verdict?.threshold,
@@ -289,7 +289,32 @@ class VerificationService {
         status: 'pending'
       });
 
-      // Si hay usuario logueado, actualizar en DB para trazabilidad
+      const btnStartKyc = document.getElementById('btn-start-kyc') as HTMLButtonElement | null;
+      const btnSave = document.getElementById('btn-save-profile') as HTMLButtonElement | null;
+
+      if (!reviewResult.queued) {
+        this.isPendingManualReview = false;
+        try {
+          sessionStorage.removeItem('ronda_kyc_pending_manual');
+        } catch {}
+        this.setStatus(
+          'No pudimos registrar tu caso en revisión manual. No se ha enviado la solicitud y tu perfil sigue bloqueado. Revisa tu conexión e inicia sesión; luego intenta nuevamente.',
+          'err'
+        );
+        if (btnStartKyc) {
+          btnStartKyc.textContent = 'Reintentar verificación KYC';
+          btnStartKyc.disabled = false;
+        }
+        if (btnSave) btnSave.disabled = true;
+        return;
+      }
+
+      this.isPendingManualReview = true;
+      try {
+        sessionStorage.setItem('ronda_kyc_pending_manual', 'true');
+      } catch {}
+
+      // Persistir pending_manual únicamente cuando la solicitud sí quedó en cola.
       const uid = Auth.currentUser?.uid;
       if (uid && RondaServices.db) {
         try {
@@ -304,20 +329,14 @@ class VerificationService {
       }
 
       this.setStatus(
-        '⏳ Tras 2 intentos, tu verificación ha pasado a aprobación manual por el equipo de Ronda (máx. 24h). Ya puedes guardar tu perfil y continuar en la app.',
+        '⏳ Tu caso quedó registrado para aprobación manual por el equipo de Ronda (máx. 24h). Ya puedes guardar tu perfil y continuar en la app.',
         'warn'
       );
-
-      const btnStartKyc = document.getElementById('btn-start-kyc') as HTMLButtonElement | null;
       if (btnStartKyc) {
         btnStartKyc.textContent = 'En revisión manual por el equipo Ronda ⏳';
         btnStartKyc.disabled = true;
       }
-
-      const btnSave = document.getElementById('btn-save-profile') as HTMLButtonElement | null;
-      if (btnSave) {
-        btnSave.disabled = false;
-      }
+      if (btnSave) btnSave.disabled = false;
     } else {
       const baseMsg = this.statusMessage(reason);
       this.setStatus(`${baseMsg} (Intento ${this.failedAttempts} de 2).`, 'err');
