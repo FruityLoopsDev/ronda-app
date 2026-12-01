@@ -383,8 +383,9 @@ service cloud.firestore {
       // El cliente crea su propia solicitud en estado 'pending'; no puede leerla ni modificarla después.
       allow create: if request.auth != null && validKycReviewCreate();
       // Lectura y resolución: solo staff.
-      allow read, update: if isStaff();
-      allow delete: if isSuperAdmin();
+      // La cola puede verla el staff, pero solo SuperAdmin puede decidir casos KYC.
+      allow read: if isStaff();
+      allow update, delete: if isSuperAdmin();
     }
 
     // --- B2B: Scouts (comerciales) y Hostes (bares aliados) ---
