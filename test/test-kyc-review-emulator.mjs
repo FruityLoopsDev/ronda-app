@@ -121,7 +121,11 @@ try {
     });
     transaction.update(reviewRef, {
       status: 'approved', reviewedBy: masterUid, reviewedAt: new Date().toISOString(),
-      imageUrls: deleteField(), metrics: deleteField()
+      imageUrls: deleteField(), metrics: deleteField(),
+      ocrText: deleteField(), ocrHits: deleteField(), reasonsForManual: deleteField(),
+      userName: deleteField(), userEmail: deleteField(), registeredBirthDate: deleteField(),
+      distance: deleteField(), threshold: deleteField(), baselineEar: deleteField(),
+      minEarObserved: deleteField(), dropRatio: deleteField()
     });
   });
   const approvedReview = (await getDoc(reviewRef)).data();
