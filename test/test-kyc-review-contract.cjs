@@ -9,7 +9,7 @@ const source = fs.readFileSync('src/verification.ts', 'utf8');
 const checks = [
   ['review submission is async', /async submitKycReview\(payload: KycReviewPayload\)/],
   ['review submission requires an authenticated UID', /const uid = Auth\.currentUser\?\.uid;[\s\S]*?if \(!uid \|\| \(payload\.uid && payload\.uid !== uid\)\)/],
-  ['no synthetic anonymous UID is used for reviews', /anonymous_/],
+  ['review payload status is pending', /status: 'pending'/],
   ['review payload status is pending', /status: 'pending'/],
   ['Firestore review document write is awaited', /await setDoc\(ref, record, \{ merge: true \}\)/],
   ['OCR review text is capped at 500 chars', /ocrText: \(payload\.ocrText \|\| ''\)\.slice\(0, 500\)/],
@@ -27,6 +27,13 @@ for (const [name, pattern] of checks) {
   } catch (error) {
     console.error('FAIL:', name, error.message);
   }
+}
+try {
+  assert.doesNotMatch(source, /anonymous_/);
+  passed++;
+  console.log('PASS:', 'no synthetic anonymous UID is used for reviews');
+} catch (error) {
+  console.error('FAIL:', 'no synthetic anonymous UID is used for reviews', error.message);
 }
 console.log(`KYC source-contract checks: ${passed}/${checks.length} passed`);
 process.exit(passed === checks.length ? 0 : 1);
