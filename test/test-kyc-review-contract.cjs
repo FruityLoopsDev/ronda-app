@@ -7,6 +7,7 @@ const fs = require('node:fs');
 
 const source = fs.readFileSync('src/verification.ts', 'utf8');
 const panelSource = fs.readFileSync('src/panels/kyc-panel.ts', 'utf8');
+const decisionSource = fs.readFileSync('src/kyc-review-decision.js', 'utf8');
 const rulesSource = fs.readFileSync('firestore.rules', 'utf8');
 const checks = [
   ['review submission is async', () => assert.match(source, /async submitKycReview\(payload: KycReviewPayload\)/)],
