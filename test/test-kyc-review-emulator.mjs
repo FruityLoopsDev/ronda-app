@@ -81,6 +81,13 @@ try {
   console.log('PASS: regular client cannot approve or change its queued review');
 
   await signOut(auth);
+  const freshUser = (await signInAnonymously(auth)).user;
+  await denied(() => setDoc(doc(db, 'users', freshUser.uid), {
+    uid: freshUser.uid, role: 'client', hasTicket: false, trustTier: 0, isVerified: false,
+    isPendingManualReview: true, kycStatus: 'pending_manual'
+  }));
+  console.log('PASS: client cannot create a profile already marked manual-review pending');
+  await signOut(auth);
   await denied(() => setDoc(doc(db, 'kycReviews', `emulator_unauth_${unique}`), {
     uid: 'no-auth', userId: 'no-auth', reason: 'unauthenticated', status: 'pending',
     metrics: { livenessPassed: false }, imageUrls: validImages
