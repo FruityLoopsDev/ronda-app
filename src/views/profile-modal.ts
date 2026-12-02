@@ -199,7 +199,7 @@ export class ProfileModal {
     const kycStatus = document.getElementById('kyc-status');
     if (!btnStartKyc) return;
 
-    if (!RondaConfig.kycEnabledForRealUsers && !RondaServices.useEmulator) {
+    if (!RondaConfig.kycEnabledForRealUsers) {
       if (kycStatus) {
         kycStatus.textContent = 'La verificación de identidad aún no está habilitada. Te avisaremos cuando esté aprobada.';
         kycStatus.style.color = 'var(--humo)';
