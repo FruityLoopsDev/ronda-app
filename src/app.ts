@@ -443,7 +443,7 @@ function initApp() {
     }
 
     btnStartKyc.addEventListener('click', async () => {
-      if (!RondaConfig.kycEnabledForRealUsers && !RondaServices.useEmulator) {
+      if (!RondaConfig.kycEnabledForRealUsers) {
         btnStartKyc.disabled = true;
         return;
       }
