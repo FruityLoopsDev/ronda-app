@@ -2,7 +2,7 @@ import { DB, User } from './db.js';
 import { Auth } from './auth.js';
 import { ClientApp } from './client.js';
 import { Verification } from './verification.js';
-import { RondaConfig, RondaServices } from './firebase-config.js';
+import { RondaConfig } from './firebase-config.js';
 import { Profile } from './profile.js';
 import { calculateAge, getZodiacSign, escapeHtml } from './utils.js';
 import { RondaDialog } from './dialog.js';
