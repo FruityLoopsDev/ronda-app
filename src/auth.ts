@@ -71,12 +71,17 @@ export class AuthService {
         const isMasterSuperAdmin = firebaseUser.email === 'cesar@ronda.uno' || firebaseUser.uid === 'hVX2RL2xJhRFurJJsAgdyVIaDT53';
 
         let userProfile: User | null = null;
+        let profileReadFailed = false;
         try {
           userProfile = await Promise.race([
             DB.getUser(firebaseUser.uid),
-            new Promise<null>((resolve) => setTimeout(() => resolve(null), 2500))
+            new Promise<null>((resolve) => setTimeout(() => {
+              profileReadFailed = true;
+              resolve(null);
+            }, 2500))
           ]);
         } catch (err) {
+          profileReadFailed = true;
           console.warn("[Auth] Lectura de perfil en Firestore falló, activando fallback en memoria:", err);
         }
 
@@ -92,8 +97,11 @@ export class AuthService {
             orientation: isMasterSuperAdmin ? 'straight' : ''
           } as User;
           
-          // No persistir un perfil mínimo tras timeout/error: podría sobrescribir con merge
-          // los datos completos existentes. El guard de perfil pedirá completar si realmente falta.
+          // Persistir el perfil inicial únicamente si Firestore confirmó que el documento no existe.
+          // Timeout/error es estado desconocido: nunca sobrescribir un perfil existente con campos vacíos.
+          if (!profileReadFailed) {
+            void DB.saveUser(userProfile).catch(e => console.warn('[Auth] Error guardando perfil inicial:', e));
+          }
         } else if (isMasterSuperAdmin && userProfile.role !== 'superadmin') {
           // Auto-reparación permanente: elevar cuenta staff maestra si su rol fue degradado
           console.log("[Auth] Restaurando rol superadmin para cuenta maestra...");
@@ -105,7 +113,10 @@ export class AuthService {
         
         this.currentUser = userProfile;
         
-        if (userProfile.role === 'client' && (!userProfile.name || !userProfile.gender || !userProfile.orientation)) {
+        if (profileReadFailed) {
+          // Evitar pedir de nuevo los datos durante una indisponibilidad temporal de Firestore.
+          window.dispatchEvent(new CustomEvent('auth:login', { detail: userProfile }));
+        } else if (userProfile.role === 'client' && (!userProfile.name || !userProfile.gender || !userProfile.orientation)) {
           console.log("[Auth] Perfil incompleto para cliente. Mostrando modal...");
           window.dispatchEvent(new CustomEvent('auth:needsProfile', { detail: userProfile }));
         } else {
