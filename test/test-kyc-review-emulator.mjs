@@ -149,13 +149,26 @@ try {
   console.log('PASS: SuperAdmin rejection transaction clears pending state, records audit, and purges evidence');
 
   // Competing decisions against one pending case must serialize to one winner.
-  const raceOwner = (await createUserWithEmailAndPassword(auth, `kyc-race-${unique}@ronda.test`, 'KycEmulator!2026')).user;
+  // Seed the case as its owner: client-side Firestore rules forbid staff-created reviews.
   await signOut(auth);
-  await signInWithEmailAndPassword(auth, 'cesar@ronda.uno', 'KycEmulator!2026');
+  const raceOwner = (await createUserWithEmailAndPassword(auth, `kyc-race-${unique}@ronda.test`, 'KycEmulator!2026')).user;
   const raceProfileRef = doc(db, 'users', raceOwner.uid);
   const raceReviewRef = doc(db, 'kycReviews', `emulator_race_${unique}`);
-  await setDoc(raceProfileRef, { uid: raceOwner.uid, role: 'client', hasTicket: false, trustTier: 0, isVerified: false, isPendingManualReview: true, kycStatus: 'pending_manual', kycReviewId: raceReviewRef.id });
-  await setDoc(raceReviewRef, { uid: raceOwner.uid, userId: raceOwner.uid, reason: 'concurrent_decision_test', status: 'pending', imageUrls: validImages });
+  await setDoc(raceProfileRef, {
+    uid: raceOwner.uid, role: 'client', hasTicket: false, trustTier: 0, isVerified: false
+  });
+  await setDoc(raceReviewRef, {
+    uid: raceOwner.uid, userId: raceOwner.uid, reason: 'concurrent_decision_test',
+    status: 'pending', imageUrls: validImages,
+    metrics: { livenessPassed: false }
+  });
+  await updateDoc(raceProfileRef, {
+    isPendingManualReview: true, kycStatus: 'pending_manual', kycReviewId: raceReviewRef.id
+  });
+
+  // Only after valid owner-side seeding do we authenticate as SuperAdmin.
+  await signOut(auth);
+  await signInWithEmailAndPassword(auth, 'cesar@ronda.uno', 'KycEmulator!2026');
   const competing = await Promise.allSettled([
     applyKycDecision(db, { reviewId: raceReviewRef.id, userId: raceOwner.uid, reviewerUid: masterUid, decision: 'approved' }),
     applyKycDecision(db, { reviewId: raceReviewRef.id, userId: raceOwner.uid, reviewerUid: masterUid, decision: 'rejected', adminNotes: 'race-test' })
