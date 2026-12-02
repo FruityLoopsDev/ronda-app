@@ -7,6 +7,7 @@ import { Auth } from '../auth.js';
 import { DB, User } from '../db.js';
 import { Verification } from '../verification.js';
 import { Router } from '../router.js';
+import { RondaConfig, RondaServices } from '../firebase-config.js';
 
 export interface ProfileModalCallbacks {
   onSaved: (user: any) => void;
@@ -198,6 +199,15 @@ export class ProfileModal {
     const kycStatus = document.getElementById('kyc-status');
     if (!btnStartKyc) return;
 
+    if (!RondaConfig.kycEnabledForRealUsers && !RondaServices.useEmulator) {
+      if (kycStatus) {
+        kycStatus.textContent = 'La verificación de identidad aún no está habilitada. Te avisaremos cuando esté aprobada.';
+        kycStatus.style.color = 'var(--humo)';
+      }
+      btnStartKyc.disabled = true;
+      btnStartKyc.textContent = 'Verificación próximamente';
+    }
+
     // Sincronizar estado previo si ya está verificado o en revisión manual
     const user = Auth.currentUser;
     if (user?.isVerified) {
@@ -239,8 +249,14 @@ export class ProfileModal {
     }
 
     btnStartKyc.addEventListener('click', async () => {
+      if (!RondaConfig.kycEnabledForRealUsers && !RondaServices.useEmulator) {
+        btnStartKyc.disabled = true;
+        return;
+      }
+      const kycWrapper = document.getElementById('kyc-camera-wrapper');
       const kycVideo = document.getElementById('kyc-video');
       const kycCanvas = document.getElementById('kyc-canvas');
+      if (kycWrapper) kycWrapper.style.display = 'flex';
       if (kycVideo) kycVideo.style.display = 'block';
       if (kycCanvas) kycCanvas.style.display = 'block';
       btnStartKyc.disabled = true;
