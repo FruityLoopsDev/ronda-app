@@ -1,0 +1,100 @@
+name: Branch Hygiene Audit
+
+on:
+  workflow_dispatch:
+    inputs:
+      stale_days:
+        description: 'Días sin commits para considerar una rama obsoleta'
+        required: false
+        default: '14'
+        type: string
+      delete_merged:
+        description: 'Eliminar automáticamente ramas remotas ya mergeadas en main'
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: write
+  pull-requests: read
+
+jobs:
+  audit-branches:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Audit branches and generate summary
+        env:
+          GH_TOKEN: ${{ github.token }}
+          STALE_DAYS: ${{ inputs.stale_days || '14' }}
+          DELETE_MERGED: ${{ inputs.delete_merged }}
+        run: |
+          git fetch --prune origin
+
+          CUTOFF_EPOCH=$(date -d "-${STALE_DAYS} days" +%s)
+          OPEN_PRS_JSON=$(gh pr list --state open --limit 100 --json number,title,headRefName,isDraft,updatedAt)
+
+          {
+            echo "## Auditoría de Ramas — $(date -u '+%Y-%m-%d %H:%M UTC')"
+            echo ""
+            echo "Criterio de antigüedad: **>${STALE_DAYS} días** sin commits."
+            echo ""
+            echo "| Rama | Último commit | Días | Estado vs \`main\` | PR abierto | Recomendación |"
+            echo "|---|---|---:|---|---|---|"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          MERGED_TO_DELETE=()
+
+          while IFS= read -r ref; do
+            branch="${ref#origin/}"
+            [[ "$branch" == "HEAD" || "$branch" == "main" ]] && continue
+
+            last_date=$(git log -1 --format="%cs" "$ref")
+            last_epoch=$(git log -1 --format="%ct" "$ref")
+            age_days=$(( ( $(date +%s) - last_epoch ) / 86400 ))
+
+            ahead=$(git rev-list --count "origin/main..$ref")
+            behind=$(git rev-list --count "$ref..origin/main")
+
+            pr_info=$(echo "$OPEN_PRS_JSON" | jq -r --arg b "$branch" '.[] | select(.headRefName == $b) | "#\(.number) (\(if .isDraft then "DRAFT" else "OPEN" end))"')
+            [[ -z "$pr_info" ]] && pr_info="—"
+
+            if [[ "$ahead" -eq 0 ]]; then
+              status_main="Mergeada (+0 / -${behind})"
+              rec="Eliminar (ya en main)"
+              if [[ "$pr_info" == "—" ]]; then
+                MERGED_TO_DELETE+=("$branch")
+              fi
+            elif [[ "$last_epoch" -lt "$CUTOFF_EPOCH" ]]; then
+              status_main="Activa (+${ahead} / -${behind})"
+              if [[ "$pr_info" == "—" ]]; then
+                rec="Revisar / Eliminar (antigua sin PR)"
+              else
+                rec="Rebasar o cerrar PR antiguo"
+              fi
+            else
+              status_main="Activa (+${ahead} / -${behind})"
+              if [[ "$pr_info" == "—" ]]; then
+                rec="Abrir PR o validar uso"
+              else
+                rec="En curso"
+              fi
+            fi
+
+            echo "| \`$branch\` | $last_date | $age_days | $status_main | $pr_info | $rec |" >> "$GITHUB_STEP_SUMMARY"
+          done < <(git for-each-ref --sort=-committerdate --format="%(refname:short)" refs/remotes/origin/)
+
+          if [[ "$DELETE_MERGED" == "true" && ${#MERGED_TO_DELETE[@]} -gt 0 ]]; then
+            {
+              echo ""
+              echo "### Ramas mergeadas eliminadas"
+            } >> "$GITHUB_STEP_SUMMARY"
+            for b in "${MERGED_TO_DELETE[@]}"; do
+              git push origin --delete "$b"
+              echo "- \`$b\` eliminada" >> "$GITHUB_STEP_SUMMARY"
+            done
+          fi

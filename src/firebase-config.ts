@@ -4,8 +4,9 @@ import { getAuth, connectAuthEmulator } from "firebase/auth";
 import { getMessaging } from "firebase/messaging";
 
 export const RondaConfig = {
-  // false = la verificación KYC corre el flujo REAL (cámara + rostro + OCR).
-  kycSimulated: false,
+  // KYC permanece bloqueado para usuarios reales hasta aprobación completa.
+  kycEnabledForRealUsers: false,
+  kycSimulated: true,
   firebaseConfig: {
     apiKey: "AIzaSyA55U4CwLAv5tlNPGvO-OkRBB0qJHbTNKQ",
     authDomain: "ronda-uno.firebaseapp.com",

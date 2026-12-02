@@ -70,6 +70,59 @@ service cloud.firestore {
       return noSensitiveVerification && okPayPending && okPayMethod;
     }
 
+    // KYC: los flags manuales del perfil deben vincularse a una revisión propia pendiente.
+    function validClientManualReviewState() {
+      let changed = resource != null ? request.resource.data.diff(resource.data).affectedKeys() : request.resource.data.keys();
+      let reviewId = request.resource.data.get('kycReviewId', resource.data.get('kycReviewId', ''));
+      let reviewPath = /databases/$(database)/documents/kycReviews/$(reviewId);
+      let linkedPendingReview = reviewId is string
+        && reviewId.size() > 0
+        && exists(reviewPath)
+        && get(reviewPath).data.get('userId', '') == request.auth.uid
+        && get(reviewPath).data.get('status', '') == 'pending';
+      let pendingState = linkedPendingReview
+        && request.resource.data.get('isPendingManualReview', resource.data.get('isPendingManualReview', false)) == true
+        && request.resource.data.get('kycStatus', resource.data.get('kycStatus', '')) in ['pending', 'pending_manual'];
+      let clearState = request.resource.data.get('isPendingManualReview', false) == false
+        && request.resource.data.get('kycStatus', resource.data.get('kycStatus', '')) in ['unverified', 'rejected']
+        && request.resource.data.get('kycReviewId', '') == '';
+      return !changed.hasAny(['isPendingManualReview', 'kycStatus', 'kycReviewId']) || pendingState || clearState;
+    }
+
+    function validKycReviewImages(images) {
+      return images is map
+        && images.keys().hasOnly(['selfie', 'docFront'])
+        && images.keys().hasAll(['selfie', 'docFront'])
+        && images.get('selfie', '') is string
+        && images.get('docFront', '') is string
+        && images.get('selfie', '').size() > 0
+        && images.get('docFront', '').size() > 0
+        && images.get('selfie', '').size() <= 350000
+        && images.get('docFront', '').size() <= 350000
+        && images.get('selfie', '').size() + images.get('docFront', '').size() <= 700000
+        && images.get('selfie', '').matches('^data:image/jpeg;base64,[A-Za-z0-9+/]+={0,2}$')
+        && images.get('docFront', '').matches('^data:image/jpeg;base64,[A-Za-z0-9+/]+={0,2}$');
+    }
+
+    function validKycReviewCreate() {
+      let data = request.resource.data;
+      let images = data.get('imageUrls', {});
+      return data.keys().hasOnly([
+          'uid', 'userId', 'reason', 'status', 'imageUrls',
+          'distance', 'threshold', 'ocrText', 'ocrHits',
+          'livenessPassed', 'baselineEar', 'minEarObserved', 'dropRatio',
+          'userName', 'userEmail', 'registeredBirthDate', 'reasonsForManual',
+          'metrics', 'createdAt'
+        ])
+        && data.keys().hasAll(['uid', 'userId', 'reason', 'status', 'imageUrls'])
+        && data.uid == request.auth.uid
+        && data.userId == request.auth.uid
+        && data.status == 'pending'
+        && data.reason is string
+        && data.reason.size() <= 120
+        && validKycReviewImages(images);
+    }
+
     // --- Usuarios ---
     match /users/{userId} {
       // Privacidad: cada quien lee solo su propio documento; el staff lee todo.
@@ -87,7 +140,10 @@ service cloud.firestore {
                             && request.resource.data.get('isVerified', false) == false
                             && !request.resource.data.keys().hasAny([
                               'nfts', 'wallet_address', 'matches', 'verifications'
-                            ]))
+                            ])
+                            && request.resource.data.get('isPendingManualReview', false) == false
+                            && request.resource.data.get('kycStatus', 'unverified') == 'unverified'
+                            && !request.resource.data.keys().hasAny(['kycReviewId']))
                           || isMasterAdmin()
                         )
                       )
@@ -102,7 +158,7 @@ service cloud.firestore {
           && request.resource.data.get('hasTicket', false) == resource.data.get('hasTicket', false)
           && !clientTouchedSensitive()
           && validClientVerificationAndPayment()
-          && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['kycStatus']) || request.resource.data.get('kycStatus', '') == 'pending'))
+          && validClientManualReviewState())
         || (isAdmin()
           && request.resource.data.get('role', resource.data.get('role', 'admin')) == resource.data.get('role', 'admin')
           && request.resource.data.get('venueId', resource.data.get('venueId', '')) == resource.data.get('venueId', '')
@@ -335,12 +391,9 @@ service cloud.firestore {
     // --- KYC Reviews ---
     match /kycReviews/{reviewId} {
       // El cliente crea su propia solicitud en estado 'pending'; no puede leerla ni modificarla después.
-      allow create: if request.auth != null
-                    && request.auth.uid == request.resource.data.userId
-                    && request.resource.data.status == 'pending';
-      // Lectura y resolución: solo staff.
-      allow read, update: if isStaff();
-      allow delete: if isSuperAdmin();
+      allow create: if request.auth != null && validKycReviewCreate();
+      // La evidencia KYC es confidencial: solo SuperAdmin puede leerla y resolver el caso.
+      allow read, update, delete: if isSuperAdmin();
     }
 
     // --- B2B: Scouts (comerciales) y Hostes (bares aliados) ---

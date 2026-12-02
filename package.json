@@ -7,7 +7,7 @@
     "doc": "docs"
   },
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1",
+    "test": "npm run test:face && npm run test:kyc-review",
     "prebuild": "node scripts/sync-version.cjs && node scripts/check-html-integrity.cjs",
     "check:html": "node scripts/check-html-integrity.cjs",
     "sync-version": "node scripts/sync-version.cjs",
@@ -22,7 +22,9 @@
     "emulator:status": "node scripts/firebase-emulator.cjs status",
     "emulator:stop": "node scripts/firebase-emulator.cjs stop",
     "emulator:start": "firebase emulators:start --only firestore,auth,hosting",
-    "commit": "node scripts/git-lean-commit.cjs"
+    "commit": "node scripts/git-lean-commit.cjs",
+    "test:kyc-review": "node test/test-kyc-review-contract.cjs",
+    "test:kyc-emulator": "node test/test-kyc-review-emulator.mjs"
   },
   "repository": {
     "type": "git",
