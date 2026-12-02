@@ -7,7 +7,7 @@ import { Auth } from '../auth.js';
 import { DB, User } from '../db.js';
 import { Verification } from '../verification.js';
 import { Router } from '../router.js';
-import { RondaConfig, RondaServices } from '../firebase-config.js';
+import { RondaConfig } from '../firebase-config.js';
 
 export interface ProfileModalCallbacks {
   onSaved: (user: any) => void;
