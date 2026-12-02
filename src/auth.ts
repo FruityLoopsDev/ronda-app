@@ -92,7 +92,8 @@ export class AuthService {
             orientation: isMasterSuperAdmin ? 'straight' : ''
           } as User;
           
-          void DB.saveUser(userProfile).catch(e => console.warn('[Auth] Error guardando perfil en segundo plano:', e));
+          // No persistir un perfil mínimo tras timeout/error: podría sobrescribir con merge
+          // los datos completos existentes. El guard de perfil pedirá completar si realmente falta.
         } else if (isMasterSuperAdmin && userProfile.role !== 'superadmin') {
           // Auto-reparación permanente: elevar cuenta staff maestra si su rol fue degradado
           console.log("[Auth] Restaurando rol superadmin para cuenta maestra...");
