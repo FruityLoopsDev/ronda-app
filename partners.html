@@ -2021,6 +2021,13 @@ footer.site-footer {
           <input type="tel" id="lead-bar-phone" class="form-input" placeholder="Ej. 310 123 4567" minlength="7" maxlength="30" inputmode="tel" autocomplete="tel" required>
         </div>
 
+        <div style="margin: 8px 0 4px; font-size: 11px; color: var(--humo, #8c8378); display: flex; align-items: flex-start; gap: 8px; line-height: 1.4; text-align: left;">
+          <input type="checkbox" id="lead-bar-consent" style="margin-top: 2px; accent-color: var(--luz, #F0A830); cursor: pointer;">
+          <label for="lead-bar-consent" style="cursor: pointer;">
+            Autorizo de manera previa, expresa e informada a RONDA System a tratar mis datos de contacto comercial para gestionar la postulación de mi establecimiento, conforme a la <a href="/app#legal-privacidad" target="_blank" rel="noopener noreferrer" style="color: var(--luz, #F0A830); text-decoration: underline;">Política de Tratamiento de Datos (Ley 1581 de 2012)</a>.
+          </label>
+        </div>
+
         <button type="submit" class="btn btn-primary" style="width: 100%; margin-top: 10px; padding: 14px; font-size: 14px; font-weight: 700; border-radius: 999px;">
           Solicitar Visita del Scout →
         </button>
@@ -2073,8 +2080,8 @@ footer.site-footer {
         <ul class="footer-nav-links">
           <li><a href="/">← Portal General de Usuarios</a></li>
           <li><a href="/invest">Pista Privada para Inversionistas FFF</a></li>
-          <li><a href="/#legal-terminos">Términos y Condiciones del Servicio</a></li>
-          <li><a href="/#legal-privacidad">Política de Tratamiento de Datos (Ley 1581)</a></li>
+          <li><a href="/app#legal-terminos">Términos y Condiciones del Servicio</a></li>
+          <li><a href="/app#legal-privacidad">Política de Tratamiento de Datos (Ley 1581)</a></li>
         </ul>
       </div>
 
@@ -2225,10 +2232,17 @@ footer.site-footer {
       alert('Escribe un WhatsApp válido (mínimo 7 dígitos).');
       return;
     }
+    const leadConsent = document.getElementById('lead-bar-consent')?.checked;
+    if (!leadConsent) {
+      alert('Debes autorizar el tratamiento de datos conforme a la Ley 1581 de 2012 para enviar la postulación.');
+      return;
+    }
 
     const calc = calcSnapshot();
     const fromCalc = leadSource === 'Desde Calculadora';
+    const allowedSource = fromCalc ? 'Desde Calculadora' : 'Landing B2B';
     const projection = `Cóctel ${fmt(calc.cocktail)} · Comida ${fmt(calc.food)} · Proyección ${fmt(calc.total)} COP`;
+    const nowIso = new Date().toISOString();
 
     // Persistir lead en Firestore REST en segundo plano (0s latencia hacia el CRM).
     // Sólo se envían campos permitidos por firestore.rules (leads.hasOnly).
@@ -2240,9 +2254,11 @@ footer.site-footer {
           zone: { stringValue: barZone },
           phone: { stringValue: barPhone },
           status: { stringValue: 'lead' },
-          source: { stringValue: leadSource },
-          notes: { stringValue: fromCalc ? projection : '' },
-          createdAt: { stringValue: new Date().toISOString() },
+          source: { stringValue: allowedSource },
+          notes: { stringValue: fromCalc ? projection : `Origen: ${leadSource}` },
+          consentAcceptedAt: { stringValue: nowIso },
+          consentVersion: { stringValue: '2026-12-v2.4' },
+          createdAt: { stringValue: nowIso },
           sales_uid: { stringValue: 'unassigned' }
         }
       };

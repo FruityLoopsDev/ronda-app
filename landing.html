@@ -1681,6 +1681,12 @@
           <input type="text" id="b2b-venue-zone" placeholder="Zona (ej. Chapinero, Zona G, Usaquén)" required>
           <input type="text" id="b2b-contact-name" placeholder="Nombre de contacto / Administrador" required>
           <input type="tel" id="b2b-contact-phone" placeholder="WhatsApp de contacto (+57)" required>
+          <div style="margin: 4px 0 6px; font-size: 11px; color: var(--humo); display: flex; align-items: flex-start; gap: 8px; line-height: 1.35; text-align: left;">
+            <input type="checkbox" id="b2b-consent" style="margin-top: 2px; accent-color: var(--luz); cursor: pointer;">
+            <label for="b2b-consent" style="cursor: pointer;">
+              Autorizo de forma previa, expresa e informada el tratamiento de estos datos comerciales conforme a la <a href="/app#legal-privacidad" target="_blank" rel="noopener noreferrer" style="color: var(--luz); text-decoration: underline;">Política de Tratamiento de Datos (Ley 1581)</a>.
+            </label>
+          </div>
           <button class="btn luz" onclick="submitB2BForm()">Solicitar Alianza Comercial ➔</button>
         </div>
       </div>
@@ -1780,8 +1786,8 @@
             <li><a href="#historia">La Historia de la Noche</a></li>
             <li><a href="/partners">Para Bares y Gastrobares Aliados</a></li>
             <li><a href="/invest">Pista Privada Inversionistas FFF</a></li>
-            <li><a href="index.html#legal-terminos">Términos y Condiciones del Servicio</a></li>
-            <li><a href="index.html#legal-privacidad">Política de Tratamiento de Datos (Ley 1581)</a></li>
+            <li><a href="/app#legal-terminos">Términos y Condiciones del Servicio</a></li>
+            <li><a href="/app#legal-privacidad">Política de Tratamiento de Datos (Ley 1581)</a></li>
           </ul>
         </div>
 
@@ -1839,25 +1845,31 @@
       <span class="badge luz" style="margin-bottom: 8px; text-transform: uppercase; font-size: 10px; letter-spacing: 1px;">✦ PRÓXIMO LANZAMIENTO BOGOTÁ</span>
       <h3 style="font-family: var(--font-serif); font-size: 24px; margin-bottom: 6px;">Lista de Espera Exclusiva</h3>
       <p id="wl-modal-desc" style="font-size: 13px; color: var(--humo); margin-bottom: 18px; line-height: 1.4;">
-        RONDA está diseñada exclusivamente para solteros profesionales de alto valor. Para garantizar la seguridad de nuestros eventos, el requisito indispensable para verificar tu identidad es contar con un perfil de LinkedIn actualizado. Déjanos tus datos para recibir tu invitación prioritaria.
+        RONDA reúne a solteros profesionales en experiencias gastronómicas curadas en Bogotá. Déjanos tus datos para recibir tu invitación prioritaria (vincular tu perfil de LinkedIn es opcional).
       </p>
 
       <form id="landing-waitlist-form" onsubmit="event.preventDefault(); submitWaitlist();" style="display: flex; flex-direction: column; gap: 14px;">
         <div>
-          <label style="display: block; font-size: 11.5px; color: var(--humo); margin-bottom: 4px; font-family: var(--font-mono);">Nombre completo</label>
+          <label style="display: block; font-size: 11.5px; color: var(--humo); margin-bottom: 4px; font-family: var(--font-mono);">Nombre completo *</label>
           <input type="text" id="wl-name" required placeholder="Tu nombre" style="width: 100%; padding: 12px 14px; background: rgba(22,16,27,0.6); border: 1px solid var(--linea); color: var(--papel); border-radius: 8px; font-family: inherit; font-size: 14px;">
         </div>
         <div>
-          <label style="display: block; font-size: 11.5px; color: var(--humo); margin-bottom: 4px; font-family: var(--font-mono);">URL de tu perfil de LinkedIn</label>
-          <input type="url" id="wl-linkedin" required placeholder="https://linkedin.com/in/tu-perfil" style="width: 100%; padding: 12px 14px; background: rgba(22,16,27,0.6); border: 1px solid var(--linea); color: var(--papel); border-radius: 8px; font-family: inherit; font-size: 14px;">
+          <label style="display: block; font-size: 11.5px; color: var(--humo); margin-bottom: 4px; font-family: var(--font-mono);">URL de tu perfil de LinkedIn (Opcional)</label>
+          <input type="url" id="wl-linkedin" placeholder="https://linkedin.com/in/tu-perfil" style="width: 100%; padding: 12px 14px; background: rgba(22,16,27,0.6); border: 1px solid var(--linea); color: var(--papel); border-radius: 8px; font-family: inherit; font-size: 14px;">
         </div>
         <div>
-          <label style="display: block; font-size: 11.5px; color: var(--humo); margin-bottom: 4px; font-family: var(--font-mono);">WhatsApp (+57...)</label>
+          <label style="display: block; font-size: 11.5px; color: var(--humo); margin-bottom: 4px; font-family: var(--font-mono);">WhatsApp (+57...) *</label>
           <input type="tel" id="wl-phone" required placeholder="Ej. 3001234567" style="width: 100%; padding: 12px 14px; background: rgba(22,16,27,0.6); border: 1px solid var(--linea); color: var(--papel); border-radius: 8px; font-family: inherit; font-size: 14px;">
         </div>
         <div>
-          <label style="display: block; font-size: 11.5px; color: var(--humo); margin-bottom: 4px; font-family: var(--font-mono);">Correo electrónico</label>
+          <label style="display: block; font-size: 11.5px; color: var(--humo); margin-bottom: 4px; font-family: var(--font-mono);">Correo electrónico *</label>
           <input type="email" id="wl-email" required placeholder="tu@correo.com" style="width: 100%; padding: 12px 14px; background: rgba(22,16,27,0.6); border: 1px solid var(--linea); color: var(--papel); border-radius: 8px; font-family: inherit; font-size: 14px;">
+        </div>
+        <div style="font-size: 10.5px; color: var(--humo); text-align: left; display: flex; align-items: flex-start; gap: 8px; line-height: 1.35;">
+          <input type="checkbox" id="wl-consent" style="margin-top: 2px; accent-color: var(--luz); cursor: pointer;">
+          <label for="wl-consent" style="cursor: pointer;">
+            Autorizo de manera previa, expresa e informada a RONDA System a tratar mis datos personales para gestionar mi cupo en la lista de espera y contactarme con la invitación de apertura, conforme a la <a href="/app#legal-privacidad" target="_blank" rel="noopener noreferrer" style="color: var(--luz); text-decoration: underline;">Política de Tratamiento de Datos (Ley 1581 de 2012)</a>.
+          </label>
         </div>
         <button type="submit" id="btn-wl-submit" class="btn luz" style="width: 100%; margin-top: 6px; font-weight: 700;">
           ✨ Unirme a la Lista de Espera
@@ -1999,12 +2011,22 @@
       const linkedin = linkedinEl ? linkedinEl.value.trim() : '';
       const phone = phoneEl ? phoneEl.value.trim() : '';
       const email = emailEl ? emailEl.value.trim() : '';
+      const consentChecked = document.getElementById('wl-consent')?.checked;
 
-      if (!name || !linkedin || !phone || !email) {
+      if (!name || !phone || !email) {
         if (window.RondaDialog) {
-          RondaDialog.alert({ title: 'Datos Incompletos', message: 'Por favor completa todos los campos para unirte a la lista de espera.', icon: '⚠️' });
+          RondaDialog.alert({ title: 'Datos Incompletos', message: 'Por favor ingresa tu nombre, WhatsApp y correo electrónico para unirte a la lista de espera.', icon: '⚠️' });
         } else {
-          alert('Por favor completa todos los campos.');
+          alert('Por favor ingresa tu nombre, WhatsApp y correo electrónico.');
+        }
+        return;
+      }
+
+      if (!consentChecked) {
+        if (window.RondaDialog) {
+          RondaDialog.alert({ title: 'Autorización Requerida', message: 'Debes autorizar el tratamiento de datos personales conforme a la Ley 1581 de 2012 para registrarte.', icon: '📋' });
+        } else {
+          alert('Debes autorizar el tratamiento de datos personales (Ley 1581 de 2012).');
         }
         return;
       }
@@ -2022,6 +2044,7 @@
         const utmContent = getParam('utm_content') || '';
         const utmTerm = getParam('utm_term') || '';
         const refCode = getParam('ref') || '';
+        const nowIso = new Date().toISOString();
 
         const payload = {
           fields: {
@@ -2036,7 +2059,9 @@
             utm_content: { stringValue: utmContent },
             utm_term: { stringValue: utmTerm },
             referred_by: { stringValue: refCode },
-            createdAt: { stringValue: new Date().toISOString() }
+            consentAcceptedAt: { stringValue: nowIso },
+            consentVersion: { stringValue: '2026-12-v2.4' },
+            createdAt: { stringValue: nowIso }
           }
         };
 
@@ -2101,9 +2126,17 @@
         }
         return;
       }
+      if (!document.getElementById('b2b-consent')?.checked) {
+        if (window.RondaDialog) {
+          RondaDialog.alert({ title: 'Autorización Requerida', message: 'Debes autorizar el tratamiento de datos conforme a la Ley 1581 de 2012.', icon: '📋' });
+        } else {
+          alert('Debes autorizar el tratamiento de datos conforme a la Ley 1581 de 2012.');
+        }
+        return;
+      }
 
       const msg = encodeURIComponent(`Hola RONDA, soy ${contact} del local ${venue} en ${zone}. Quiero recibir información para llenar mi bar en días valle.`);
-      window.open(`https://wa.me/573000000000?text=${msg}`, '_blank');
+      window.open(`https://wa.me/573026543854?text=${msg}`, '_blank');
     }
 
     // Intersection Observer para cambiar los fondos al hacer scroll

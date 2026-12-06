@@ -199,8 +199,8 @@ export class ProfileService {
 
     if (inputSafeword) inputSafeword.value = user.safeword || '';
     if (inputEmergency) inputEmergency.value = user.emergencyContact || '';
-    if (chkDrinkStats) chkDrinkStats.checked = user.privacySettings?.shareDrinkStats !== false;
-    if (chkMarketing) chkMarketing.checked = user.privacySettings?.marketingConsent !== false;
+    if (chkDrinkStats) chkDrinkStats.checked = user.privacySettings?.shareDrinkStats === true;
+    if (chkMarketing) chkMarketing.checked = user.privacySettings?.marketingConsent === true;
   }
 
   setupEventListeners() {
@@ -341,7 +341,7 @@ export class ProfileService {
       btnDeleteConfirm.disabled = true;
       btnDeleteConfirm.textContent = 'Suprimiendo...';
       try {
-        await DB.deleteUserAccount(this.currentUser.uid, {
+        const deletionResult = await DB.deleteUserAccount(this.currentUser.uid, {
           reason: selectedChurnReason || 'not_specified',
           feedback: churnFeedback?.value?.trim() || ''
         });
@@ -350,8 +350,10 @@ export class ProfileService {
           modalDelete.classList.remove('active');
         }
         await RondaDialog.alert({
-          title: 'Cuenta Suprimida',
-          message: 'Tu cuenta y todos tus datos personales han sido eliminados de acuerdo a la Ley 1581 de Habeas Data.',
+          title: 'Datos Personales Suprimidos',
+          message: deletionResult.requiresRecentLogin
+            ? 'Tu perfil y subcolecciones en Firestore y cachés locales fueron eliminados de inmediato. Por seguridad de Firebase Auth (sesión antigua), cerramos tu sesión; si deseas purgar también la credencial de correo de inmediato, inicia sesión nuevamente y repite la baja o escríbenos a legal@ronda.uno.'
+            : 'Tu perfil, subcolecciones propias, credencial de autenticación y cachés locales han sido eliminados conforme a la Ley 1581 de 2012.',
           icon: '👋',
           type: 'alert'
         });
@@ -659,8 +661,8 @@ export class ProfileService {
     const chkMarketing = document.getElementById('setting-marketing') as HTMLInputElement;
 
     if (inputSafeword) inputSafeword.value = user.safeword || '';
-    if (chkDrinkStats) chkDrinkStats.checked = user.privacySettings?.shareDrinkStats !== false;
-    if (chkMarketing) chkMarketing.checked = user.privacySettings?.marketingConsent !== false;
+    if (chkDrinkStats) chkDrinkStats.checked = user.privacySettings?.shareDrinkStats === true;
+    if (chkMarketing) chkMarketing.checked = user.privacySettings?.marketingConsent === true;
 
     // Sincronizar zonas
     const zones = user.preferredZones || [];

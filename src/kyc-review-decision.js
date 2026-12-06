@@ -26,7 +26,9 @@ export async function applyKycDecision(db, { reviewId, userId, reviewerUid, deci
     if ((review.userId || review.uid) !== userId || (review.uid && review.uid !== userId)) {
       throw new Error('La solicitud KYC no corresponde al perfil indicado.');
     }
-    if (!userSnap.exists()) throw new Error('El perfil del usuario no existe.');
+    if (decision === 'approved' && !userSnap.exists()) {
+      throw new Error('El perfil del usuario no existe.');
+    }
 
     const purge = {
       imageUrls: deleteField(),
@@ -74,12 +76,16 @@ export async function applyKycDecision(db, { reviewId, userId, reviewerUid, deci
         reviewedAt: now,
         adminNotes
       });
-      transaction.update(userRef, {
-        isPendingManualReview: false,
-        kycStatus: 'rejected',
-        kycReviewId: deleteField(),
-        updatedAt: now
-      });
+      // Si el titular ya suprimió su cuenta (users/{uid} eliminado), se purga el caso
+      // huérfano en kycReviews sin fallar la transacción.
+      if (userSnap.exists()) {
+        transaction.update(userRef, {
+          isPendingManualReview: false,
+          kycStatus: 'rejected',
+          kycReviewId: deleteField(),
+          updatedAt: now
+        });
+      }
     }
   });
 }

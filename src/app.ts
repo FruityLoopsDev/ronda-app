@@ -1,4 +1,4 @@
-import { DB, User } from './db.js';
+import { DB, User, LEGAL_CONSENT_VERSION } from './db.js';
 import { Auth } from './auth.js';
 import { ClientApp } from './client.js';
 import { Verification } from './verification.js';
@@ -366,13 +366,19 @@ function initApp() {
           }
         }
 
-        // Persistir el estado de verificación biométrica de identidad si fue completado o está en revisión manual.
-        if (Verification.isVerified) {
-          patch.isVerified = true;
-          patch.kycStatus = 'approved';
-        } else if (Verification.isPendingManualReview) {
+        // Las reglas de seguridad (firestore.rules) prohíben al cliente auto-asignarse isVerified o kycStatus='approved'.
+        // Solo se sincroniza el estado pending_manual cuando ya existe kycReviewId creado por Verification.handleFailedAttempt,
+        // y siempre se registra la prueba fechada de autorización biométrica si el titular la otorgó.
+        if (Verification.isPendingManualReview && (user as User).kycReviewId) {
           patch.isPendingManualReview = true;
           patch.kycStatus = 'pending_manual';
+        }
+        if (Verification.biometricConsentAcceptedAt) {
+          patch.legalConsents = {
+            ...(user as User).legalConsents,
+            biometricAcceptedAt: Verification.biometricConsentAcceptedAt,
+            biometricVersion: LEGAL_CONSENT_VERSION
+          };
         }
 
         Object.assign(user, patch);
@@ -445,6 +451,13 @@ function initApp() {
     btnStartKyc.addEventListener('click', async () => {
       if (!RondaConfig.kycEnabledForRealUsers) {
         btnStartKyc.disabled = true;
+        return;
+      }
+      if (!Verification.hasExplicitBiometricConsent()) {
+        if (kycStatus) {
+          kycStatus.textContent = 'Marca primero la autorización facultativa de datos sensibles biométricos (Ley 1581) para activar la cámara, o solicita validación presencial en puerta vía legal@ronda.uno.';
+          kycStatus.style.color = 'var(--luz)';
+        }
         return;
       }
       const kycWrapper = document.getElementById('kyc-camera-wrapper');
@@ -775,6 +788,17 @@ function initApp() {
       return;
     }
 
+    const termsConsent = (document.getElementById('reg-terms-consent') as HTMLInputElement | null)?.checked;
+    if (!termsConsent) {
+      await RondaDialog.alert({
+        title: 'Autorización Requerida',
+        message: 'Debes aceptar los Términos y autorizar el tratamiento de datos personales conforme a la Ley 1581 de 2012 para crear tu cuenta.',
+        icon: '📋',
+        type: 'alert'
+      });
+      return;
+    }
+
     const age = calculateAge(birthDate);
     if (age < 18) {
       await RondaDialog.alert({
@@ -792,13 +816,18 @@ function initApp() {
     btn.textContent = 'Creando cuenta...';
     btn.disabled = true;
 
+    const consentAcceptedAt = new Date().toISOString();
     let profilePayload: Partial<User> = {
       name,
       birthDate,
       zodiacSign: zodiac.emoji,
       age,
       gender,
-      orientation
+      orientation,
+      legalConsents: {
+        termsAcceptedAt: consentAcceptedAt,
+        termsVersion: LEGAL_CONSENT_VERSION
+      }
     };
 
     if (linkedinUrl) {
@@ -814,14 +843,13 @@ function initApp() {
         });
         return;
       }
-      btn.textContent = 'Verificando LinkedIn y creando cuenta...';
-      const linkedinResult = await Verification.verifyLinkedInProfile(linkedinUrl, { name, email });
+      btn.textContent = 'Enlazando LinkedIn y creando cuenta...';
+      await Verification.verifyLinkedInProfile(linkedinUrl, { name, email });
       profilePayload = {
         ...profilePayload,
         linkedinUrl: linkedinValidation.normalizedUrl,
         linkedinVerified: true,
-        linkedinSlug: linkedinValidation.slug,
-        linkedinHeadline: linkedinResult.data?.headline
+        linkedinSlug: linkedinValidation.slug
       };
     }
 
@@ -1050,6 +1078,17 @@ function initApp() {
         title: 'Campos Obligatorios',
         message: 'Por favor ingresa tu nombre, WhatsApp y correo electrónico para unirte a la lista de espera.',
         icon: '📝'
+      });
+      return;
+    }
+
+    const wlConsent = (document.getElementById('auth-wl-consent') as HTMLInputElement | null)?.checked;
+    if (!wlConsent) {
+      await RondaDialog.alert({
+        title: 'Autorización Requerida',
+        message: 'Debes autorizar el tratamiento de tus datos personales conforme a la Ley 1581 de 2012 para unirte a la lista de espera.',
+        icon: '📋',
+        type: 'alert'
       });
       return;
     }

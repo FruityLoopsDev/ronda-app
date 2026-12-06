@@ -7,7 +7,7 @@ import type { Participant as RRParticipant } from './mem-rr-v2/types.ts';
 import { pairKey } from './mem-rr-v2/weights.ts';
 import { RRHistory } from './mem-rr-history.js';
 import { escapeHtml } from './utils.js';
-import { buildNightMenuHtml, normalizeNightMenu, DEFAULT_DRINK_PRICE_COP } from './night-menu.js';
+import { buildNightMenuHtml, normalizeNightMenu, openNightMenuEditorModal, DEFAULT_DRINK_PRICE_COP } from './night-menu.js';
 import { db } from './firebase-config.js';
 import { doc, updateDoc, arrayUnion, increment, serverTimestamp } from 'firebase/firestore';
 
@@ -565,56 +565,30 @@ class HostConsoleService {
 
     const menu = normalizeNightMenu(this.currentEvent.menu);
     const price = this.currentEvent.price ?? menu.priceCop ?? DEFAULT_DRINK_PRICE_COP;
+    const isPending = menu.pendingProposal?.status === 'pending';
 
     const wantsEdit = await RondaDialog.confirm({
       title: 'Carta de la Noche',
       message: buildNightMenuHtml(menu, price),
       icon: '🍸',
       html: true,
-      confirmText: '✏️ Ajustar Precio',
+      confirmText: isPending ? '✏️ Editar Propuesta' : '✏️ Modificar Carta',
       cancelText: '✓ Cerrar'
     });
     if (!wantsEdit) return;
 
-    const raw = await RondaDialog.prompt({
-      title: 'Precio de la Consumición',
-      message: 'Valor acordado por cada consumición incluida en la entrada (COP).',
-      icon: '💵',
-      inputType: 'number',
-      defaultValue: String(price),
-      placeholder: '45000',
-      confirmText: '✓ Guardar Carta',
-      cancelText: '✕ Cancelar'
-    });
-    if (raw === null) return;
-
-    const newPrice = parseInt(raw.replace(/[^\d]/g, ''), 10);
-    if (!Number.isFinite(newPrice) || newPrice <= 0) {
-      await RondaDialog.alert({
-        title: 'Precio inválido',
-        message: 'Ingresa un valor mayor a cero, sin puntos ni símbolos (ej. 45000).',
-        icon: '⚠️',
-        type: 'danger'
-      });
-      return;
-    }
-
-    this.currentEvent.price = newPrice;
-    this.currentEvent.priceFormatted = `$${newPrice.toLocaleString('es-CO')}`;
-    this.currentEvent.menu = {
-      ...menu,
-      priceCop: newPrice,
-      updatedAt: new Date().toISOString()
-    };
-    await DB.saveEvent(this.currentEvent);
-
-    const elPrice = document.getElementById('nn-price');
-    if (elPrice) elPrice.textContent = `$${newPrice.toLocaleString('es-CO')}`;
-
-    await RondaDialog.alert({
-      title: 'Carta Guardada',
-      message: `Se actualizó el precio de consumición a $${newPrice.toLocaleString('es-CO')} COP.`,
-      icon: '✅'
+    openNightMenuEditorModal({
+      event: this.currentEvent,
+      requestedBy: Auth.currentUser?.email || Auth.currentUser?.uid || 'bar-console',
+      requestedByName: Auth.currentUser?.name || this.currentEvent.venueName || undefined,
+      onSubmitted: async (updatedEvent) => {
+        this.currentEvent = updatedEvent;
+        await RondaDialog.alert({
+          title: 'Solicitud Enviada',
+          message: 'Tu propuesta de carta fue enviada al Superadmin. La carta actual permanecerá activa hasta su autorización.',
+          icon: '⏳'
+        });
+      }
     });
   }
 

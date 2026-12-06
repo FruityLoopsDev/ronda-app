@@ -112,7 +112,7 @@ service cloud.firestore {
           'distance', 'threshold', 'ocrText', 'ocrHits',
           'livenessPassed', 'baselineEar', 'minEarObserved', 'dropRatio',
           'userName', 'userEmail', 'registeredBirthDate', 'reasonsForManual',
-          'metrics', 'createdAt'
+          'metrics', 'consentAcceptedAt', 'consentVersion', 'createdAt'
         ])
         && data.keys().hasAll(['uid', 'userId', 'reason', 'status', 'imageUrls'])
         && data.uid == request.auth.uid
@@ -325,14 +325,16 @@ service cloud.firestore {
         request.resource.data.name.size() <= 150
       ) || (
         // Ingesta pública acotada desde partners.html (postulación de bares B2B)
-        request.resource.data.keys().hasOnly(['id', 'name', 'zone', 'phone', 'status', 'source', 'notes', 'createdAt', 'sales_uid']) &&
+        request.resource.data.keys().hasOnly(['id', 'name', 'zone', 'phone', 'status', 'source', 'notes', 'createdAt', 'sales_uid', 'consentAcceptedAt', 'consentVersion']) &&
         request.resource.data.status == 'lead' &&
         request.resource.data.sales_uid == 'unassigned' &&
         request.resource.data.name is string && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 150 &&
         request.resource.data.zone is string && request.resource.data.zone.size() <= 80 &&
         request.resource.data.phone is string && request.resource.data.phone.size() <= 40 &&
         request.resource.data.source in ['Desde Calculadora', 'Formulario Directo', 'Landing B2B'] &&
-        request.resource.data.notes is string && request.resource.data.notes.size() <= 1000
+        request.resource.data.notes is string && request.resource.data.notes.size() <= 1000 &&
+        (!request.resource.data.keys().hasAny(['consentAcceptedAt']) || (request.resource.data.consentAcceptedAt is string && request.resource.data.consentAcceptedAt.size() <= 40)) &&
+        (!request.resource.data.keys().hasAny(['consentVersion']) || (request.resource.data.consentVersion is string && request.resource.data.consentVersion.size() <= 40))
       );
       allow update: if isSuperAdmin() || isAdmin() || (
         isSales() && (
@@ -370,9 +372,10 @@ service cloud.firestore {
       // con funciones o detección de abuso si fuese necesario.
       allow create: if request.resource.data.keys().hasOnly([
             'name', 'linkedin', 'whatsapp', 'email', 'interestZone', 'source', 'createdAt',
-            'utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term', 'referred_by'
+            'utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term', 'referred_by',
+            'consentAcceptedAt', 'consentVersion'
           ])
-          && request.resource.data.keys().size() <= 12
+          && request.resource.data.keys().size() <= 15
           && request.resource.data.name is string && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 120
           && request.resource.data.linkedin is string && request.resource.data.linkedin.size() <= 300
           && request.resource.data.email is string && request.resource.data.email.size() > 0 && request.resource.data.email.size() <= 150
@@ -384,7 +387,9 @@ service cloud.firestore {
           && (!request.resource.data.keys().hasAny(['utm_campaign']) || (request.resource.data.utm_campaign is string && request.resource.data.utm_campaign.size() <= 150))
           && (!request.resource.data.keys().hasAny(['utm_content']) || (request.resource.data.utm_content is string && request.resource.data.utm_content.size() <= 150))
           && (!request.resource.data.keys().hasAny(['utm_term']) || (request.resource.data.utm_term is string && request.resource.data.utm_term.size() <= 150))
-          && (!request.resource.data.keys().hasAny(['referred_by']) || (request.resource.data.referred_by is string && request.resource.data.referred_by.size() <= 150));
+          && (!request.resource.data.keys().hasAny(['referred_by']) || (request.resource.data.referred_by is string && request.resource.data.referred_by.size() <= 150))
+          && (!request.resource.data.keys().hasAny(['consentAcceptedAt']) || (request.resource.data.consentAcceptedAt is string && request.resource.data.consentAcceptedAt.size() <= 40))
+          && (!request.resource.data.keys().hasAny(['consentVersion']) || (request.resource.data.consentVersion is string && request.resource.data.consentVersion.size() <= 40));
       allow read, update, delete: if isSuperAdmin();
     }
 

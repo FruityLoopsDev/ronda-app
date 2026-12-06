@@ -56,7 +56,7 @@ export default defineConfig(({ command }) => ({
         invest: resolve(import.meta.dirname, 'invest.html'),
         partners: resolve(import.meta.dirname, 'partners.html'),
         artifact: resolve(import.meta.dirname, 'ronda-artifact.html'),
-        faceVerify: resolve(import.meta.dirname, 'test/face-verify.html')
+        ...(command !== 'build' ? { faceVerify: resolve(import.meta.dirname, 'test/face-verify.html') } : {})
       },
       output: {
         manualChunks(id) {

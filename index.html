@@ -181,14 +181,14 @@
               <div style="margin: 8px 0; font-size: 10px; color: var(--humo); text-align: left; display: flex; align-items: flex-start; gap: 6px; line-height: 1.35;">
                 <input type="checkbox" id="kyc-biometric-consent" style="margin-top: 2px; accent-color: var(--luz); cursor: pointer;">
                 <label for="kyc-biometric-consent" style="cursor: pointer;">
-                  Autorizo de manera previa, expresa e informada a RONDA a tratar mis <b>datos personales sensibles de biometría facial</b> para verificar mi identidad. Esto incluye la imagen de mi rostro (selfie), la imagen de mi documento y los datos biométricos derivados de su comparación; el proceso puede incluir una prueba de vida y, si hace falta, revisión manual. La finalidad es prevenir la suplantación y validar mi identidad para las funciones de RONDA que requieren esta verificación. <b>Puedo negarme a autorizar este tratamiento</b>; en ese caso, no se iniciará la verificación biométrica y no podré usar las funciones que la exijan. Consulta la <a href="#legal-privacidad" style="color: var(--luz); text-decoration: underline;">Política de Tratamiento de Datos</a> y tus derechos conforme a la Ley 1581 de 2012.
+                  Autorizo de manera previa, expresa, libre e informada a RONDA System a tratar mis <b>datos personales sensibles de biometría facial</b> e imagen de documento con la única finalidad de prevenir suplantación y verificar mi identidad y mayoría de edad. La comparación facial ocurre localmente en mi navegador (sin guardar vectores biométricos en servidores); solo si fallan 2 intentos automáticos se remite evidencia acotada a revisión humana confidencial, la cual se purga de inmediato tras la decisión (máx. 30 días calendario si quedara pendiente). <b>Carácter facultativo (Art. 6 Ley 1581): no estoy obligado(a) a autorizar este tratamiento</b>; si declino, no se activará la cámara y podré solicitar validación presencial de documento original en puerta escribiendo a <span style="color: var(--luz);">legal@ronda.uno</span>. Consulta la <a href="#legal-privacidad" style="color: var(--luz); text-decoration: underline;">Política de Tratamiento de Datos (v2.4)</a>.
                 </label>
               </div>
               <button id="btn-start-kyc" class="btn" style="width: 100%; font-size: 12px; margin-bottom: 5px;">📸 Iniciar Verificación de Identidad</button>
               <p id="kyc-status" style="font-size: 10px; color: var(--humo);">Solteros profesionales verificados con LinkedIn + rostro verificado</p>
             </div>
 
-            <button id="btn-save-profile" class="btn ambar" style="margin-top: 10px;" disabled>Guardar Perfil</button>
+            <button id="btn-save-profile" class="btn ambar" style="margin-top: 10px;">Guardar Perfil</button>
             <button id="btn-skip-profile" class="btn" style="background: transparent; border: none; color: var(--humo); font-size: 12px; margin-top: 4px;">Continuar a la app por ahora</button>
           </div>
         </div>
@@ -242,6 +242,12 @@
             <span style="font-size: 11px; color: var(--humo); display: block; margin-top: 4px; line-height: 1.35;">
               Vincúlalo ahora o más adelante para desbloquear tu insignia <b>Verificado</b> y acceso preferente.
             </span>
+          </div>
+          <div style="font-size: 10.5px; color: var(--humo); text-align: left; display: flex; align-items: flex-start; gap: 8px; line-height: 1.35;">
+            <input type="checkbox" id="auth-wl-consent" style="margin-top: 2px; accent-color: var(--luz); cursor: pointer;">
+            <label for="auth-wl-consent" style="cursor: pointer;">
+              Autorizo de manera previa, expresa e informada a RONDA System a tratar mis datos personales para gestionar mi registro en la lista de espera y enviarme la invitación de apertura, conforme a la <a href="#legal-privacidad" onclick="const m=document.getElementById('modal-legal-privacidad'); if(m){m.style.display='flex';} return false;" style="color: var(--luz); text-decoration: underline;">Política de Tratamiento de Datos (Ley 1581 de 2012)</a>.
+            </label>
           </div>
           <button id="btn-submit-auth-waitlist" class="btn luz" style="width: 100%; margin-top: 6px; font-weight: 700;">
             ✨ Unirme a la Lista de Espera
@@ -352,7 +358,7 @@
           <div style="margin-top: 12px; margin-bottom: 8px; font-size: 10.5px; color: var(--humo); text-align: left; display: flex; align-items: flex-start; gap: 8px; line-height: 1.35;">
             <input type="checkbox" id="reg-terms-consent" style="margin-top: 2px; accent-color: var(--luz); cursor: pointer;">
             <label for="reg-terms-consent" style="cursor: pointer;">
-              He leído y acepto los Términos y Condiciones. Autorizo a RONDA a tratar los datos personales que proporciono para crear y administrar mi cuenta y prestarme sus servicios, conforme a la <a href="#legal-privacidad" style="color: var(--luz); text-decoration: underline;">Política de Tratamiento de Datos</a> y la Ley 1581 de 2012. La autorización para tratar datos sensibles biométricos se solicitará por separado, antes de iniciar la verificación de identidad.
+              He leído y acepto los <a href="#legal-terminos" style="color: var(--luz); text-decoration: underline;">Términos y Condiciones</a>. Autorizo de forma previa, expresa e informada a RONDA System a tratar mis datos personales generales (incluyendo su transmisión internacional segura a encargados tecnológicos como Google Firebase y Vercel) para crear mi cuenta y prestarme el servicio, conforme a la <a href="#legal-privacidad" style="color: var(--luz); text-decoration: underline;">Política de Tratamiento de Datos (v2.4)</a> y la Ley 1581 de 2012. La autorización facultativa sobre datos sensibles biométricos se solicita por separado.
             </label>
           </div>
 
@@ -651,14 +657,14 @@
             <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom: 12px;">
               <span style="font-size: 11.5px; color: var(--humo); max-width: 78%; line-height: 1.3;">Compartir estadísticas de consumo anónimas (RONDA Signals)</span>
               <label class="switch-toggle">
-                <input type="checkbox" id="setting-share-drinks" checked>
+                <input type="checkbox" id="setting-share-drinks">
                 <span class="switch-slider"></span>
               </label>
             </div>
             <div style="display:flex; justify-content:space-between; align-items:center;">
               <span style="font-size: 11.5px; color: var(--humo); max-width: 78%; line-height: 1.3;">Recibir avisos de equilibrio de mesas por WhatsApp</span>
               <label class="switch-toggle">
-                <input type="checkbox" id="setting-marketing" checked>
+                <input type="checkbox" id="setting-marketing">
                 <span class="switch-slider"></span>
               </label>
             </div>
@@ -878,7 +884,7 @@
     </div>
   </div>
 
-  <!-- Modal: Chat Temporal Confidencial (48 Horas con Filtro Anti-Contactos) -->
+  <!-- Modal: Chat Temporal Confidencial (48 Horas en sala · máx. 72h en reglas) -->
   <div id="modal-temporal-chat" class="modal-overlay" style="z-index: 10001;">
     <div class="tel" style="width: 100%; max-width: 410px; max-height: 92vh; display: flex; flex-direction: column; background: #150e1c; border: 1px solid rgba(240,168,48,0.3); border-radius: 24px; box-shadow: 0 25px 60px rgba(0,0,0,0.85);">
       <div class="tel-in" style="padding: 18px 16px; display: flex; flex-direction: column; height: 100%; box-sizing: border-box;">
@@ -1112,7 +1118,7 @@
         <span data-ronda-copyright style="font-weight: 600; color: var(--papel, #f3ede2);">RONDA System © 2026</span>
         <span style="opacity: 0.3;">·</span>
         <span data-ronda-madein style="display: inline-flex; align-items: center; gap: 5px; color: var(--humo, #8c8378);">
-          Hecho por amor ❤️ a Colombia <img src="https://flagcdn.com/16x12/co.png" alt="Colombia" style="height: 10px; width: 14px; object-fit: cover; border-radius: 2px; vertical-align: middle;">
+          Hecho por amor ❤️ a Colombia <svg width="14" height="10" viewBox="0 0 14 10" aria-label="Colombia" role="img" style="border-radius: 2px; vertical-align: middle;"><rect width="14" height="5" fill="#FCD116"/><rect y="5" width="14" height="2.5" fill="#003893"/><rect y="7.5" width="14" height="2.5" fill="#CE1126"/></svg>
         </span>
         <span style="opacity: 0.3;">·</span>
         <span data-ronda-version class="chip gris" style="font-size: 10px; padding: 1px 7px; border-radius: 999px; background: rgba(243,237,226,0.06); border: 1px solid var(--linea, rgba(243,237,226,0.12)); color: var(--papel, #f3ede2);">v2.3.1-prod</span>
@@ -1142,15 +1148,15 @@
         </div>
         <div id="legal-content-terminos" style="font-size: 12.5px; line-height: 1.6; color: var(--humo); display: block;">
           <p style="font-size: 13.5px; color: var(--papel); margin-bottom: 4px;"><strong>Términos y Condiciones de Uso del Servicio (RONDA)</strong></p>
-          <p style="font-size: 10.5px; color: var(--humo); opacity: 0.8; margin-top: 0;">Última actualización: 26 de Octubre de 2026 · Jurisdicción: República de Colombia</p>
+          <p style="font-size: 10.5px; color: var(--humo); opacity: 0.8; margin-top: 0;">Versión 2026-12-v2.4 · Entrada en vigencia: 02 de diciembre de 2026 · Jurisdicción: República de Colombia</p>
           <hr style="border:0; border-top:1px solid var(--linea); margin: 14px 0;">
-          <p><strong>1. Aceptación de los Términos</strong><br>Al registrarse, acceder o utilizar la plataforma web, asistir a las experiencias presenciales o adquirir tickets de RONDA, el usuario declara ser mayor de 18 años, contar con plena capacidad civil y aceptar sin reservas los presentes Términos y Condiciones de Uso.</p>
-          <p><strong>2. Naturaleza del Servicio</strong><br>RONDA es una plataforma tecnológica que organiza experiencias presenciales curadas de citas rápidas y dinamización comercial en gastrobares aliados en Bogotá.</p>
-          <p><strong>3. Verificación de Identidad y Código de Conducta</strong><br>El usuario autoriza el escaneo biométrico exclusivamente para validar identidad. Está prohibida la suplantación, perfiles falsos o documentos adulterados. Queda prohibido cualquier acto de acoso, discriminación o contacto físico no consentido.</p>
-          <p><strong>4. Ticketing y Política Anti No-Show</strong><br>Las entradas se adquieren a través de canales oficiales (Nequi / Wompi). La inasistencia sin previo aviso de 24h ocasiona pérdida del ticket y una penalización (strike). Cancelaciones con más de 24h de antelación se pueden reprogramar sin costo.</p>
-          <p><strong>5. Propiedad Intelectual</strong><br>Todos los derechos sobre el software, tecnología propia de rotación de mesas, interfaces, marcas y conceptos visuales son propiedad exclusiva de RONDA.</p>
-          <p><strong>6. Darse de Baja y Derecho al Olvido</strong><br>El usuario tiene el derecho inalienable de darse de baja en cualquier momento y de forma inmediata a través del botón «Darse de baja y suprimir mis datos» en su panel de perfil. Al ejecutar la baja se revoca la autorización de tratamiento y se eliminan de forma permanente e irreversible los registros biométricos, fotos, historial de rondas y credenciales.</p>
-          <p><strong>7. Canales de Contacto y PQRS</strong><br>Correo: legal@ronda.uno / contacto@ronda.uno · WhatsApp: (+57) 302 654 3854 · Bogotá D.C., Colombia</p>
+          <p><strong>1. Aceptación y Elegibilidad</strong><br>Al registrarse, adquirir cupos o asistir a experiencias de RONDA System, el usuario declara ser mayor de 18 años, contar con plena capacidad civil y aceptar estos Términos. El tratamiento de datos personales se rige por la Política de Tratamiento de Datos (v2.4).</p>
+          <p><strong>2. Naturaleza del Servicio</strong><br>RONDA organiza experiencias presenciales curadas de conversación rotativa en gastrobares aliados en Bogotá D.C. No es agencia matrimonial ni garantiza afinidad o compatibilidad posterior.</p>
+          <p><strong>3. Verificación Facultativa, Alternativa en Puerta y Código de Conducta</strong><br>La verificación biométrica digital es facultativa (Art. 6 Ley 1581) y exige autorización separada; quien decline puede coordinar validación presencial de documento original en recepción vía legal@ronda.uno o WhatsApp oficial (+57) 302 654 3854 antes del cierre de aforo. Quedan prohibidos la suplantación, el acoso, contacto no consentido y presionar por datos personales sin coincidencia mutua (Match).</p>
+          <p><strong>4. Ticketing, Reprogramación y Derechos del Consumidor (Ley 1480 de 2011)</strong><br>Entradas por canales oficiales (Wompi / Nequi). Con aviso ≥ 24h se reprograma sin costo; la inasistencia sin aviso previo menor a 24h ocasiona pérdida del cupo reservado de esa fecha y marcación operativa (strike), sin perjuicio de los derechos aplicables del Estatuto del Consumidor y reversión de pago electrónica.</p>
+          <p><strong>5. Propiedad Intelectual</strong><br>El software, algoritmo de rotación (mem-rr-v2), interfaces, marcas y materiales de mesa son titularidad exclusiva de RONDA.</p>
+          <p><strong>6. Baja de Cuenta, Consultas y Reclamos</strong><br>El usuario puede eliminar su perfil en «Darse de baja y suprimir mis datos» o acudir al Área / Oficial de Protección de Datos en legal@ronda.uno: Consultas en máx. 10 días hábiles (+5 de prórroga justificada, Art. 14 Ley 1581) y Reclamos/Supresión en máx. 15 días hábiles (+8 de prórroga justificada, Art. 15 Ley 1581).</p>
+          <p><strong>7. Área Responsable y Canales PQRS</strong><br>Área / Oficial de Protección de Datos Personales de RONDA System · legal@ronda.uno / soporte@ronda.uno · WhatsApp: (+57) 302 654 3854 · Bogotá D.C., Colombia</p>
         </div>
         <div style="margin-top: 22px; display:flex; justify-content: flex-end; border-top: 1px solid var(--linea); padding-top: 14px;">
           <button class="btn" onclick="document.getElementById('modal-legal-terminos').style.display='none'; if(window.location.hash==='#legal-terminos') history.replaceState(null,'',window.location.pathname);" style="font-size: 11px; padding: 8px 20px; border: 1px solid var(--linea); color: var(--papel); background: rgba(243,237,226,0.06); cursor: pointer; border-radius: var(--r); font-weight: 600;">Entendido</button>
@@ -1168,19 +1174,19 @@
             <button id="btn-privacy-close" class="modal-icon-btn" title="Cerrar" aria-label="Cerrar" onclick="document.getElementById('modal-legal-privacidad').style.display='none'; if(window.location.hash==='#legal-privacidad') history.replaceState(null,'',window.location.pathname);">✕</button>
             <h3 style="font-family: var(--font-display); font-size: 18px; color: var(--papel); margin:0;">🔒 Política de Privacidad</h3>
           </div>
-          <div style="font-size: 10px; font-family: var(--font-mono); color: var(--humo); background: rgba(243,237,226,0.05); padding: 3px 8px; border-radius: 4px; border: 1px solid var(--linea);">Ley 1581 de 2012 · Habeas Data</div>
+          <div style="font-size: 10px; font-family: var(--font-mono); color: var(--humo); background: rgba(243,237,226,0.05); padding: 3px 8px; border-radius: 4px; border: 1px solid var(--linea);">Ley 1581 · Decreto 1377 · v2.4</div>
         </div>
         <div id="legal-content-privacidad" style="font-size: 12.5px; line-height: 1.6; color: var(--humo); display: block;">
           <p style="font-size: 13.5px; color: var(--papel); margin-bottom: 4px;"><strong>Política de Tratamiento de Datos Personales (Habeas Data — Ley 1581 de 2012)</strong></p>
-          <p style="font-size: 10.5px; color: var(--humo); opacity: 0.8; margin-top: 0;">Responsable del Tratamiento: RONDA System · Bogotá D.C., Colombia</p>
+          <p style="font-size: 10.5px; color: var(--humo); opacity: 0.8; margin-top: 0;">Responsable: RONDA System · Bogotá D.C., Colombia · Versión 2026-12-v2.4 · Vigencia desde: 02/12/2026</p>
           <hr style="border:0; border-top:1px solid var(--linea); margin: 14px 0;">
-          <p><strong>1. Principios Rectores</strong><br>Legalidad y finalidad; libertad y consentimiento previo; veracidad y calidad; acceso y circulación restringida; seguridad y confidencialidad.</p>
-          <p><strong>2. Tipos de Datos Recopilados</strong><br>Datos generales: nombre, correo, teléfono (WhatsApp), perfil de LinkedIn, edad, género. Datos sensibles (biometría facial): captura y vectorización facial exclusivamente para prevención de suplantación de identidad y validación en puerta de gastrobares aliados. Nunca se venden, comparten ni transfieren a terceros.</p>
-          <p><strong>3. Finalidades del Tratamiento</strong><br>Gestión de registro y verificación; organización de las rondas de conversación y coincidencias mutuas; logística de reserva y check-in; notificación de coincidencias mutuas a las 10:00 AM del día siguiente; facturación y comunicaciones operativas.</p>
-          <p><strong>4. Derechos de los Titulares</strong><br>Conocer, actualizar y rectificar datos; solicitar prueba de autorización; ser informado del uso de los datos; presentar quejas ante la SIC; revocar la autorización y solicitar supresión de datos.</p>
-          <p><strong>5. Procedimiento Ágil de Supresión (Darse de Baja)</strong><br>Desde el perfil: presionar «Darse de baja y suprimir mis datos»; confirmar en modal de irreversibilidad; cuestionario opcional de salida. Al confirmar: se elimina documento de usuario, descriptores faciales y fotos en Firestore/Storage; se elimina el usuario en Firebase Auth; se borran cachés locales; se cierra la sesión inmediatamente.</p>
-          <p><strong>6. Vigencia de las Bases de Datos</strong><br>Los datos se conservan mientras la cuenta esté activa. Al eliminarse la cuenta, los datos son purgados de los servidores activos de producción.</p>
-          <p><strong>7. Canal de Protección de Datos</strong><br>legal@ronda.uno / soporte@ronda.uno</p>
+          <p><strong>1. Principios y Prueba de Autorización (Arts. 4 y 8 Ley 1581; Art. 7 Decreto 1377)</strong><br>Legalidad, finalidad, libertad mediante casillas opt-in desmarcadas por defecto con registro auditable de fecha ISO-8601 y versión, minimización, temporalidad, veracidad, acceso restringido y confidencialidad.</p>
+          <p><strong>2. Datos Generales Recolectados</strong><br>Cuenta y operación: nombre/alias, correo, WhatsApp, fecha de nacimiento (≥18), foto de perfil opcional, enlace público de LinkedIn opcional, género y preferencias de emparejamiento, zonas, cóctel favorito, palabra segura (safeword), contacto de emergencia opcional (declarando contar con su autorización), reservas/pagos (referencias sin datos completos de tarjeta), registros de lista de espera (waitlist) y postulaciones B2B (leads), votos en evento (likes), mensajes en chats temporales post-evento (ventana operativa de 48 horas en interfaz y expiración lógica máxima de 72 horas en reglas de Firestore, con filtro anti-contacto), mensajes de soporte WhatsApp, tokens push y ubicación puntual en navegador solo si el usuario la autoriza para check-in.</p>
+          <p><strong>3. Datos Sensibles Biométricos — Carácter Facultativo (Arts. 5 y 6 Ley 1581; Art. 6 Decreto 1377)</strong><br>Ningún usuario está obligado a autorizar datos sensibles biométricos (actualmente desactivados para público general hasta visto bueno jurídico colegiado). Cuando aplique con autorización previa y separada: la comparación entre selfie con prueba de vida y frente del documento ocurre localmente en RAM del navegador sin guardar vectores biométricos en servidores; si aprueba localmente, no se sube ninguna imagen. Solo tras 2 intentos fallidos se envía evidencia JPEG acotada (≤700 KB) a revisión confidencial exclusiva de SuperAdmin, purgándose transaccionalmente en el acto de aprobar o rechazar (y mediante barrido de expiración a máximo 30 días calendario si quedara pendiente). Alternativa sin biometría: validación visual de documento original en puerta coordinada vía legal@ronda.uno.</p>
+          <p><strong>4. Finalidades y Prohibición de Comercialización</strong><br>Gestión de cuenta y reservas; prevención de suplantación; rotación matemática de mesas sin repeticiones; revelación diferida de coincidencias mutuas (Double Opt-In); facturación/pagos, soporte y encuestas de salida 100% anónimas. Preferencias opcionales de estadísticas agregadas o avisos WhatsApp permanecen desactivadas por defecto (Ley 2300 de 2023). Jamás vendemos datos ni entrenamos modelos con imágenes de usuarios.</p>
+          <p><strong>5. Encargados y Transmisión Internacional (Art. 26 Ley 1581; Art. 25 Decreto 1377)</strong><br>El Titular conoce y autoriza la transmisión internacional a encargados tecnológicos para ejecutar el servicio: Google LLC (Firebase Auth, Cloud Firestore, Hosting y Google Fonts — EE. UU.), Vercel Inc. (funciones serverless — EE. UU.), Meta Platforms, Inc. (WhatsApp Cloud API / enlaces wa.me cuando el usuario interactúa por WhatsApp — EE. UU.), Wompi S.A.S. y Nequi / Bancolombia S.A. (pagos — Colombia), redes estáticas de recursos (jsDelivr/Unsplash sin envío de biometría) y, solo si el usuario vincula voluntariamente una billetera Web3, redes públicas Polygon/Pinata IPFS (sujetas a inmutabilidad blockchain).</p>
+          <p><strong>6. Derechos del Titular, Área Responsable y Plazos Legales (Arts. 8, 14, 15 y 16 Ley 1581; Art. 13 Decreto 1377)</strong><br>Titular tiene derecho gratuito a conocer, actualizar, rectificar, pedir prueba de autorización, ser informado del uso, revocar o suprimir sus datos y quejarse ante la SIC tras agotar trámite directo. <b>Área responsable:</b> Área / Oficial de Protección de Datos Personales de RONDA System (<b>legal@ronda.uno</b> / soporte@ronda.uno · WhatsApp +57 302 654 3854). <b>Consultas (Art. 14):</b> máx. 10 días hábiles (+5 días hábiles de prórroga informando motivos). <b>Reclamos y Supresión (Art. 15):</b> requerimiento de subsanación en 5 días hábiles si está incompleto (desistimiento tras 2 meses); leyenda «reclamo en trámite» en máx. 2 días hábiles; traslado al competente en máx. 2 días hábiles si quien recibe no lo fuere; decisión de fondo en máx. 15 días hábiles (+8 días hábiles de prórroga justificada).</p>
+          <p><strong>7. Autoservicio de Baja y Vigencia de las Bases de Datos</strong><br>En Perfil → «Darse de baja y suprimir mis datos» se eliminan de inmediato `users/{uid}`, sus subcolecciones propias (`encounters`, `notifications`, `pushTokens`), las cachés locales del navegador y la credencial en Firebase Auth (si la sesión es antigua y Firebase exige reingreso reciente para borrar la credencial de correo, se cierra sesión informándolo y puede completarse reingresando o vía legal@ronda.uno); cualquier revisión `kycReviews` huérfana queda habilitada para purga inmediata por SuperAdmin sin bloqueo transaccional. Vigencia: mientras la cuenta permanezca activa o hasta cumplir la finalidad legal/contractual.</p>
         </div>
         <div style="margin-top: 22px; display:flex; justify-content: flex-end; border-top: 1px solid var(--linea); padding-top: 14px;">
           <button class="btn" onclick="document.getElementById('modal-legal-privacidad').style.display='none'; if(window.location.hash==='#legal-privacidad') history.replaceState(null,'',window.location.pathname);" style="font-size: 11px; padding: 8px 20px; border: 1px solid var(--linea); color: var(--papel); background: rgba(243,237,226,0.06); cursor: pointer; border-radius: var(--r); font-weight: 600;">Entendido</button>
@@ -1195,14 +1201,13 @@
         <div style="font-size: 40px; margin-bottom: 12px;">⚠️</div>
         <h3 style="font-family: var(--font-display); font-size: 18px; color: var(--papel); margin: 0 0 10px;">Darse de baja y suprimir mis datos</h3>
         <p style="font-size: 12.5px; color: var(--humo); line-height: 1.5; margin-bottom: 18px;">
-          Esta acción es <strong>irreversible</strong>. Se eliminarán permanentemente:
+          Esta acción es <strong>irreversible</strong>. Se eliminarán de forma inmediata:
         </p>
         <ul style="text-align: left; font-size: 11.5px; color: var(--humo); line-height: 1.5; margin: 0 0 18px; padding-left: 16px;">
-          <li>Su documento de usuario en Firestore</li>
-          <li>Sus descriptores biométricos y fotos</li>
-          <li>Su historial de rondas y matches</li>
-          <li>Su usuario en Firebase Authentication</li>
-          <li>Todas las cachés locales del dispositivo</li>
+          <li>Tu documento de perfil (`users`) en Cloud Firestore</li>
+          <li>Tus subcolecciones propias de encuentros, notificaciones y tokens push</li>
+          <li>Tu cuenta de acceso en Firebase Authentication (o cierre inmediato si requiere sesión reciente)</li>
+          <li>Las cachés locales de la aplicación en este navegador</li>
         </ul>
         <p style="font-size: 10.5px; color: #f08ca8; font-style: italic; margin-bottom: 20px;">
           Esta acción no se puede deshacer. Si desea continuar, elija un motivo a continuación.

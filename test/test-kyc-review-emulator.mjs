@@ -196,6 +196,44 @@ try {
     metrics: { livenessPassed: false }, imageUrls: validImages
   }));
   console.log('PASS: unauthenticated client cannot create a review');
+
+  // Orphaned kycReviews purge after account deletion (Ley 1581 right to erasure)
+  const orphanOwner = (await createUserWithEmailAndPassword(auth, `kyc-orphan-${unique}@ronda.test`, 'KycEmulator!2026')).user;
+  const orphanProfileRef = doc(db, 'users', orphanOwner.uid);
+  const orphanReviewRef = doc(db, 'kycReviews', `emulator_orphan_${unique}`);
+  await setDoc(orphanProfileRef, { uid: orphanOwner.uid, role: 'client', hasTicket: false, trustTier: 0, isVerified: false });
+  await setDoc(orphanReviewRef, {
+    uid: orphanOwner.uid, userId: orphanOwner.uid, reason: 'orphan_purge_test', status: 'pending',
+    imageUrls: validImages, consentAcceptedAt: new Date().toISOString(), consentVersion: '2026-12-v2.4'
+  });
+  await deleteDoc(orphanProfileRef);
+  await signOut(auth);
+  await signInWithEmailAndPassword(auth, 'cesar@ronda.uno', 'KycEmulator!2026');
+  await assert.rejects(
+    () => applyKycDecision(db, { reviewId: orphanReviewRef.id, userId: orphanOwner.uid, reviewerUid: masterUid, decision: 'approved' }),
+    /no existe/i
+  );
+  await applyKycDecision(db, { reviewId: orphanReviewRef.id, userId: orphanOwner.uid, reviewerUid: masterUid, decision: 'rejected', adminNotes: 'account_deleted_purge' });
+  const purgedOrphan = (await getDoc(orphanReviewRef)).data();
+  assert.equal(purgedOrphan.status, 'rejected');
+  assert.equal('imageUrls' in purgedOrphan, false);
+  assert.equal(purgedOrphan.consentVersion, '2026-12-v2.4');
+  console.log('PASS: orphaned kycReviews case can be rejected and purged after user deletion while keeping consent audit');
+
+  // Public waitlist and B2B leads consent metadata accepted by Firestore rules
+  await signOut(auth);
+  await setDoc(doc(db, 'waitlist', `wl_${unique}`), {
+    name: 'Titular Waitlist', linkedin: '', whatsapp: '3001234567', email: 'wl@ronda.test',
+    source: 'landing_modal', consentAcceptedAt: new Date().toISOString(), consentVersion: '2026-12-v2.4',
+    createdAt: new Date().toISOString()
+  });
+  await setDoc(doc(db, 'leads', `lead_${unique}`), {
+    id: `lead_${unique}`, name: 'Bar Prueba', zone: 'Zona G', phone: '3101234567',
+    status: 'lead', source: 'Landing B2B', notes: 'Origen: CTA Final',
+    consentAcceptedAt: new Date().toISOString(), consentVersion: '2026-12-v2.4',
+    createdAt: new Date().toISOString(), sales_uid: 'unassigned'
+  });
+  console.log('PASS: public waitlist and Landing B2B leads accept consentAcceptedAt and consentVersion');
 } finally {
   try { await signOut(auth); } catch {}
   await deleteApp(app);

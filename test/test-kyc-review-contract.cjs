@@ -9,6 +9,9 @@ const source = fs.readFileSync('src/verification.ts', 'utf8');
 const panelSource = fs.readFileSync('src/panels/kyc-panel.ts', 'utf8');
 const decisionSource = fs.readFileSync('src/kyc-review-decision.js', 'utf8');
 const rulesSource = fs.readFileSync('firestore.rules', 'utf8');
+const appSource = fs.readFileSync('src/app.ts', 'utf8');
+const dbSource = fs.readFileSync('src/db.ts', 'utf8');
+const vercelKycSource = fs.readFileSync('functions-vercel/api/verify-kyc.js', 'utf8');
 const checks = [
   ['review submission is async', () => assert.match(source, /async submitKycReview\(payload: KycReviewPayload\)/)],
   ['review submission requires authenticated UID and rejects mismatched payload UID', () => assert.match(source, /const uid = Auth\.currentUser\?\.uid;[\s\S]*?if \(!uid \|\| \(payload\.uid && payload\.uid !== uid\)\)/)],
@@ -33,7 +36,15 @@ const checks = [
   ['admin panel normalizes legacy photo fields', () => assert.match(panelSource, /imageUrls: raw\.imageUrls \|\| \{[\s\S]*?selfie: raw\.selfieDataUrl \|\| '',[\s\S]*?docFront: raw\.documentDataUrl \|\| ''/)],
   ['SuperAdmin approval delegates to shared transaction', () => { assert.match(panelSource, /applyKycDecision\(RondaServices\.db,[\s\S]*?decision: 'approved'/); assert.match(decisionSource, /runTransaction\(db,[\s\S]*?transaction\.update\(userRef,[\s\S]*?transaction\.update\(reviewRef,[\s\S]*?status: 'approved'/); }],
   ['shared decision purges sensitive evidence and retains audit', () => { assert.match(decisionSource, /reviewedBy: reviewerUid/); assert.match(decisionSource, /imageUrls: deleteField\(\)/); assert.match(decisionSource, /ocrText: deleteField\(\)/); assert.match(decisionSource, /metrics: deleteField\(\)/); assert.match(panelSource, /applyKycDecision\(RondaServices\.db/); }],
-  ['manual review threshold is two failed attempts', () => assert.match(source, /if \(this\.failedAttempts >= 2\)/)]
+  ['manual review threshold is two failed attempts', () => assert.match(source, /if \(this\.failedAttempts >= 2\)/)],
+  ['biometric verification requires explicit checkbox consent before camera access', () => { assert.match(source, /hasExplicitBiometricConsent\(\)/); assert.match(source, /getElementById\('kyc-biometric-consent'\)/); assert.match(source, /if \(!this\.hasExplicitBiometricConsent\(\)\)/); }],
+  ['manual review records consent version and timestamp', () => { assert.match(source, /consentAcceptedAt:/); assert.match(source, /consentVersion: payload\.consentVersion \|\| LEGAL_CONSENT_VERSION/); assert.match(rulesSource, /'consentAcceptedAt', 'consentVersion'/); }],
+  ['successful local verification does not upload evidence to kycReviews', () => assert.doesNotMatch(source, /verified_with_low_blink_delta|verified_biometric_ocr_timeout/)],
+  ['active SPA entry enforces registration consent and persists legalConsents', () => { assert.match(appSource, /getElementById\('reg-terms-consent'\)/); assert.match(appSource, /termsVersion: LEGAL_CONSENT_VERSION/); assert.match(dbSource, /'legalConsents'/); }],
+  ['account deletion uses real Firebase Auth deleteUser and cleans user subcollections', () => { assert.match(dbSource, /deleteUser\(fbAuthUser\)/); assert.match(dbSource, /\['encounters', 'notifications', 'pushTokens'\]/); }],
+  ['orphaned kycReviews can be rejected and purged after user profile deletion', () => { assert.match(decisionSource, /if \(decision === 'approved' && !userSnap\.exists\(\)\)/); assert.match(decisionSource, /if \(userSnap\.exists\(\)\)/); }],
+  ['server-side verify-kyc restricts access to superadmin and purges sensitive fields', () => { assert.match(vercelKycSource, /requireRole\(authCtx, \['superadmin'\]\)/); assert.doesNotMatch(vercelKycSource, /requireRole\(authCtx, \['superadmin', 'admin'\]\)/); }],
+  ['LinkedIn validation never fabricates job titles or sets biometric isVerified', () => { assert.doesNotMatch(source, /Corporate Attorney|Medical Specialist/); assert.doesNotMatch(source, /badge: '💼 LinkedIn Verificado'/); }]
 ];
 let passed = 0;
 for (const [name, check] of checks) {

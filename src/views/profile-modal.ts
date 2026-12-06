@@ -4,7 +4,7 @@
 // en modal, guardado de perfil, y KYC biométrico.
 
 import { Auth } from '../auth.js';
-import { DB, User } from '../db.js';
+import { DB, User, LEGAL_CONSENT_VERSION } from '../db.js';
 import { Verification } from '../verification.js';
 import { Router } from '../router.js';
 import { RondaConfig } from '../firebase-config.js';
@@ -164,13 +164,18 @@ export class ProfileModal {
           }
         }
 
-        // Persistir el estado de verificación biométrica de identidad si fue completado o está en revisión manual.
-        if (Verification.isVerified) {
-          patch.isVerified = true;
-          patch.kycStatus = 'approved';
-        } else if (Verification.isPendingManualReview) {
+        // Las reglas de seguridad prohíben al cliente auto-asignarse isVerified o kycStatus='approved'.
+        if (Verification.isPendingManualReview && (user as User).kycReviewId) {
           patch.isPendingManualReview = true;
           patch.kycStatus = 'pending_manual';
+        }
+
+        if (Verification.biometricConsentAcceptedAt) {
+          patch.legalConsents = {
+            ...(user as User).legalConsents,
+            biometricAcceptedAt: Verification.biometricConsentAcceptedAt,
+            biometricVersion: LEGAL_CONSENT_VERSION
+          };
         }
 
         Object.assign(user, patch);
@@ -251,6 +256,13 @@ export class ProfileModal {
     btnStartKyc.addEventListener('click', async () => {
       if (!RondaConfig.kycEnabledForRealUsers) {
         btnStartKyc.disabled = true;
+        return;
+      }
+      if (!Verification.hasExplicitBiometricConsent()) {
+        if (kycStatus) {
+          kycStatus.textContent = 'Marca primero la autorización facultativa de datos sensibles biométricos (Ley 1581) para activar la cámara, o solicita validación presencial en puerta vía legal@ronda.uno.';
+          kycStatus.style.color = 'var(--luz)';
+        }
         return;
       }
       const kycWrapper = document.getElementById('kyc-camera-wrapper');

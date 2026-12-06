@@ -7,7 +7,7 @@ import { Auth } from '../auth.js';
 import { RondaDialog } from '../dialog.js';
 import { Verification } from '../verification.js';
 import { calculateAge, getZodiacSign } from '../utils.js';
-import { DB, User } from '../db.js';
+import { DB, User, LEGAL_CONSENT_VERSION } from '../db.js';
 
 export interface AuthViewCallbacks {
   onLoginSuccess: () => void;
@@ -255,13 +255,18 @@ export class AuthView {
       btn.textContent = 'Creando cuenta...';
       btn.disabled = true;
 
+      const consentAcceptedAt = new Date().toISOString();
       let profilePayload: Partial<User> = {
         name,
         birthDate,
         zodiacSign: zodiac.emoji,
         age,
         gender,
-        orientation
+        orientation,
+        legalConsents: {
+          termsAcceptedAt: consentAcceptedAt,
+          termsVersion: LEGAL_CONSENT_VERSION
+        }
       };
 
       if (linkedinUrl) {
@@ -278,13 +283,12 @@ export class AuthView {
           return;
         }
         btn.textContent = 'Enlazando LinkedIn y creando cuenta...';
-        const linkedinResult = await Verification.verifyLinkedInProfile(linkedinUrl, { name, email });
+        await Verification.verifyLinkedInProfile(linkedinUrl, { name, email });
         profilePayload = {
           ...profilePayload,
           linkedinUrl: linkedinValidation.normalizedUrl,
           linkedinVerified: true,
-          linkedinSlug: linkedinValidation.slug,
-          linkedinHeadline: linkedinResult.data?.headline
+          linkedinSlug: linkedinValidation.slug
         };
       }
 
@@ -493,6 +497,17 @@ export class AuthView {
           title: 'Campos Obligatorios',
           message: 'Por favor ingresa tu nombre, WhatsApp y correo electrónico para unirte a la lista de espera.',
           icon: '📝'
+        });
+        return;
+      }
+
+      const wlConsent = (document.getElementById('auth-wl-consent') as HTMLInputElement | null)?.checked;
+      if (!wlConsent) {
+        await RondaDialog.alert({
+          title: 'Autorización Requerida',
+          message: 'Debes autorizar el tratamiento de tus datos personales conforme a la Ley 1581 de 2012 para unirte a la lista de espera.',
+          icon: '📋',
+          type: 'alert'
         });
         return;
       }

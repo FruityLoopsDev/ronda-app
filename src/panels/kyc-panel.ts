@@ -189,12 +189,37 @@ export class KycPanel implements SuperAdminPanel {
       this.lastDoc = snap.docs.length > 0 ? snap.docs[snap.docs.length - 1] : this.lastDoc;
       this.lastPageSize = cases.length;
 
-      // Fotos Base64 fuera del DOM: solo se guardan en memoria.
-      cases.forEach((c) => {
+      // Purga automática de retención máxima (30 días calendario — Ley 1581):
+      // cualquier caso pendiente vencido se purga antes de exponer fotografías en memoria.
+      const MAX_PENDING_MS = 30 * 24 * 60 * 60 * 1000;
+      const reviewerUid = Auth.currentUser?.uid || '';
+      const activeCases: KycReviewCase[] = [];
+      for (const c of cases) {
+        const createdMs = c.createdAt ? Date.parse(c.createdAt) : NaN;
+        if (reviewerUid && Number.isFinite(createdMs) && Date.now() - createdMs > MAX_PENDING_MS) {
+          try {
+            await applyKycDecision(RondaServices.db, {
+              reviewId: c.reviewId,
+              userId: c.userId,
+              reviewerUid,
+              decision: 'rejected',
+              adminNotes: 'expired_30d_retention_purge'
+            });
+            if (this.total !== null) this.total = Math.max(0, this.total - 1);
+            continue;
+          } catch (purgeErr) {
+            console.warn('[KycPanel] No se pudo purgar caso vencido (>30d):', c.reviewId, purgeErr);
+          }
+        }
+        activeCases.push(c);
+      }
+
+      // Fotos Base64 fuera del DOM: solo se guardan en memoria para casos vigentes.
+      activeCases.forEach((c) => {
         if (c.imageUrls) this.photos.set(c.reviewId, c.imageUrls);
       });
 
-      if (cases.length === 0 && !append) {
+      if (activeCases.length === 0 && !append) {
         list.innerHTML = `
           <div style="text-align:center; padding:32px 16px; background:rgba(243,237,226,0.02); border:1px solid rgba(121,211,172,0.18); border-radius:12px;">
             <span style="font-size:26px; display:block; margin-bottom:6px;">✅</span>
@@ -202,14 +227,14 @@ export class KycPanel implements SuperAdminPanel {
             <span style="font-size:11px; color:var(--humo); display:block; margin-top:2px;">No hay verificaciones manuales esperando revisión.</span>
           </div>
         `;
-      } else if (cases.length > 0) {
-        const html = cases.map((c) => this.renderCard(c)).join('');
+      } else if (activeCases.length > 0) {
+        const html = activeCases.map((c) => this.renderCard(c)).join('');
         if (append) list.insertAdjacentHTML('beforeend', html);
         else list.innerHTML = html;
         this.bindCardActions(list);
       }
 
-      this.shown += cases.length;
+      this.shown += activeCases.length;
       this.updateFooter();
     } catch (err) {
       console.error('[KycPanel] Error cargando kycReviews:', err);

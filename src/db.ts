@@ -17,12 +17,15 @@ import {
   getCountFromServer,
   FirestoreError
 } from "firebase/firestore";
+import { deleteUser } from "firebase/auth";
 import { RondaServices } from "./firebase-config.js";
 import { Matches } from "./matches.js";
 
 // =========================================================================
 // Tipos de Roles y Sistema
 // =========================================================================
+export const LEGAL_CONSENT_VERSION = '2026-12-v2.4';
+
 export type UserRole = 'superadmin' | 'admin' | 'sales' | 'network' | 'client';
 
 // Basic Types
@@ -63,6 +66,7 @@ export interface User {
   isVerified?: boolean;
   isPendingManualReview?: boolean;
   kycStatus?: 'unverified' | 'pending' | 'pending_manual' | 'approved' | 'rejected';
+  kycReviewId?: string;
   faceVerified?: boolean;
   trustTier?: 0 | 1 | 2 | 3;
   verifications?: {
@@ -103,6 +107,12 @@ export interface User {
   privacySettings?: {
     shareDrinkStats?: boolean;
     marketingConsent?: boolean;
+  };
+  legalConsents?: {
+    termsAcceptedAt?: string;
+    termsVersion?: string;
+    biometricAcceptedAt?: string;
+    biometricVersion?: string;
   };
   activeEventId?: string | null;
   activeWaitlist?: {
@@ -179,12 +189,27 @@ export interface NightMenuCocktail {
   ingredients?: string;
 }
 
+/** Propuesta de modificación de carta enviada por el bar para autorización del Superadmin. */
+export interface NightMenuProposal {
+  status: 'pending' | 'approved' | 'rejected';
+  cocktails: NightMenuCocktail[];
+  priceCop?: number;
+  notes?: string;
+  requestedAt: string;
+  requestedBy: string;
+  requestedByName?: string;
+  reviewedAt?: string;
+  reviewedBy?: string;
+  rejectedReason?: string;
+}
+
 /** Carta de la noche acordada con el local para un evento concreto. */
 export interface NightMenu {
   cocktails: NightMenuCocktail[];
   priceCop?: number;
   updatedAt?: string;
   updatedBy?: string;
+  pendingProposal?: NightMenuProposal | null;
 }
 
 export interface RondaEvent {
@@ -563,6 +588,7 @@ export const CLIENT_ALLOWED_USER_FIELDS: (keyof User)[] = [
   'linkedinVerifiedAt',
   'safeword',
   'privacySettings',
+  'legalConsents',
   'photoURL',
   'serviceRequests',
   'icebreakers',
@@ -666,7 +692,8 @@ export class DatabaseInterface {
   
   async saveEvent(event: RondaEvent): Promise<RondaEvent> {
     const docRef = doc(this._getFirestore(), 'events', event.id);
-    await setDoc(docRef, event, { merge: true });
+    const cleanPayload = JSON.parse(JSON.stringify(event));
+    await setDoc(docRef, cleanPayload, { merge: true });
     return event;
   }
 
@@ -1090,10 +1117,23 @@ export class DatabaseInterface {
   }
 
   // --- Waitlist (Lista de Espera) ---
-  async saveWaitlistEntry(entry: { name: string; linkedin?: string; whatsapp: string; email: string; interestZone?: string; source?: string }): Promise<void> {
+  async saveWaitlistEntry(entry: {
+    name: string;
+    linkedin?: string;
+    whatsapp: string;
+    email: string;
+    interestZone?: string;
+    source?: string;
+    consentAcceptedAt?: string;
+    consentVersion?: string;
+  }): Promise<void> {
+    const nowIso = new Date().toISOString();
     const data = cleanFirestoreData({
       ...entry,
-      createdAt: new Date().toISOString()
+      linkedin: entry.linkedin || '',
+      consentAcceptedAt: entry.consentAcceptedAt || nowIso,
+      consentVersion: entry.consentVersion || LEGAL_CONSENT_VERSION,
+      createdAt: nowIso
     });
     try {
       const id = 'wl_' + Date.now() + '_' + Math.random().toString(36).substring(2, 7);
@@ -1213,74 +1253,99 @@ export class DatabaseInterface {
   // =========================================================================
   // T-11.4: Supresión de cuenta y datos personales (Ley 1581 de 2012)
   // =========================================================================
-  async deleteUserAccount(userId: string, surveyData?: { reason?: string; feedback?: string }): Promise<void> {
+  async deleteUserAccount(
+    userId: string,
+    surveyData?: { reason?: string; feedback?: string }
+  ): Promise<{ authDeleted: boolean; requiresRecentLogin?: boolean }> {
+    const firestore = this._getFirestore();
+
     // 1. Guardar encuesta de salida anonimizada (sin ID de usuario ni correo)
     if (surveyData?.reason || surveyData?.feedback) {
       try {
-        const surveyRef = doc(collection(this._getFirestore(), 'churn_surveys'));
+        const surveyRef = doc(collection(firestore, 'churn_surveys'));
         await setDoc(surveyRef, {
           reason: surveyData.reason || null,
           feedback: surveyData.feedback || null,
           createdAt: serverTimestamp()
         });
-        console.log('[DB] Encuesta de salida guardada (anonimizada) en churn_surveys');
       } catch (err) {
         console.warn('[DB] No se pudo guardar encuesta de salida:', err);
       }
     }
 
-    // 2. Eliminar el documento del usuario en Firestore
+    // 2. Eliminar subcolecciones propias del usuario en Firestore (encounters, notifications, pushTokens)
+    for (const subcolName of ['encounters', 'notifications', 'pushTokens']) {
+      try {
+        const subSnap = await getDocs(collection(firestore, 'users', userId, subcolName));
+        if (!subSnap.empty) {
+          const batch = writeBatch(firestore);
+          subSnap.docs.forEach((d) => batch.delete(d.ref));
+          await batch.commit();
+        }
+      } catch (subErr) {
+        console.warn(`[DB] No se pudo limpiar subcolección users/${userId}/${subcolName}:`, subErr);
+      }
+    }
+
+    // 3. Eliminar el documento raíz del usuario en Firestore
     try {
-      await deleteDoc(doc(this._getFirestore(), 'users', userId));
-      console.log('[DB] Documento de usuario eliminado de Firestore:', userId);
+      await deleteDoc(doc(firestore, 'users', userId));
     } catch (err) {
       console.error('[DB] Error eliminando documento de usuario:', err);
       throw err;
     }
 
-    // 3. Purgar credenciales y cachés locales
+    // 4. Eliminar credenciales reales en Firebase Authentication (RondaServices.auth.currentUser)
+    let authDeleted = false;
+    let requiresRecentLogin = false;
+    try {
+      const fbAuthUser = RondaServices.auth?.currentUser;
+      if (fbAuthUser && fbAuthUser.uid === userId) {
+        await deleteUser(fbAuthUser);
+        authDeleted = true;
+      } else {
+        const { Auth } = await import('./auth.js');
+        await Auth.logout();
+      }
+    } catch (err: any) {
+      if (err?.code === 'auth/requires-recent-login') {
+        requiresRecentLogin = true;
+      } else {
+        console.error('[DB] Error eliminando credencial en Firebase Auth:', err);
+      }
+      try {
+        const { Auth } = await import('./auth.js');
+        await Auth.logout();
+      } catch {}
+    }
+
+    // 5. Purgar cachés locales del navegador (localStorage, sessionStorage, localforage e IndexedDB best-effort)
     try {
       if (typeof window !== 'undefined') {
         localStorage.clear();
         sessionStorage.clear();
       }
-      // localforage puede estar disponible globalmente o vía import dinámica
       try {
         const lf = await import('localforage');
         if (lf && typeof lf.clear === 'function') {
           await lf.clear();
-          console.log('[DB] Caché localforage purgada');
         }
-      } catch (e) {
-        console.warn('[DB] localforage no disponible para purga:', e);
+      } catch {}
+      if (typeof indexedDB !== 'undefined' && typeof indexedDB.databases === 'function') {
+        try {
+          const dbs = await indexedDB.databases();
+          dbs.forEach((info) => {
+            if (info.name && /firestore|localforage/i.test(info.name)) {
+              try { indexedDB.deleteDatabase(info.name); } catch {}
+            }
+          });
+        } catch {}
       }
     } catch (err) {
       console.warn('[DB] Error purgando cachés locales:', err);
     }
 
-    // 4. Eliminar el usuario en Firebase Authentication
-    try {
-      const { Auth } = await import('./auth.js');
-      const fbUser = Auth['currentUser'] as any;
-      if (fbUser && typeof fbUser.delete === 'function') {
-        await fbUser.delete();
-        console.log('[DB] Usuario eliminado de Firebase Auth');
-      } else {
-        // Si no se puede eliminar el token (requiere re-autenticación), cerrar sesión
-        await Auth.logout();
-        console.warn('[DB] No se pudo eliminar usuario de Auth (token expirado), sesión cerrada');
-      }
-    } catch (err: any) {
-      if (err?.code === 'auth/requires-recent-login') {
-        try {
-          const { Auth } = await import('./auth.js');
-          await Auth.logout();
-        } catch {}
-        console.warn('[DB] Token expirado, sesión cerrada. Usuario debe re-autenticar para completar la baja.');
-      } else {
-        console.error('[DB] Error eliminando usuario de Firebase Auth:', err);
-      }
-    }
+    return { authDeleted, requiresRecentLogin };
   }
 
   // --- Night Closings & Settlements (Paso 8) ---

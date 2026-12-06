@@ -93,8 +93,10 @@ export class AuthService {
             email: firebaseUser.email || '',
             role: isMasterSuperAdmin ? 'superadmin' : 'client',
             trustTier: isMasterSuperAdmin ? 3 : 0,
-            gender: isMasterSuperAdmin ? 'male' : '',
-            orientation: isMasterSuperAdmin ? 'straight' : ''
+            // Usar valores por defecto en lugar de cadenas vacías para evitar que el onboarding
+            // se muestre indefinidamente para perfiles recién creados sin datos de género/orientación.
+            gender: isMasterSuperAdmin ? 'male' : ((firebaseUser as any).customClaims?.gender || 'No especificado'),
+            orientation: isMasterSuperAdmin ? 'straight' : ((firebaseUser as any).customClaims?.orientation || 'No especificado')
           } as User;
           
           // Persistir el perfil inicial únicamente si Firestore confirmó que el documento no existe.
@@ -116,7 +118,7 @@ export class AuthService {
         if (profileReadFailed) {
           // Evitar pedir de nuevo los datos durante una indisponibilidad temporal de Firestore.
           window.dispatchEvent(new CustomEvent('auth:login', { detail: userProfile }));
-        } else if (userProfile.role === 'client' && (!userProfile.name || !userProfile.gender || !userProfile.orientation)) {
+        } else if (userProfile.role === 'client' && (!userProfile.name || !userProfile.gender || !userProfile.orientation || !userProfile.birthDate || !userProfile.age || userProfile.age < 18)) {
           console.log("[Auth] Perfil incompleto para cliente. Mostrando modal...");
           window.dispatchEvent(new CustomEvent('auth:needsProfile', { detail: userProfile }));
         } else {

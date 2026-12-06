@@ -1,6 +1,7 @@
 import { doc, setDoc, updateDoc } from 'firebase/firestore';
 import { RondaServices } from './firebase-config.js';
 import { Auth } from './auth.js';
+import { LEGAL_CONSENT_VERSION } from './db.js';
 import {
   getDescriptor,
   evaluateIdentity,
@@ -53,6 +54,8 @@ export interface KycReviewPayload {
   metrics?: { faceDistance?: number; livenessPassed: boolean };
   imageUrls?: { selfie: string; docFront: string; docBack?: string };
   evidenceRequired?: boolean;
+  consentAcceptedAt?: string;
+  consentVersion?: string;
   createdAt?: string;
   status?: 'pending' | 'approved' | 'rejected';
 }
@@ -71,6 +74,7 @@ class VerificationService {
   isVerified: boolean = false;
   isPendingManualReview: boolean = false;
   failedAttempts: number = 0;
+  biometricConsentAcceptedAt: string | null = null;
   stream: MediaStream | null = null;
   objectUrl: string | null = null;
 
@@ -89,6 +93,16 @@ class VerificationService {
       this.failedAttempts = 0;
       this.isPendingManualReview = false;
     }
+  }
+
+  /**
+   * Verifica la autorización previa, expresa y facultativa del Titular (Art. 6 Ley 1581 de 2012)
+   * mediante el checkbox independiente `#kyc-biometric-consent` antes de activar cámara o captura.
+   */
+  hasExplicitBiometricConsent(): boolean {
+    if (typeof document === 'undefined') return false;
+    const consentInput = document.getElementById('kyc-biometric-consent') as HTMLInputElement | null;
+    return Boolean(consentInput && consentInput.checked === true);
   }
 
   // --- 1. Geolocalización ---
@@ -276,6 +290,8 @@ class VerificationService {
           selfie: payload.selfieDataUrl || '',
           docFront: payload.documentDataUrl || ''
         },
+        consentAcceptedAt: payload.consentAcceptedAt || this.biometricConsentAcceptedAt || new Date().toISOString(),
+        consentVersion: payload.consentVersion || LEGAL_CONSENT_VERSION,
         createdAt: new Date().toISOString(),
         status: 'pending'
       };
@@ -354,10 +370,13 @@ class VerificationService {
       const uid = Auth.currentUser?.uid;
       if (uid && RondaServices.db) {
         try {
+          const acceptedAt = this.biometricConsentAcceptedAt || new Date().toISOString();
           await updateDoc(doc(RondaServices.db, 'users', uid), {
             isPendingManualReview: true,
             kycStatus: 'pending_manual',
             kycReviewId: reviewResult.reviewId,
+            'legalConsents.biometricAcceptedAt': acceptedAt,
+            'legalConsents.biometricVersion': LEGAL_CONSENT_VERSION,
             updatedAt: new Date().toISOString()
           });
         } catch (e) {
@@ -769,6 +788,17 @@ class VerificationService {
    *  - Fase 3: Comparación biométrica primaria (`distancia <= 0.52`) y fallback a `submitKycReview`.
    */
   async startVerification(videoId: string, canvasId: string): Promise<boolean> {
+    if (!this.hasExplicitBiometricConsent()) {
+      this.setStatus(
+        'Debes marcar la autorización expresa de datos sensibles biométricos (Ley 1581, facultativa) antes de activar la cámara. Si prefieres no autorizarla, solicita validación presencial en puerta vía legal@ronda.uno.',
+        'warn'
+      );
+      return false;
+    }
+    if (!this.biometricConsentAcceptedAt) {
+      this.biometricConsentAcceptedAt = new Date().toISOString();
+    }
+
     if (this.isPendingManualReview || this.failedAttempts >= 2) {
       this.setStatus(
         '⏳ Tu verificación ya está en aprobación manual por el equipo de Ronda (máx. 24h). Ya puedes guardar tu perfil y continuar en la app.',
@@ -877,26 +907,8 @@ class VerificationService {
         } catch {}
         const distLabel = typeof verdict.distance === 'number' ? ` (dist: ${verdict.distance.toFixed(2)})` : '';
         this.setStatus(`✓ Identidad biométrica verificada con éxito${distLabel}. Ya puedes guardar tu perfil.`, 'ok');
-
-        // Si el usuario no completó el parpadeo completo pero la coincidencia facial es <= 0.52,
-        // o si el OCR hizo timeout, dejamos trazabilidad silenciosa en kycReviews sin bloquearlo.
-        if (!selfieResult.livenessPassed || ocr.timedOut) {
-          void this.submitKycReview({
-            reason: !selfieResult.livenessPassed ? 'verified_with_low_blink_delta' : 'verified_biometric_ocr_timeout',
-            distance: verdict.distance,
-            threshold: verdict.threshold,
-            ocrText: ocr.rawText,
-            ocrHits: ocr.hits,
-            livenessPassed: selfieResult.livenessPassed,
-            baselineEar: selfieResult.baselineEar,
-            minEarObserved: selfieResult.minEarObserved,
-            dropRatio: selfieResult.dropRatio,
-            selfieDataUrl: selfieResult.selfieDataUrl,
-            documentDataUrl: docCapture.dataUrl,
-            userId: Auth.currentUser?.uid,
-            status: 'pending'
-          });
-        }
+        // Principio de minimización de datos (Art. 4 Ley 1581):
+        // cuando la validación local en el dispositivo es exitosa, NO se suben fotos de rostro ni documento a Firestore.
         return true;
       }
 
@@ -979,34 +991,19 @@ class VerificationService {
       return { success: false, error: validation.error };
     }
 
-    await new Promise((resolve) => setTimeout(resolve, 800));
+    await new Promise((resolve) => setTimeout(resolve, 400));
 
-    const headlines = [
-      'Senior Tech Lead & Founder',
-      'Finance & Private Equity Consultant',
-      'Product Strategist & Growth Lead',
-      'Creative Director & Brand Architect',
-      'Corporate Attorney & Legal Counsel',
-      'Senior Architect & Urban Designer',
-      'Medical Specialist & Researcher'
-    ];
-    let hash = 0;
-    for (let i = 0; i < validation.slug.length; i++) {
-      hash = (hash << 5) - hash + validation.slug.charCodeAt(i);
-      hash |= 0;
-    }
-    const headline = headlines[Math.abs(hash) % headlines.length];
-
-    this.isVerified = true;
-
+    // Veracidad y calidad del dato (Art. 4 lit. d Ley 1581 de 2012):
+    // solo se valida y normaliza el enlace público declarado por el usuario;
+    // jamás se inventan cargos profesionales ni se marca como verificado biométrico (`this.isVerified`).
     return {
       success: true,
       data: {
         slug: validation.slug,
         url: validation.normalizedUrl,
         verifiedAt: new Date().toISOString(),
-        headline,
-        badge: '💼 LinkedIn Verificado'
+        headline: '',
+        badge: '💼 LinkedIn Enlazado'
       }
     };
   }

@@ -1,11 +1,12 @@
-// api/verify-kyc.js — Base A-2 (Antigravity): resolución server-side de KYC.
+// api/verify-kyc.js — Resolución server-side de KYC (alineada con Política Ley 1581 v2.4).
 // Ruta: POST https://<proyecto>.vercel.app/api/verify-kyc
 //
 // Contrato (fail-closed):
 // - Requiere `Authorization: Bearer <idToken>` (Firebase Auth).
-// - Solo roles staff (`superadmin`/`admin`) pueden aprobar Tier 2.
+// - Acceso EXCLUSIVO a `superadmin` (roles comerciales, bares y red quedan excluidos).
 // - Nonce de un solo uso por reviewId (colección `kycNonces/{reviewId}`).
-// - Purga el documento `kycReviews/{reviewId}` tras aprobar/rechazar (72h / $0 Spark).
+// - Purga transaccional inmediata de fotografías Base64, OCR, métricas y PII del caso,
+//   conservando únicamente la traza mínima de auditoría y prueba de autorización.
 //
 // Env requeridas: FIREBASE_SERVICE_ACCOUNT.
 
@@ -35,13 +36,15 @@ module.exports = async function handler(req, res) {
   try {
     const authCtx = await requireAuth(req, res);
     if (!authCtx) return;
-    requireRole(authCtx, ['superadmin', 'admin']);
+    requireRole(authCtx, ['superadmin']);
 
     const body = req.body || {};
     requireNonceShape(body);
-    const { reviewId, decision, nonce } = body;
+    const { reviewId, decision, nonce, adminNotes = '' } = body;
 
-    const db = initAdmin().firestore();
+    const adminApp = initAdmin();
+    const db = adminApp.firestore();
+    const { FieldValue } = require('firebase-admin/firestore');
     const nonceRef = db.collection('kycNonces').doc(reviewId);
     const reviewRef = db.collection('kycReviews').doc(reviewId);
 
@@ -64,23 +67,70 @@ module.exports = async function handler(req, res) {
         err.statusCode = 409;
         throw err;
       }
+      const targetUid = review.userId || review.uid;
+      const userRef = db.collection('users').doc(targetUid);
+      const userSnap = await tx.get(userRef);
+      if (decision === 'approved' && !userSnap.exists) {
+        const err = new Error('El perfil del usuario no existe.');
+        err.statusCode = 404;
+        throw err;
+      }
+
       const now = new Date().toISOString();
       const reviewerUid = authCtx.token.uid;
+      const del = FieldValue.delete();
+      const purge = {
+        imageUrls: del,
+        selfieDataUrl: del,
+        documentDataUrl: del,
+        ocrText: del,
+        ocrHits: del,
+        reasonsForManual: del,
+        userName: del,
+        userEmail: del,
+        registeredBirthDate: del,
+        metrics: del,
+        distance: del,
+        threshold: del,
+        baselineEar: del,
+        minEarObserved: del,
+        dropRatio: del
+      };
 
       if (decision === 'approved') {
-        const userRef = db.collection('users').doc(review.userId);
+        const prevVerifications = (userSnap.data() || {}).verifications;
         tx.update(userRef, {
           trustTier: 2,
           isVerified: true,
+          isPendingManualReview: false,
+          kycStatus: 'approved',
+          kycReviewId: del,
+          updatedAt: now,
           verifications: {
-            ...((await tx.get(userRef)).data() || {}).verifications,
-            identity: { method: 'manual_admin', verifiedAt: now, reviewerUid },
-          },
+            ...(prevVerifications && typeof prevVerifications === 'object' ? prevVerifications : {}),
+            identity: { method: 'manual_admin', verifiedAt: now, reviewerUid }
+          }
         });
+        tx.update(reviewRef, { ...purge, status: 'approved', reviewedBy: reviewerUid, reviewedAt: now });
+      } else {
+        tx.update(reviewRef, {
+          ...purge,
+          status: 'rejected',
+          reviewedBy: reviewerUid,
+          reviewedAt: now,
+          adminNotes: typeof adminNotes === 'string' ? adminNotes.slice(0, 240) : ''
+        });
+        if (userSnap.exists) {
+          tx.update(userRef, {
+            isPendingManualReview: false,
+            kycStatus: 'rejected',
+            kycReviewId: del,
+            updatedAt: now
+          });
+        }
       }
-      // Purga inmediata tras resolución (las fotos Base64 desaparecen).
+
       tx.set(nonceRef, { nonce, decision, reviewerUid, usedAt: now });
-      tx.delete(reviewRef);
     });
 
     return ok(res, { reviewId, decision, purged: true });

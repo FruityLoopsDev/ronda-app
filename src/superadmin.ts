@@ -1,4 +1,5 @@
-import { DB, User, Scout, Host, Reservation } from './db.js';
+import { DB, User, Scout, Host, Reservation, RondaEvent } from './db.js';
+import { normalizeNightMenu, buildNightMenuStatusBadgeHtml, DEFAULT_DRINK_PRICE_COP } from './night-menu.js';
 import { RondaDialog } from './dialog.js';
 import { Auth } from './auth.js';
 import { escapeHtml } from './utils.js';
@@ -454,6 +455,9 @@ export class SuperAdminController {
           </div>
         </div>
 
+        <!-- Banner de solicitudes de cambio de carta pendientes -->
+        <div id="sa-pending-menus-banner" style="display:none;"></div>
+
         <!-- Accesos rápidos: cada bloque vive ahora en su propia sección del menú -->
         <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px;">
           <button id="sa-goto-kyc" class="sa-quick-link">
@@ -473,6 +477,15 @@ export class SuperAdminController {
             </span>
             <span style="font-size:15px; color:var(--luz);">→</span>
           </button>
+
+          <button id="sa-goto-events" class="sa-quick-link">
+            <span style="font-size:22px;">🍸</span>
+            <span style="display:flex; flex-direction:column; gap:3px; flex:1;">
+              <b style="font-family:var(--font-display); font-size:14px; color:var(--papel);">Cartas de Cortesía & Noches</b>
+              <span id="sa-events-menu-sub" style="font-size:11.5px; color:var(--humo);">Autorizar cambios de cócteles de bienvenida y programar eventos.</span>
+            </span>
+            <span style="font-size:15px; color:var(--luz);">→</span>
+          </button>
         </div>
 
       </div>
@@ -486,6 +499,7 @@ export class SuperAdminController {
     // Cada módulo vive ahora en su propia sección: el Resumen solo enlaza.
     document.getElementById('sa-goto-kyc')?.addEventListener('click', () => void this.switchSection('kyc'));
     document.getElementById('sa-goto-treasury')?.addEventListener('click', () => void this.switchSection('treasury'));
+    document.getElementById('sa-goto-events')?.addEventListener('click', () => void this.switchSection('events'));
   }
 
   // --- SECCIÓN 2: BARES Y ANFITRIONES ---
@@ -496,6 +510,10 @@ export class SuperAdminController {
     const nextEvent = upcomingEvents[0];
     const totalSold = events.reduce((acc, e) => acc + (e.participants?.length || 0), 0);
     const totalCapacity = events.reduce((acc, e) => acc + (e.capacity || (e.tables ? e.tables * 2 : 24)), 0);
+    const pendingMenuEvents = events.filter(e => e.menu?.pendingProposal?.status === 'pending');
+    const reviewedMenuEvents = events.filter(e =>
+      e.menu?.pendingProposal?.status === 'approved' || e.menu?.pendingProposal?.status === 'rejected'
+    );
 
     stage.innerHTML = `
       <div style="display:flex; flex-direction:column; gap:20px;">
@@ -516,6 +534,8 @@ export class SuperAdminController {
             <span style="font-size:11px; color:#79D3AC; font-family:var(--font-mono);">M2 (Mesas 1 a 1) + M4</span>
           </div>
         </div>
+
+        ${this.renderPendingMenuProposalsHtml(pendingMenuEvents, reviewedMenuEvents)}
 
         <div style="background:rgba(20,15,26,0.8); border:1px solid var(--linea); border-radius:16px; padding:22px;">
           <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:16px; flex-wrap:wrap; gap:10px;">
@@ -542,7 +562,8 @@ export class SuperAdminController {
                     <span style="font-size:11.5px; color:var(--humo);">${escapeHtml(e.dayDate || 'Fecha por confirmar')} · ${escapeHtml(e.venueName || 'Local asignado')} · ${e.participants?.length || 0} confirmados</span>
                   </div>
                 </div>
-                <div style="display:flex; align-items:center; gap:10px;">
+                <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+                  ${buildNightMenuStatusBadgeHtml(e.menu)}
                   <span style="font-size:10.5px; font-family:var(--font-mono); color:#79D3AC; background:rgba(121,211,172,0.1); padding:4px 10px; border-radius:999px;">${e.status || 'Activa'}</span>
                   <a href="/admin.html" class="btn ambar" style="font-size:11px; padding:7px 14px; text-decoration:none; font-weight:700;">Control en Sala</a>
                 </div>
@@ -553,11 +574,196 @@ export class SuperAdminController {
       </div>
     `;
 
+    this.attachPendingMenuListeners(stage, pendingMenuEvents);
+
     document.getElementById('sa-btn-new-event')?.addEventListener('click', async () => {
       await RondaDialog.alert({
         title: 'Nueva Noche Speed Dating',
         message: 'Para habilitar una nueva noche, selecciona el venue aliado y confirma la disponibilidad de las 12 mesas.',
         icon: '🍸'
+      });
+    });
+  }
+
+  private renderPendingMenuProposalsHtml(pendingEvents: RondaEvent[], reviewedEvents: RondaEvent[] = []): string {
+    if (pendingEvents.length === 0 && reviewedEvents.length === 0) {
+      return `
+        <div style="background:rgba(20,15,26,0.6); border:1px solid var(--linea); border-radius:14px; padding:14px 18px; display:flex; justify-content:space-between; align-items:center; gap:10px;">
+          <span style="font-size:12.5px; color:var(--humo);">🍸 <strong style="color:var(--papel);">Cartas de Cortesía:</strong> No hay modificaciones pendientes ni historial reciente.</span>
+        </div>
+      `;
+    }
+
+    const pendingCards = pendingEvents.map((ev) => {
+      const currentMenu = normalizeNightMenu(ev.menu);
+      const proposal = currentMenu.pendingProposal!;
+      const currentPrice = ev.price ?? currentMenu.priceCop ?? DEFAULT_DRINK_PRICE_COP;
+      const proposedPrice = proposal.priceCop ?? currentPrice;
+
+      return `
+        <div style="background:rgba(243,237,226,0.03); border:1px solid rgba(240,168,48,0.35); border-radius:12px; padding:16px;">
+          <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:10px; flex-wrap:wrap; margin-bottom:10px;">
+            <div>
+              <b style="font-size:14px; color:var(--papel); display:block;">${escapeHtml(ev.venueName || 'Local aliado')} · ${escapeHtml(ev.name || 'Noche RONDA')}</b>
+              <span style="font-size:11.5px; color:var(--humo);">
+                Solicitado por <strong style="color:var(--papel);">${escapeHtml(proposal.requestedByName || proposal.requestedBy || 'Bar')}</strong>
+                · ${escapeHtml(new Date(proposal.requestedAt).toLocaleString('es-CO'))}
+              </span>
+              ${proposal.notes ? `<div style="margin-top:4px;font-size:12px;color:var(--luz);">Motivo: "${escapeHtml(proposal.notes)}"</div>` : ''}
+            </div>
+            ${buildNightMenuStatusBadgeHtml(currentMenu)}
+          </div>
+
+          <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:12px; margin:12px 0;">
+            <div style="background:rgba(239,68,68,0.06); border:1px solid rgba(239,68,68,0.22); border-radius:10px; padding:10px 12px;">
+              <div style="font-size:10.5px; font-family:var(--font-mono); color:#f87171; text-transform:uppercase; font-weight:700; margin-bottom:6px;">Carta Vigente ($${currentPrice.toLocaleString('es-CO')} COP)</div>
+              ${currentMenu.cocktails.map((c, i) => `
+                <div style="font-size:12px; color:var(--papel); margin-bottom:4px;">
+                  ${i + 1}. <strong>${escapeHtml(c.name)}</strong>${c.ingredients ? ` <span style="color:var(--humo);">(${escapeHtml(c.ingredients)})</span>` : ''}
+                </div>
+              `).join('')}
+            </div>
+
+            <div style="background:rgba(121,211,172,0.07); border:1px solid rgba(121,211,172,0.28); border-radius:10px; padding:10px 12px;">
+              <div style="font-size:10.5px; font-family:var(--font-mono); color:#79D3AC; text-transform:uppercase; font-weight:700; margin-bottom:6px;">Carta Propuesta ($${proposedPrice.toLocaleString('es-CO')} COP)</div>
+              ${proposal.cocktails.map((c, i) => `
+                <div style="font-size:12px; color:var(--papel); margin-bottom:4px;">
+                  ${i + 1}. <strong>${escapeHtml(c.name)}</strong>${c.ingredients ? ` <span style="color:var(--humo);">(${escapeHtml(c.ingredients)})</span>` : ''}
+                </div>
+              `).join('')}
+            </div>
+          </div>
+
+          <div style="display:flex; justify-content:flex-end; gap:10px; margin-top:12px; flex-wrap:wrap;">
+            <button type="button" class="btn sa-btn-reject-menu" data-event-id="${escapeHtml(ev.id)}" style="background:rgba(239,68,68,0.12); border:1px solid rgba(239,68,68,0.35); color:#f87171; font-size:12px; padding:8px 14px; border-radius:8px; cursor:pointer;">✕ Rechazar</button>
+            <button type="button" class="btn ambar sa-btn-approve-menu" data-event-id="${escapeHtml(ev.id)}" style="font-size:12px; font-weight:700; padding:8px 16px; border-radius:8px; cursor:pointer;">✓ Autorizar y Publicar</button>
+          </div>
+        </div>
+      `;
+    }).join('');
+
+    const reviewedCards = reviewedEvents.map((ev) => {
+      const currentMenu = normalizeNightMenu(ev.menu);
+      const proposal = currentMenu.pendingProposal!;
+      const isApproved = proposal.status === 'approved';
+      const activePrice = ev.price ?? currentMenu.priceCop ?? DEFAULT_DRINK_PRICE_COP;
+
+      return `
+        <div style="background:rgba(243,237,226,0.025); border:1px solid ${isApproved ? 'rgba(121,211,172,0.32)' : 'rgba(239,68,68,0.28)'}; border-radius:12px; padding:14px 16px;">
+          <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:10px; flex-wrap:wrap; margin-bottom:8px;">
+            <div>
+              <b style="font-size:13.5px; color:var(--papel); display:block;">${escapeHtml(ev.venueName || 'Local aliado')} · ${escapeHtml(ev.name || 'Noche RONDA')}</b>
+              <span style="font-size:11px; color:var(--humo);">
+                ${isApproved ? 'Aprobada' : 'Rechazada'}${proposal.reviewedBy ? ` por <strong style="color:var(--papel);">${escapeHtml(proposal.reviewedBy)}</strong>` : ''}${proposal.reviewedAt ? ` · ${escapeHtml(new Date(proposal.reviewedAt).toLocaleString('es-CO'))}` : ''}
+              </span>
+            </div>
+            ${buildNightMenuStatusBadgeHtml(currentMenu)}
+          </div>
+          <div style="font-size:12px; color:var(--papel); line-height:1.45;">
+            ${(isApproved ? currentMenu.cocktails : proposal.cocktails).map((c, i) => `${i + 1}. <strong>${escapeHtml(c.name)}</strong>${c.ingredients ? ` <span style="color:var(--humo);">(${escapeHtml(c.ingredients)})</span>` : ''}`).join(' · ')}
+            <span style="color:var(--luz); font-family:var(--font-mono); margin-left:6px;">($${activePrice.toLocaleString('es-CO')} COP)</span>
+          </div>
+          ${!isApproved && proposal.rejectedReason ? `<div style="margin-top:4px;font-size:11.5px;color:#f87171;">Motivo rechazo: ${escapeHtml(proposal.rejectedReason)}</div>` : ''}
+        </div>
+      `;
+    }).join('');
+
+    return `
+      <div style="background:rgba(20,15,26,0.85); border:1px solid ${pendingEvents.length > 0 ? 'rgba(240,168,48,0.4)' : 'rgba(121,211,172,0.35)'}; border-radius:16px; padding:22px;">
+        <h4 style="font-family:var(--font-display); font-size:16px; color:${pendingEvents.length > 0 ? 'var(--luz)' : '#79D3AC'}; margin:0 0 14px;">
+          🍸 Cartas de Cortesía · ${pendingEvents.length > 0 ? `Solicitudes Pendientes (${pendingEvents.length})` : `Actualizaciones Revisadas (${reviewedEvents.length})`}
+        </h4>
+        <div style="display:flex; flex-direction:column; gap:12px;">
+          ${pendingCards}
+          ${reviewedCards}
+        </div>
+      </div>
+    `;
+  }
+
+  private attachPendingMenuListeners(stage: HTMLElement, pendingEvents: RondaEvent[]) {
+    const reviewer = this.currentUser?.email || this.currentUser?.uid || 'superadmin';
+
+    stage.querySelectorAll('.sa-btn-approve-menu').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const eventId = btn.getAttribute('data-event-id');
+        const ev = pendingEvents.find((e) => e.id === eventId);
+        const proposal = ev?.menu?.pendingProposal;
+        if (!ev || !proposal) return;
+
+        const ok = await RondaDialog.confirm({
+          title: 'Autorizar Carta de Cortesía',
+          message: `¿Publicar la nueva carta propuesta para ${ev.venueName || ev.name || 'este evento'}? Se actualizará en sala de inmediato.`,
+          icon: '🍸',
+          confirmText: '✓ Autorizar y Publicar',
+          cancelText: '✕ Cancelar'
+        });
+        if (!ok) return;
+
+        const now = new Date().toISOString();
+        const nextPrice = proposal.priceCop ?? ev.price ?? ev.menu?.priceCop ?? DEFAULT_DRINK_PRICE_COP;
+
+        ev.price = nextPrice;
+        ev.priceFormatted = `$${nextPrice.toLocaleString('es-CO')} COP`;
+        ev.menu = {
+          cocktails: proposal.cocktails,
+          priceCop: nextPrice,
+          updatedAt: now,
+          updatedBy: reviewer,
+          pendingProposal: {
+            ...proposal,
+            status: 'approved',
+            reviewedAt: now,
+            reviewedBy: reviewer
+          }
+        };
+
+        await DB.saveEvent(ev);
+        await RondaDialog.alert({
+          title: 'Carta Autorizada',
+          message: 'La nueva carta de cortesía ya está activa para la sala.',
+          icon: '✅'
+        });
+        await this.renderEventsSection(stage);
+      });
+    });
+
+    stage.querySelectorAll('.sa-btn-reject-menu').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const eventId = btn.getAttribute('data-event-id');
+        const ev = pendingEvents.find((e) => e.id === eventId);
+        const proposal = ev?.menu?.pendingProposal;
+        if (!ev || !proposal || !ev.menu) return;
+
+        const reason = await RondaDialog.prompt({
+          title: 'Rechazar Cambio de Carta',
+          message: 'Indica el motivo del rechazo para que el bar pueda corregirlo:',
+          icon: '⚠️',
+          placeholder: 'Ej. Mantener al menos una opción sin alcohol o ajustar gramaje',
+          confirmText: '✕ Confirmar Rechazo',
+          cancelText: 'Volver'
+        });
+        if (reason === null) return;
+
+        const now = new Date().toISOString();
+        ev.menu = {
+          ...ev.menu,
+          pendingProposal: {
+            ...proposal,
+            status: 'rejected',
+            rejectedReason: reason.trim() || 'No autorizado por Superadmin.',
+            reviewedAt: now,
+            reviewedBy: reviewer
+          }
+        };
+
+        await DB.saveEvent(ev);
+        await RondaDialog.alert({
+          title: 'Solicitud Rechazada',
+          message: 'El bar verá el motivo del rechazo en su consola.',
+          icon: 'ℹ️'
+        });
+        await this.renderEventsSection(stage);
       });
     });
   }
@@ -1001,6 +1207,44 @@ export class SuperAdminController {
         if (venuesSub && n > 0) venuesSub.textContent = `${n} locales bajo suscripción`;
       } catch (e) {
         console.warn('[SuperAdmin] No se pudo contar venues:', e);
+      }
+
+      // Solicitudes de cambio de carta pendientes y aprobadas.
+      try {
+        const [pendingMenusAgg, approvedMenusAgg] = await Promise.all([
+          getCountFromServer(query(collection(fs, 'events'), where('menu.pendingProposal.status', '==', 'pending'))),
+          getCountFromServer(query(collection(fs, 'events'), where('menu.pendingProposal.status', '==', 'approved')))
+        ]);
+        const pendingCount = pendingMenusAgg.data().count;
+        const approvedCount = approvedMenusAgg.data().count;
+        const quickSubEl = document.getElementById('sa-events-menu-sub');
+        if (quickSubEl) {
+          if (pendingCount > 0) {
+            quickSubEl.textContent = `⏳ ${pendingCount} ${pendingCount === 1 ? 'carta pendiente' : 'cartas pendientes'} de autorización${approvedCount > 0 ? ` · ✅ ${approvedCount} aprobada${approvedCount === 1 ? '' : 's'}` : ''}`;
+            quickSubEl.style.color = 'var(--luz)';
+          } else if (approvedCount > 0) {
+            quickSubEl.textContent = `✅ ${approvedCount} ${approvedCount === 1 ? 'carta aprobada' : 'cartas aprobadas'} · Sin pendientes.`;
+            quickSubEl.style.color = '#79D3AC';
+          } else {
+            quickSubEl.textContent = 'Al día · Sin solicitudes de carta pendientes.';
+          }
+        }
+        const bannerEl = document.getElementById('sa-pending-menus-banner');
+        if (bannerEl && pendingCount > 0) {
+          bannerEl.style.display = 'block';
+          bannerEl.innerHTML = `
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;background:rgba(240,168,48,0.12);border:1px solid rgba(240,168,48,0.45);border-radius:14px;padding:14px 18px;">
+              <div>
+                <b style="color:var(--luz);font-size:13.5px;display:block;">🍸 ${pendingCount} ${pendingCount === 1 ? 'solicitud' : 'solicitudes'} de cambio de carta de cortesía</b>
+                <span style="color:var(--papel);font-size:12px;">Un bar aliado propuso modificar su carta de bebidas de bienvenida y requiere tu autorización.</span>
+              </div>
+              <button id="sa-goto-pending-menus" class="btn ambar" style="font-size:12px;font-weight:700;padding:8px 16px;">Revisar Solicitudes →</button>
+            </div>
+          `;
+          document.getElementById('sa-goto-pending-menus')?.addEventListener('click', () => void this.switchSection('events'));
+        }
+      } catch (e) {
+        console.warn('[SuperAdmin] No se pudo contar cartas pendientes:', e);
       }
 
       // Eventos cerrados = eventos con status 'finished' (db.ts).

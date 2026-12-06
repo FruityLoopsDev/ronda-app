@@ -4,7 +4,7 @@ import { RondaDialog } from './dialog.js';
 import notifications from './notifications.js';
 import { renderRondaFooter } from './footer.js';
 import { escapeHtml } from './utils.js';
-import { buildNightMenuHtml, normalizeNightMenu, DEFAULT_DRINK_PRICE_COP } from './night-menu.js';
+import { buildNightMenuHtml, buildNightMenuStatusBadgeHtml, normalizeNightMenu, openNightMenuEditorModal, DEFAULT_DRINK_PRICE_COP } from './night-menu.js';
 import { db } from './firebase-config.js';
 import {
   collection,
@@ -778,8 +778,23 @@ export class HostAdminController {
                 </div>
 
                 <div style="background:rgba(121,211,172,0.08); border-left:3px solid #79D3AC; padding:10px 12px; border-radius:6px; font-size:12px;">
-                  <b style="color:var(--papel); display:block; margin-bottom:2px;">✓ Carta de Bienvenida Lista</b>
-                  <span style="color:var(--humo);">Coctel de bienvenida: <i>${escapeHtml(menuSummary)}</i>.</span>
+                  <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
+                    <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+                      <b style="color:var(--papel);">✓ Carta de Bienvenida Lista</b>
+                      ${buildNightMenuStatusBadgeHtml(event?.menu)}
+                    </div>
+                    <button id="btn-summary-edit-carta-inline" type="button" style="background:rgba(240,168,48,0.14); border:1px solid rgba(240,168,48,0.4); color:var(--luz); font-size:10.5px; font-weight:700; padding:3px 9px; border-radius:999px; cursor:pointer; font-family:var(--font-mono);">
+                      ${event?.menu?.pendingProposal?.status === 'pending' ? '✏️ Editar propuesta' : '✏️ Modificar'}
+                    </button>
+                  </div>
+                  <span style="color:var(--humo); display:block; margin-top:2px;">Coctel de bienvenida: <i>${escapeHtml(menuSummary)}</i>.</span>
+                  ${event?.menu?.pendingProposal?.status === 'pending' ? `
+                    <span style="display:block; margin-top:4px; color:var(--luz); font-size:11px; font-weight:700;">⏳ Cambio de carta enviado · Esperando autorización Superadmin</span>
+                  ` : event?.menu?.pendingProposal?.status === 'approved' ? `
+                    <span style="display:block; margin-top:4px; color:#79D3AC; font-size:11px; font-weight:700;">✅ Actualización de carta aprobada por Superadmin${event.menu.pendingProposal.reviewedAt ? ` · ${escapeHtml(new Date(event.menu.pendingProposal.reviewedAt).toLocaleString('es-CO'))}` : ''}</span>
+                  ` : event?.menu?.pendingProposal?.status === 'rejected' ? `
+                    <span style="display:block; margin-top:4px; color:#f87171; font-size:11px; font-weight:700;">✕ Propuesta rechazada: ${escapeHtml(event.menu.pendingProposal.rejectedReason || 'Revisa y reenvía')}</span>
+                  ` : ''}
                 </div>
 
                 <div style="background:rgba(243,237,226,0.03); border-left:3px solid var(--humo); padding:10px 12px; border-radius:6px; font-size:12px;">
@@ -821,6 +836,9 @@ export class HostAdminController {
     });
     document.getElementById('btn-summary-menu-carta')?.addEventListener('click', () => {
       this.promptMenuCarta();
+    });
+    document.getElementById('btn-summary-edit-carta-inline')?.addEventListener('click', () => {
+      this.openCartaEditor();
     });
   }
 
@@ -2041,38 +2059,65 @@ export class HostAdminController {
   private async renderPerksSection(stage: HTMLElement) {
     const venue = this.activeVenue;
     if (!venue) return;
+    const event = this.currentEvent;
+    const menu = normalizeNightMenu(event?.menu);
+    const price = event?.price ?? menu.priceCop ?? DEFAULT_DRINK_PRICE_COP;
+    const isPending = menu.pendingProposal?.status === 'pending';
+
     stage.innerHTML = `
-      <div style="background:#160F1D; border:1px solid var(--linea); border-radius:16px; padding:26px 28px;">
-        <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:16px; flex-wrap:wrap; margin-bottom:6px;">
-          <div>
-            <h2 style="font-family:'Bodoni Moda',serif; font-size:24px; color:var(--papel); margin:0 0 4px;">Beneficios & Cortesías</h2>
-            <p style="color:var(--humo); font-size:13px; margin:0;">Validación de canje único de cóctel de bienvenida y descuentos de segunda cita.</p>
+      <div style="display:flex; flex-direction:column; gap:20px;">
+        <div style="background:#160F1D; border:1px solid rgba(240,168,48,0.3); border-radius:16px; padding:24px 26px;">
+          <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:14px; flex-wrap:wrap; margin-bottom:14px;">
+            <div>
+              <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:4px;">
+                <h2 style="font-family:'Bodoni Moda',serif; font-size:22px; color:var(--papel); margin:0;">🍸 Carta de Bebidas de Cortesía</h2>
+                ${buildNightMenuStatusBadgeHtml(menu)}
+              </div>
+              <p style="color:var(--humo); font-size:12.5px; margin:0;">Cócteles incluidos en la entrada. Cualquier modificación requiere autorización previa del Superadmin.</p>
+            </div>
+            <button id="btn-perks-edit-carta" class="btn ambar" style="font-size:12px; font-weight:700; padding:10px 18px; border-radius:999px; cursor:pointer;">
+              ${isPending ? '✏️ Editar Propuesta Pendiente' : '✏️ Modificar Carta de Cortesía'}
+            </button>
           </div>
+          ${buildNightMenuHtml(menu, price)}
         </div>
 
-        <div style="display:flex; gap:14px; margin-top:22px; flex-wrap:wrap; align-items:flex-end;">
-          <div style="flex:1; min-width:240px; display:flex; flex-direction:column; gap:8px;">
-            <label style="font-size:12px; color:var(--humo); font-family:var(--font-mono);">Asistente o código (RND-XXXX)</label>
-            <input type="text" id="perks-code" placeholder="Nombre, email o RND-1234" style="width:100%; background:#0e0a12; border:1px solid var(--linea); color:var(--papel); padding:10px 12px; border-radius:10px; font-size:14px; font-family:var(--font-mono);">
+        <div style="background:#160F1D; border:1px solid var(--linea); border-radius:16px; padding:26px 28px;">
+          <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:16px; flex-wrap:wrap; margin-bottom:6px;">
+            <div>
+              <h2 style="font-family:'Bodoni Moda',serif; font-size:24px; color:var(--papel); margin:0 0 4px;">Beneficios & Cortesías</h2>
+              <p style="color:var(--humo); font-size:13px; margin:0;">Validación de canje único de cóctel de bienvenida y descuentos de segunda cita.</p>
+            </div>
           </div>
-          <div style="min-width:200px; display:flex; flex-direction:column; gap:8px;">
-            <label style="font-size:12px; color:var(--humo); font-family:var(--font-mono);">Tipo de beneficio</label>
-            <select id="perks-type" style="width:100%; background:#0e0a12; border:1px solid var(--linea); color:var(--papel); padding:10px 12px; border-radius:10px; font-size:14px; font-family:var(--font-mono);">
-              <option value="welcome_cocktail">🍸 Cóctel de Bienvenida (canje único)</option>
-              <option value="second_date_discount">💎 Bono 10% 2ª Cita</option>
-            </select>
-          </div>
-          <button id="perks-redeem" class="btn ambar" style="font-size:13px; font-weight:700; padding:12px 22px; border-radius:10px;">Canjear Beneficio</button>
-        </div>
 
-        <div id="perks-list-wrap" style="margin-top:28px; border-top:1px solid var(--linea); padding-top:18px;">
-          <div style="font-family:var(--font-mono); font-size:10px; letter-spacing:0.12em; color:var(--luz); text-transform:uppercase; margin-bottom:12px;">Canjes efectuados esta noche</div>
-          <div id="perks-list" style="display:flex; flex-direction:column; gap:8px;">
-            <div style="font-size:12px; color:var(--humo); font-family:var(--font-mono); padding:10px 0;">Cargando canjes…</div>
+          <div style="display:flex; gap:14px; margin-top:22px; flex-wrap:wrap; align-items:flex-end;">
+            <div style="flex:1; min-width:240px; display:flex; flex-direction:column; gap:8px;">
+              <label style="font-size:12px; color:var(--humo); font-family:var(--font-mono);">Asistente o código (RND-XXXX)</label>
+              <input type="text" id="perks-code" placeholder="Nombre, email o RND-1234" style="width:100%; background:#0e0a12; border:1px solid var(--linea); color:var(--papel); padding:10px 12px; border-radius:10px; font-size:14px; font-family:var(--font-mono);">
+            </div>
+            <div style="min-width:200px; display:flex; flex-direction:column; gap:8px;">
+              <label style="font-size:12px; color:var(--humo); font-family:var(--font-mono);">Tipo de beneficio</label>
+              <select id="perks-type" style="width:100%; background:#0e0a12; border:1px solid var(--linea); color:var(--papel); padding:10px 12px; border-radius:10px; font-size:14px; font-family:var(--font-mono);">
+                <option value="welcome_cocktail">🍸 Cóctel de Bienvenida (canje único)</option>
+                <option value="second_date_discount">💎 Bono 10% 2ª Cita</option>
+              </select>
+            </div>
+            <button id="perks-redeem" class="btn ambar" style="font-size:13px; font-weight:700; padding:12px 22px; border-radius:10px;">Canjear Beneficio</button>
+          </div>
+
+          <div id="perks-list-wrap" style="margin-top:28px; border-top:1px solid var(--linea); padding-top:18px;">
+            <div style="font-family:var(--font-mono); font-size:10px; letter-spacing:0.12em; color:var(--luz); text-transform:uppercase; margin-bottom:12px;">Canjes efectuados esta noche</div>
+            <div id="perks-list" style="display:flex; flex-direction:column; gap:8px;">
+              <div style="font-size:12px; color:var(--humo); font-family:var(--font-mono); padding:10px 0;">Cargando canjes…</div>
+            </div>
           </div>
         </div>
       </div>
     `;
+
+    document.getElementById('btn-perks-edit-carta')?.addEventListener('click', () => {
+      this.openCartaEditor();
+    });
     const renderList = async () => {
       const list = document.getElementById('perks-list')!;
       list.innerHTML = '<div style="font-size:12px; color:var(--humo); font-family:var(--font-mono); padding:10px 0;">Cargando canjes…</div>';
@@ -2696,59 +2741,52 @@ export class HostAdminController {
 
     const menu = normalizeNightMenu(event.menu);
     const price = event.price ?? menu.priceCop ?? DEFAULT_DRINK_PRICE_COP;
+    const isPending = menu.pendingProposal?.status === 'pending';
 
     const wantsEdit = await RondaDialog.confirm({
       title: 'Carta de la Noche',
       message: buildNightMenuHtml(menu, price),
       icon: '🍸',
       html: true,
-      confirmText: '✏️ Ajustar Precio',
+      confirmText: isPending ? '✏️ Editar Propuesta' : '✏️ Modificar Carta',
       cancelText: '✓ Cerrar'
     });
     if (!wantsEdit) return;
 
-    const raw = await RondaDialog.prompt({
-      title: 'Precio de la Consumición',
-      message: 'Valor acordado por cada consumición incluida en la entrada (COP).',
-      icon: '💵',
-      inputType: 'number',
-      defaultValue: String(price),
-      placeholder: '45000',
-      confirmText: '✓ Guardar Carta',
-      cancelText: '✕ Cancelar'
+    openNightMenuEditorModal({
+      event,
+      requestedBy: this.currentUser?.email || this.currentUser?.uid || 'bar-admin',
+      requestedByName: this.currentUser?.name || this.activeVenue?.name || undefined,
+      onSubmitted: async (updatedEvent) => {
+        this.currentEvent = updatedEvent;
+        notifications.showLegacyToast('⏳ Propuesta de carta enviada al Superadmin para autorización.');
+        this.renderSectionContent(this.currentSection);
+      }
     });
-    if (raw === null) return;
+  }
 
-    const newPrice = parseInt(raw.replace(/[^\d]/g, ''), 10);
-    if (!Number.isFinite(newPrice) || newPrice <= 0) {
-      await RondaDialog.alert({
-        title: 'Precio inválido',
-        message: 'Ingresa un valor mayor a cero, sin puntos ni símbolos (ej. 45000).',
+  private openCartaEditor() {
+    const event = this.currentEvent;
+    if (!event) {
+      void RondaDialog.alert({
+        title: 'Sin noche activa',
+        message: 'No hay una noche cargada para este local. Vuelve a abrir la consola.',
         icon: '⚠️',
         type: 'danger'
       });
       return;
     }
 
-    event.price = newPrice;
-    event.priceFormatted = `$${newPrice.toLocaleString('es-CO')} COP`;
-    event.menu = {
-      ...menu,
-      priceCop: newPrice,
-      updatedAt: new Date().toISOString(),
-      updatedBy: this.currentUser?.uid || ''
-    };
-
-    try {
-      await DB.saveEvent(event);
-      notifications.showLegacyToast(`✓ Carta guardada · $${newPrice.toLocaleString('es-CO')} COP por consumición.`);
-      const elPrice = document.getElementById('nn-price');
-      if (elPrice) elPrice.textContent = event.priceFormatted;
-      this.renderSectionContent(this.currentSection);
-    } catch (err) {
-      console.error('[HostAdmin] No se pudo guardar la carta:', err);
-      notifications.showLegacyToast('❌ No se pudo guardar la carta. Revisa tu conexión.');
-    }
+    openNightMenuEditorModal({
+      event,
+      requestedBy: this.currentUser?.email || this.currentUser?.uid || 'bar-admin',
+      requestedByName: this.currentUser?.name || this.activeVenue?.name || undefined,
+      onSubmitted: async (updatedEvent) => {
+        this.currentEvent = updatedEvent;
+        notifications.showLegacyToast('⏳ Propuesta de carta enviada al Superadmin para autorización.');
+        this.renderSectionContent(this.currentSection);
+      }
+    });
   }
 
   private formatCop(n: number): string {

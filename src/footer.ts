@@ -21,6 +21,8 @@ import {
   APP_LAST_COMMIT
 } from './version.js';
 
+const COLOMBIA_FLAG_SVG = `<svg width="14" height="10" viewBox="0 0 14 10" aria-label="Colombia" role="img" style="border-radius: 2px; vertical-align: middle;"><rect width="14" height="5" fill="#FCD116"/><rect y="5" width="14" height="2.5" fill="#003893"/><rect y="7.5" width="14" height="2.5" fill="#CE1126"/></svg>`;
+
 function applyEngineeringMetrics(root: ParentNode, hours: number, commits: number, days: number): void {
   root.querySelectorAll('[data-ronda-hours]').forEach((el) => {
     el.textContent = `${hours}`;
@@ -36,59 +38,9 @@ function applyEngineeringMetrics(root: ParentNode, hours: number, commits: numbe
   });
 }
 
-/** Consulta asíncrona no bloqueante a GitHub API con fallback en cache y reloj estocástico */
-async function syncLiveGitMetrics(root: ParentNode): Promise<void> {
-  const cacheKey = 'ronda_git_metrics_v2';
-  const now = Date.now();
-
-  try {
-    const cached = localStorage.getItem(cacheKey);
-    if (cached) {
-      const parsed = JSON.parse(cached);
-      // Revalida cada 4 horas
-      if (now - parsed.timestamp < 4 * 60 * 60 * 1000 && parsed.hours) {
-        applyEngineeringMetrics(root, parsed.hours, parsed.commits, parsed.days);
-        return;
-      }
-    }
-
-    const res = await fetch('https://api.github.com/repos/FruityLoopsDev/ronda-app/commits?per_page=1', {
-      headers: { 'Accept': 'application/vnd.github.v3+json' }
-    }).catch(() => null);
-
-    if (res && res.ok) {
-      const data = await res.json();
-      if (Array.isArray(data) && data.length > 0) {
-        const latestCommitDateStr = data[0]?.commit?.committer?.date || data[0]?.commit?.author?.date || APP_LAST_COMMIT;
-        const latestCommitDate = new Date(latestCommitDateStr);
-        
-        let liveCommitCount = APP_COMMIT_COUNT || 88;
-        const linkHeader = res.headers.get('link');
-        if (linkHeader) {
-          const match = linkHeader.match(/&page=(\d+)>; rel="last"/);
-          if (match && match[1]) {
-            liveCommitCount = parseInt(match[1], 10);
-          }
-        }
-
-        const firstTime = new Date(APP_FIRST_COMMIT || '2026-08-23').getTime();
-        const liveDays = Math.max(1, Math.floor((now - firstTime) / (1000 * 60 * 60 * 24)));
-        const daysSinceLast = Math.max(0, Math.floor((now - latestCommitDate.getTime()) / (1000 * 60 * 60 * 24)));
-        const liveHours = Math.round(((APP_UNIQUE_DEV_DAYS || 15) * 7.5) + (liveCommitCount * 1.25) + (daysSinceLast * 2));
-
-        localStorage.setItem(cacheKey, JSON.stringify({
-          timestamp: now,
-          hours: liveHours,
-          commits: liveCommitCount,
-          days: liveDays
-        }));
-
-        applyEngineeringMetrics(root, liveHours, liveCommitCount, liveDays);
-      }
-    }
-  } catch {
-    // Si falla o no hay conexión, se mantiene el cálculo local ininterrumpido
-  }
+/** Cálculo local determinista de métricas de ingeniería (sin llamadas de red a APIs de terceros). */
+async function syncLiveGitMetrics(_root: ParentNode): Promise<void> {
+  return;
 }
 
 export function getRondaFooterHtml(): string {
@@ -124,8 +76,8 @@ export function getRondaFooterHtml(): string {
               <a href="/" style="color: var(--humo, #8c8378); text-decoration: none; transition: color 0.2s;">✦ Portal Principal (Solteros)</a>
               <a href="/partners" style="color: var(--humo, #8c8378); text-decoration: none; transition: color 0.2s;">Para Bares Aliados (Partners)</a>
               <a href="/invest" style="color: var(--humo, #8c8378); text-decoration: none; transition: color 0.2s;">Pista Inversionistas FFF</a>
-              <a href="/#legal-terminos" style="color: var(--humo, #8c8378); text-decoration: none; transition: color 0.2s;">Términos y Condiciones</a>
-              <a href="/#legal-privacidad" style="color: var(--humo, #8c8378); text-decoration: none; transition: color 0.2s;">Política de Privacidad (Ley 1581)</a>
+              <a href="/app#legal-terminos" style="color: var(--humo, #8c8378); text-decoration: none; transition: color 0.2s;">Términos y Condiciones</a>
+              <a href="/app#legal-privacidad" style="color: var(--humo, #8c8378); text-decoration: none; transition: color 0.2s;">Política de Privacidad (Ley 1581)</a>
             </div>
           </div>
 
@@ -162,7 +114,7 @@ export function getRondaFooterHtml(): string {
             <span style="opacity: 0.3;">·</span>
             <span style="display: inline-flex; align-items: center; gap: 6px; color: var(--humo, #8c8378);" data-ronda-madein>
               ${APP_MADE_IN} 
-              <img src="https://flagcdn.com/16x12/co.png" alt="Colombia" style="height: 10px; width: 14px; object-fit: cover; border-radius: 2px; vertical-align: middle;">
+              ${COLOMBIA_FLAG_SVG}
             </span>
             <span style="opacity: 0.3;">·</span>
             <span class="chip gris" data-ronda-version style="font-size: 10px; padding: 2px 8px; border-radius: 999px; background: rgba(243,237,226,0.06); border: 1px solid var(--linea, rgba(243,237,226,0.12)); color: var(--papel, #f3ede2);">
@@ -219,12 +171,12 @@ export function hydrateRondaFooter(root: ParentNode = document): void {
     if (el.textContent?.trim() !== APP_COPYRIGHT) el.textContent = APP_COPYRIGHT;
   });
   root.querySelectorAll('[data-ronda-madein]').forEach((el) => {
-    // Solo actualiza el nodo de texto inicial, preserva imágenes/hijos (bandera).
+    // Solo actualiza el nodo de texto inicial, preserva bandera inline (svg o img).
     const first = el.firstChild;
     if (first && first.nodeType === Node.TEXT_NODE) {
       const target = `${APP_MADE_IN} `;
       if (first.textContent !== target) first.textContent = target;
-    } else if (!el.querySelector('img')) {
+    } else if (!el.querySelector('img, svg')) {
       el.textContent = APP_MADE_IN;
     }
   });
@@ -276,7 +228,7 @@ export function getRondaAppFooterHtml(): string {
         <span data-ronda-copyright style="font-weight: 600; color: var(--papel, #f3ede2);">${APP_COPYRIGHT}</span>
         <span style="opacity: 0.3;">·</span>
         <span data-ronda-madein style="display: inline-flex; align-items: center; gap: 5px; color: var(--humo, #8c8378);">
-          ${APP_MADE_IN} <img src="https://flagcdn.com/16x12/co.png" alt="Colombia" style="height: 10px; width: 14px; object-fit: cover; border-radius: 2px; vertical-align: middle;">
+          ${APP_MADE_IN} ${COLOMBIA_FLAG_SVG}
         </span>
         <span style="opacity: 0.3;">·</span>
         <span data-ronda-version class="chip gris" style="font-size: 10px; padding: 1px 7px; border-radius: 999px; background: rgba(243,237,226,0.06); border: 1px solid var(--linea, rgba(243,237,226,0.12)); color: var(--papel, #f3ede2);">${APP_VERSION}</span>

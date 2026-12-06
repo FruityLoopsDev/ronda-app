@@ -409,11 +409,42 @@ class ClientAppService {
       if (dynamicEvents && dynamicEvents.length > 0) {
         // Merge with template data in RONDA_EVENTS or add new ones
         dynamicEvents.forEach(dbEvt => {
+          const menuCocktails = Array.isArray(dbEvt.menu?.cocktails) && dbEvt.menu.cocktails.length > 0
+            ? dbEvt.menu.cocktails
+            : null;
+          const mappedMenuOptions: DrinkOption[] | null = menuCocktails
+            ? menuCocktails.map((c: any, idx: number) => ({
+                id: `menu-opt-${idx}`,
+                name: String(c.name || 'Cóctel de Cortesía'),
+                desc: String(c.ingredients || 'Bebida de cortesía confirmada para la sala.'),
+                type: /sin alcohol|mocktail|cero/i.test(`${c.name || ''} ${c.ingredients || ''}`) ? 'mocktail' : 'cocktail',
+                tag: 'Cortesía',
+                img: '/assets/coctel-negroni.svg'
+              }))
+            : null;
+
           const existing = RONDA_EVENTS.find(e => e.id === dbEvt.id);
           if (existing) {
             Object.assign(existing, dbEvt);
+            if (mappedMenuOptions) {
+              existing.drinkOptions = mappedMenuOptions;
+              existing.cocktailIncluded = mappedMenuOptions[0].name;
+              existing.cocktailDesc = mappedMenuOptions[0].desc;
+            }
+            if (typeof dbEvt.price === 'number' && dbEvt.price > 0) {
+              existing.priceFormatted = `$${dbEvt.price.toLocaleString('es-CO')}`;
+            }
           } else {
             // New event created by host
+            const fallbackOptions: DrinkOption[] = [{
+              id: 'opt-generic',
+              name: 'Cóctel de la Casa',
+              desc: 'Bebida premium seleccionada por el bartender.',
+              type: 'cocktail',
+              tag: 'Firma',
+              img: '/assets/coctel-negroni.svg'
+            }];
+            const drinkOptions = mappedMenuOptions || fallbackOptions;
             RONDA_EVENTS.push({
               ...dbEvt,
               venueAddress: 'Dirección por confirmar',
@@ -422,16 +453,9 @@ class ClientAppService {
               roundsInfo: `${dbEvt.tables || 8} mesas · Rotación en vivo`,
               ageRange: 'Todas las edades',
               drinkMenuTitle: '🍸 CARTA DE AUTOR',
-              drinkOptions: [{
-                id: 'opt-generic',
-                name: 'Cóctel de la Casa',
-                desc: 'Bebida premium seleccionada por el bartender.',
-                type: 'cocktail',
-                tag: 'Firma',
-                img: '/assets/coctel-negroni.svg'
-              }],
-              cocktailIncluded: 'Cóctel de la Casa',
-              cocktailDesc: 'Bebida premium seleccionada por el bartender.',
+              drinkOptions,
+              cocktailIncluded: drinkOptions[0].name,
+              cocktailDesc: drinkOptions[0].desc,
               cocktailImg: '/assets/coctel-negroni.svg',
               hostTips: ['👔 Dress Code: Casual elegante.', '⏰ Llegada: 15 mins antes.'],
               priceFormatted: `$${(dbEvt.price || 45000).toLocaleString('es-CO')}`,
