@@ -739,6 +739,18 @@ export class DatabaseInterface {
     }
   }
 
+  subscribeToEventsForVenue(venueId: string, callback: (events: RondaEvent[]) => void): Unsubscribe {
+    const colRef = collection(this._getFirestore(), 'events');
+    const q = query(colRef, where('venueId', '==', venueId));
+    return onSnapshot(q, (snap) => {
+      const events = snap.docs.map(d => ({ ...(d.data() as Omit<RondaEvent, 'id'>), id: d.id }));
+      events.sort((a, b) => (a.dayDate || '').localeCompare(b.dayDate || ''));
+      callback(events);
+    }, (error) => {
+      console.error(`[DB] Error suscribiendo eventos del local ${venueId}:`, error);
+    });
+  }
+
   async getAllEvents(): Promise<RondaEvent[]> {
     try {
       const colRef = collection(this._getFirestore(), 'events');
@@ -941,6 +953,15 @@ export class DatabaseInterface {
     }, (err) => {
       console.error("[DB] Error en suscripción a venues:", err);
       onError?.(err);
+    });
+  }
+
+  subscribeToVenue(venueId: string, callback: (venue: Venue | null) => void): Unsubscribe {
+    const docRef = doc(this._getFirestore(), 'venues', venueId);
+    return onSnapshot(docRef, (snap) => {
+      callback(snap.exists() ? ({ ...(snap.data() as Omit<Venue, 'id'>), id: snap.id }) : null);
+    }, (error) => {
+      console.error(`[DB] Error suscribiendo el local ${venueId}:`, error);
     });
   }
 
@@ -1361,6 +1382,18 @@ export class DatabaseInterface {
     }
   }
 
+  subscribeToClosingsForVenue(venueId: string, callback: (closings: NightClosing[]) => void): Unsubscribe {
+    const colRef = collection(this._getFirestore(), 'night_closings');
+    const q = query(colRef, where('venueId', '==', venueId));
+    return onSnapshot(q, (snap) => {
+      const closings = snap.docs.map(d => ({ ...(d.data() as Omit<NightClosing, 'id'>), id: d.id }));
+      closings.sort((a, b) => (b.closedAt || '').localeCompare(a.closedAt || ''));
+      callback(closings);
+    }, (error) => {
+      console.error(`[DB] Error suscribiendo cierres del local ${venueId}:`, error);
+    });
+  }
+
   async saveNightClosing(closing: NightClosing): Promise<void> {
     const docRef = doc(this._getFirestore(), 'night_closings', closing.id);
     await setDoc(docRef, cleanFirestoreData(closing), { merge: true });
@@ -1377,6 +1410,18 @@ export class DatabaseInterface {
       console.error("[DB] Error getting benefit redemptions:", e);
       return [];
     }
+  }
+
+  subscribeToBenefitRedemptions(venueId: string, callback: (items: BenefitRedemption[]) => void): Unsubscribe {
+    const colRef = collection(this._getFirestore(), 'benefit_redemptions');
+    const q = query(colRef, where('venueId', '==', venueId));
+    return onSnapshot(q, (snap) => {
+      const items = snap.docs.map(d => ({ ...(d.data() as Omit<BenefitRedemption, 'id'>), id: d.id }));
+      items.sort((a, b) => (b.redeemedAt || '').localeCompare(a.redeemedAt || ''));
+      callback(items);
+    }, (error) => {
+      console.error(`[DB] Error suscribiendo canjes del local ${venueId}:`, error);
+    });
   }
 
   async saveBenefitRedemption(redemption: BenefitRedemption): Promise<void> {
