@@ -606,28 +606,6 @@ export class SuperAdminController {
         }
       });
     });
-  }
-
-  private buildEventsListHtml(events: RondaEvent[]): string {
-    if (events.length === 0) return `<div style="background:rgba(243,237,226,0.02); border:1px dashed var(--linea); border-radius:12px; padding:36px; text-align:center;"><span style="font-size:28px; display:block; margin-bottom:8px;">📅</span><b style="color:var(--papel); font-size:14px; display:block; margin-bottom:4px;">Sin Noches Registradas</b><p style="color:var(--humo); font-size:12px; margin:0;">Usa el botón "+ Nueva Noche" para programar tu primera convocatoria oficial.</p></div>`;
-    return events.map((e) => `<div style="display:flex; justify-content:space-between; align-items:center; background:rgba(243,237,226,0.03); border:1px solid var(--linea); border-radius:12px; padding:16px; flex-wrap:wrap; gap:12px;"><div style="display:flex; align-items:center; gap:14px;"><input type="checkbox" class="sa-event-select-cb" data-event-id="${escapeHtml(e.id)}" style="accent-color:#f0a830; width:16px; height:16px; cursor:pointer;"><div style="font-family:var(--font-mono); text-align:center; padding:8px 12px; background:rgba(240,168,48,0.1); border-radius:8px; border:1px solid rgba(240,168,48,0.25);"><span style="font-size:10px; color:var(--humo); display:block; text-transform:uppercase;">${escapeHtml(e.dayDate?.slice(0,3)) || 'EVE'}</span><b style="font-size:18px; color:var(--luz);">${e.id.slice(-2)}</b></div><div><b style="font-size:14px; color:var(--papel); display:block;">${escapeHtml(e.name || 'Speed Dating · Noche Clásica')}</b><span style="font-size:11.5px; color:var(--humo);">${escapeHtml(e.dayDate || 'Fecha por confirmar')} · ${escapeHtml(e.venueName || 'Local asignado')} · ${e.participants?.length || 0} confirmados</span></div></div><div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">${buildNightMenuStatusBadgeHtml(e.menu)}<span style="font-size:10.5px; font-family:var(--font-mono); color:${e.status === 'cancelled' ? '#f87171' : '#79D3AC'}; background:${e.status === 'cancelled' ? 'rgba(239,68,68,0.12)' : 'rgba(121,211,172,0.1)'}; padding:4px 10px; border-radius:999px;">${e.status || 'Activa'}</span>${e.status !== 'cancelled' && e.status !== 'completed' && e.status !== 'finished' ? `<button type="button" class="btn sa-btn-cancel-event" data-event-id="${escapeHtml(e.id)}" style="background:rgba(240,168,48,0.12); border:1px solid rgba(240,168,48,0.35); color:var(--luz); font-size:11px; padding:7px 12px; border-radius:8px; cursor:pointer;">✕ Cancelar</button>` : ''}<button type="button" class="btn sa-btn-delete-event" data-event-id="${escapeHtml(e.id)}" style="background:rgba(239,68,68,0.12); border:1px solid rgba(239,68,68,0.35); color:#f87171; font-size:11px; padding:7px 12px; border-radius:8px; cursor:pointer;" title="Eliminar evento permanentemente">🗑️ Eliminar</button><a href="/admin.html" class="btn ambar" style="font-size:11px; padding:7px 14px; text-decoration:none; font-weight:700;">Control en Sala</a></div></div>`).join('');
-  }
-
-            message: `La noche ${eventId} quedó marcada como cancelada (${result.affectedBookingsCount} reserva(s) actualizada(s)).`,
-            icon: '✓'
-          });
-          await this.renderEventsSection(stage);
-        } catch (err: any) {
-          await RondaDialog.alert({
-            title: 'Error al cancelar evento',
-            message: err?.message || 'No se pudo cancelar el evento.',
-            icon: '⚠️',
-            type: 'danger'
-          });
-        }
-      });
-    });
-
     // Selección múltiple y eliminación conjunta en Superadmin
     const saSelectAll = document.getElementById('sa-select-all-events') as HTMLInputElement | null;
     const saItemCbs = Array.from(stage.querySelectorAll('.sa-event-select-cb')) as HTMLInputElement[];
@@ -693,6 +671,11 @@ export class SuperAdminController {
     saBulkDeleteBtn?.addEventListener('click', () => {
       void runSaDeleteIds(getSaSelectedIds());
     });
+  }
+
+  private buildEventsListHtml(events: RondaEvent[]): string {
+    if (events.length === 0) return `<div style="background:rgba(243,237,226,0.02); border:1px dashed var(--linea); border-radius:12px; padding:36px; text-align:center;"><span style="font-size:28px; display:block; margin-bottom:8px;">📅</span><b style="color:var(--papel); font-size:14px; display:block; margin-bottom:4px;">Sin Noches Registradas</b><p style="color:var(--humo); font-size:12px; margin:0;">Usa el botón "+ Nueva Noche" para programar tu primera convocatoria oficial.</p></div>`;
+    return events.map((e) => `<div style="display:flex; justify-content:space-between; align-items:center; background:rgba(243,237,226,0.03); border:1px solid var(--linea); border-radius:12px; padding:16px; flex-wrap:wrap; gap:12px;"><div style="display:flex; align-items:center; gap:14px;"><input type="checkbox" class="sa-event-select-cb" data-event-id="${escapeHtml(e.id)}" style="accent-color:#f0a830; width:16px; height:16px; cursor:pointer;"><div style="font-family:var(--font-mono); text-align:center; padding:8px 12px; background:rgba(240,168,48,0.1); border-radius:8px; border:1px solid rgba(240,168,48,0.25);"><span style="font-size:10px; color:var(--humo); display:block; text-transform:uppercase;">${escapeHtml(e.dayDate?.slice(0,3)) || 'EVE'}</span><b style="font-size:18px; color:var(--luz);">${e.id.slice(-2)}</b></div><div><b style="font-size:14px; color:var(--papel); display:block;">${escapeHtml(e.name || 'Speed Dating · Noche Clásica')}</b><span style="font-size:11.5px; color:var(--humo);">${escapeHtml(e.dayDate || 'Fecha por confirmar')} · ${escapeHtml(e.venueName || 'Local asignado')} · ${e.participants?.length || 0} confirmados</span></div></div><div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">${buildNightMenuStatusBadgeHtml(e.menu)}<span style="font-size:10.5px; font-family:var(--font-mono); color:${e.status === 'cancelled' ? '#f87171' : '#79D3AC'}; background:${e.status === 'cancelled' ? 'rgba(239,68,68,0.12)' : 'rgba(121,211,172,0.1)'}; padding:4px 10px; border-radius:999px;">${e.status || 'Activa'}</span>${e.status !== 'cancelled' && e.status !== 'completed' && e.status !== 'finished' ? `<button type="button" class="btn sa-btn-cancel-event" data-event-id="${escapeHtml(e.id)}" style="background:rgba(240,168,48,0.12); border:1px solid rgba(240,168,48,0.35); color:var(--luz); font-size:11px; padding:7px 12px; border-radius:8px; cursor:pointer;">✕ Cancelar</button>` : ''}<button type="button" class="btn sa-btn-delete-event" data-event-id="${escapeHtml(e.id)}" style="background:rgba(239,68,68,0.12); border:1px solid rgba(239,68,68,0.35); color:#f87171; font-size:11px; padding:7px 12px; border-radius:8px; cursor:pointer;" title="Eliminar evento permanentemente">🗑️ Eliminar</button><a href="/admin.html" class="btn ambar" style="font-size:11px; padding:7px 14px; text-decoration:none; font-weight:700;">Control en Sala</a></div></div>`).join('');
   }
 
   private async renderFilteredEventsList(stage: HTMLElement, events: RondaEvent[]): Promise<void> {
@@ -1717,18 +1700,32 @@ export class SuperAdminController {
       nameEl.focus();
       return;
     }
-    if (!token) token = `rnd-${ring.toLowerCase()}-${this.slugify(name)}`;
+    if (!token) {
+      const randBytes = new Uint8Array(6);
+      crypto.getRandomValues(randBytes);
+      const randHex = Array.from(randBytes, (b) => b.toString(16).padStart(2, '0')).join('');
+      token = `rnd-${ring.toLowerCase()}-${randHex}`;
+    }
     if (!/^[a-z0-9-]+$/.test(token)) {
-      await RondaDialog.alert({ title: 'Token inválido', message: 'Usa solo minúsculas, números y guiones (ej. rnd-a1-cesar-perez).', icon: '⚠️', type: 'danger' });
+      await RondaDialog.alert({ title: 'Token inválido', message: 'Usa solo minúsculas, números y guiones (ej. rnd-a1-9f3a2c1b).', icon: '⚠️', type: 'danger' });
       tokenEl.focus();
       return;
     }
     if (!token.startsWith('rnd-')) token = `rnd-${token}`;
     const by = Auth.currentUser?.uid || 'superadmin';
     const now = new Date().toISOString();
-    const entry: InvestToken = { token, name, leadId: '', role: 'investor', ring: ring as InvestToken['ring'], active: true, createdAt: now, phone, notes };
+    const entry: InvestToken = { token, name, leadId: '', role: 'investor', ring: ring as InvestToken['ring'], active: true, createdAt: now };
     try {
       await setDoc(doc(RondaServices.db, 'invest_tokens', token), entry);
+      if (phone || notes) {
+        await setDoc(doc(RondaServices.db, 'invest_tokens_private', token), {
+          token,
+          ...(phone ? { phone } : {}),
+          ...(notes ? { notes } : {}),
+          createdAt: now,
+          createdBy: by
+        });
+      }
       try {
         await DB.logAudit({
           actor_uid: by, actor_type: 'superadmin', entity_type: 'invest_token', entity_id: token,

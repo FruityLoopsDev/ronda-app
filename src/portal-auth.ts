@@ -116,8 +116,8 @@ export function setupIndependentPortal(
       return;
     }
 
-    // Comprobar criterios de acceso / roles permitidos con soporte maestro
-    const isMasterSuperAdmin = user.email === 'cesar@ronda.uno' || user.uid === 'hVX2RL2xJhRFurJJsAgdyVIaDT53';
+    // Comprobar criterios de acceso / roles permitidos con soporte maestro (fallback de emergencia por UID maestro únicamente)
+    const isMasterSuperAdmin = user.uid === 'hVX2RL2xJhRFurJJsAgdyVIaDT53';
     const effectiveRole = (isMasterSuperAdmin ? 'superadmin' : user.role) as UserRole;
     if (isMasterSuperAdmin && user.role !== 'superadmin') {
       user.role = 'superadmin';
@@ -414,7 +414,7 @@ function injectPortalHeaderBar(config: PortalConfig, user: User) {
 
   // Si es superadmin, dar acceso a saltar entre paneles
   const currentId = config.id as string;
-  const isSuper = user.role === 'superadmin' || user.email === 'cesar@ronda.uno';
+  const isSuper = user.role === 'superadmin' || user.uid === 'hVX2RL2xJhRFurJJsAgdyVIaDT53';
   const switcherHtml = isSuper ? `
     <select id="portal-quick-switch" style="background: rgba(243,237,226,0.06); border: 1px solid var(--linea); color: var(--papel); padding: 5px 10px; border-radius: 8px; font-size: 11px; font-family: var(--font-mono); outline: none; cursor: pointer;">
       <option value="/superadmin.html" ${currentId === 'superadmin' ? 'selected' : ''}>👑 SuperAdmin</option>

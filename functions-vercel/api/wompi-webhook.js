@@ -70,22 +70,9 @@ module.exports = async function handler(req, res) {
             return res.status(409).send('Invalid Amount');
           }
 
-          // Idempotencia: si el usuario ya tiene una reserva confirmada con este tx.id, no duplicar.
-          const userDoc = await db.collection('users').doc(uid).get();
-          if (userDoc.exists) {
-            const userData = userDoc.data();
-            const reservations = userData.reservations || [];
-            const alreadyConfirmed = reservations.some(
-              (r) => r.wompiTransactionId === tx.id && r.status === 'confirmed'
-            );
-            if (alreadyConfirmed) {
-              console.log(`✓ Wompi: tx ${tx.id} ya procesado para usuario ${uid}; respuesta 200 sin duplicar.`);
-              return res.status(200).send('OK');
-            }
-          }
-
           // Validar precio del evento contra el monto pagado
-          const eventDoc = await db.collection('events').doc(eventId).get();
+          const eventRef = db.collection('events').doc(eventId);
+          const eventDoc = await eventRef.get();
           if (eventDoc.exists) {
             const eventData = eventDoc.data();
             const expectedAmount = Math.round(Number(eventData.price || 0) * 100);
@@ -99,39 +86,52 @@ module.exports = async function handler(req, res) {
             }
           }
 
-          // 1. Guardar registro de transacción
-          await db.collection('transactions').doc(tx.id).set({
-            transactionId: tx.id,
-            uid,
-            eventId,
-            reference,
-            amountInCents: tx.amount_in_cents,
-            currency: tx.currency,
-            status: tx.status,
-            paymentMethodType: tx.payment_method_type,
-            processedAt: adminFirestoreTimestamp(db)
-          });
+          // Idempotencia atómica: verificar y registrar transactions/{tx.id} en la misma transacción
+          const txRef = db.collection('transactions').doc(String(tx.id));
+          const userRef = db.collection('users').doc(uid);
+          const alreadyProcessed = await db.runTransaction(async (t) => {
+            const existingTx = await t.get(txRef);
+            if (existingTx.exists) {
+              return true;
+            }
+            const evSnap = await t.get(eventRef);
 
-          // 2. Marcar al usuario con ticket
-          await db.collection('users').doc(uid).update({
-            hasTicket: true,
-            activeEventId: eventId,
-            paymentMethod: 'wompi',
-            paymentPending: false
-          });
+            // 1. Guardar registro de transacción
+            t.set(txRef, {
+              transactionId: tx.id,
+              uid,
+              eventId,
+              reference,
+              amountInCents: tx.amount_in_cents,
+              currency: tx.currency,
+              status: tx.status,
+              paymentMethodType: tx.payment_method_type,
+              processedAt: adminFirestoreTimestamp(db)
+            });
 
-          // 3. Añadirlo a los participantes del evento
-          const eventRef = db.collection('events').doc(eventId);
-          await db.runTransaction(async (t) => {
-            const doc = await t.get(eventRef);
-            if (doc.exists) {
-              const participants = doc.data().participants || [];
+            // 2. Marcar al usuario con ticket
+            t.update(userRef, {
+              hasTicket: true,
+              activeEventId: eventId,
+              paymentMethod: 'wompi',
+              paymentPending: false
+            });
+
+            // 3. Añadirlo a los participantes del evento
+            if (evSnap.exists) {
+              const participants = evSnap.data().participants || [];
               if (!participants.includes(uid)) {
                 participants.push(uid);
                 t.update(eventRef, { participants });
               }
             }
+            return false;
           });
+
+          if (alreadyProcessed) {
+            console.log(`✓ Wompi: tx ${tx.id} ya procesado; respuesta 200 sin duplicar.`);
+            return res.status(200).send('OK');
+          }
 
           console.log(`✓ User ${uid} approved and activated for event ${eventId}`);
         }

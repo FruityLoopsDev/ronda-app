@@ -22,6 +22,7 @@
     "emulator:status": "node scripts/firebase-emulator.cjs status",
     "emulator:stop": "node scripts/firebase-emulator.cjs stop",
     "emulator:start": "firebase emulators:start --only firestore,auth,hosting",
+    "emulator:seed": "node scripts/seed-emulator-users.cjs",
     "commit": "node scripts/git-lean-commit.cjs",
     "test:kyc-review": "node test/test-kyc-review-contract.cjs",
     "test:kyc-emulator": "node test/test-kyc-review-emulator.mjs"

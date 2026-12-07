@@ -10,9 +10,9 @@ export const APP_COPYRIGHT = 'RONDA System © 2026';
 export const APP_MADE_IN = 'Hecho por amor ❤️ a Colombia';
 
 // Métricas de Ingeniería y Control de Versiones (Auditable)
-export const APP_COMMIT_COUNT = 195;
+export const APP_COMMIT_COUNT = 198;
 export const APP_UNIQUE_DEV_DAYS = 26;
 export const APP_CALENDAR_DAYS = 106;
-export const APP_DEV_HOURS = 439;
+export const APP_DEV_HOURS = 443;
 export const APP_FIRST_COMMIT = '2026-08-23';
 export const APP_LAST_COMMIT = '2026-12-06';
