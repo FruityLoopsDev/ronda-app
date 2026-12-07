@@ -68,7 +68,11 @@ service cloud.firestore {
     function validClientVerificationAndPayment() {
       let changed = resource != null ? request.resource.data.diff(resource.data).affectedKeys() : request.resource.data.keys();
       // El cliente no puede auto-otorgarse isVerified, trustTier ni verifications completas.
-      let noSensitiveVerification = !changed.hasAny(['isVerified', 'trustTier', 'verifications']);
+      // Tampoco puede falsificar la trazabilidad de la decisión del operador.
+      let noSensitiveVerification = !changed.hasAny([
+        'isVerified', 'trustTier', 'verifications',
+        'verificationReviewedAt', 'verificationReviewedBy', 'verificationNotes'
+      ]);
       // Pago manual: solo puede marcar pendiente con Nequi, nunca otorgarse ticket.
       let okPayPending = !changed.hasAny(['paymentPending']) || request.resource.data.get('paymentPending', false) == true;
       let okPayMethod = !changed.hasAny(['paymentMethod']) || request.resource.data.get('paymentMethod', '') == 'nequi';
@@ -78,18 +82,20 @@ service cloud.firestore {
     // KYC: los flags manuales del perfil deben vincularse a una revisión propia pendiente.
     function validClientManualReviewState() {
       let changed = resource != null ? request.resource.data.diff(resource.data).affectedKeys() : request.resource.data.keys();
-      let reviewId = request.resource.data.get('kycReviewId', resource.data.get('kycReviewId', ''));
-      let reviewPath = /databases/$(database)/documents/kycReviews/$(reviewId);
-      let linkedPendingReview = reviewId is string
-        && reviewId.size() > 0
-        && exists(reviewPath)
-        && get(reviewPath).data.get('userId', '') == request.auth.uid
-        && get(reviewPath).data.get('status', '') == 'pending';
+      let prevReviewId = resource != null ? resource.data.get('kycReviewId', '') : '';
+      let prevPending = resource != null ? resource.data.get('isPendingManualReview', false) : false;
+      let prevStatus = resource != null ? resource.data.get('kycStatus', '') : '';
+      let reviewId = request.resource.data.get('kycReviewId', prevReviewId);
+      let linkedPendingReview = (reviewId is string && reviewId.size() > 0)
+        ? (exists(/databases/$(database)/documents/kycReviews/$(reviewId))
+            && get(/databases/$(database)/documents/kycReviews/$(reviewId)).data.get('userId', '') == request.auth.uid
+            && get(/databases/$(database)/documents/kycReviews/$(reviewId)).data.get('status', '') == 'pending')
+        : false;
       let pendingState = linkedPendingReview
-        && request.resource.data.get('isPendingManualReview', resource.data.get('isPendingManualReview', false)) == true
-        && request.resource.data.get('kycStatus', resource.data.get('kycStatus', '')) in ['pending', 'pending_manual'];
+        && request.resource.data.get('isPendingManualReview', prevPending) == true
+        && request.resource.data.get('kycStatus', prevStatus) in ['pending', 'pending_manual'];
       let clearState = request.resource.data.get('isPendingManualReview', false) == false
-        && request.resource.data.get('kycStatus', resource.data.get('kycStatus', '')) in ['unverified', 'rejected']
+        && request.resource.data.get('kycStatus', prevStatus) in ['unverified', 'not_started', 'rejected', 'needs_info']
         && request.resource.data.get('kycReviewId', '') == '';
       return !changed.hasAny(['isPendingManualReview', 'kycStatus', 'kycReviewId']) || pendingState || clearState;
     }
@@ -112,8 +118,25 @@ service cloud.firestore {
     function validKycReviewCreate() {
       let data = request.resource.data;
       let images = data.get('imageUrls', {});
+      let method = data.get('method', 'biometric_selfie');
+      let nonBiometricImagesOk = images is map
+        && (
+          images.keys().size() == 0
+          || (
+            images.keys().hasOnly(['selfie', 'docFront'])
+            && images.get('selfie', '') == ''
+            && images.get('docFront', '') == ''
+          )
+        );
+      let validMethodAndEvidence = (
+        method == 'biometric_selfie' && validKycReviewImages(images)
+      ) || (
+        method in ['in_person_id', 'host_validation', 'linkedin_review', 'professional_manual', 'biometric_local_precheck']
+        && nonBiometricImagesOk
+        && (!data.keys().hasAny(['submittedInfo']) || (data.submittedInfo is string && data.submittedInfo.size() <= 500))
+      );
       return data.keys().hasOnly([
-          'uid', 'userId', 'reason', 'status', 'imageUrls',
+          'uid', 'userId', 'reason', 'status', 'imageUrls', 'method', 'submittedInfo',
           'distance', 'threshold', 'ocrText', 'ocrHits',
           'livenessPassed', 'baselineEar', 'minEarObserved', 'dropRatio',
           'userName', 'userEmail', 'registeredBirthDate', 'reasonsForManual',
@@ -125,7 +148,7 @@ service cloud.firestore {
         && data.status == 'pending'
         && data.reason is string
         && data.reason.size() <= 120
-        && validKycReviewImages(images);
+        && validMethodAndEvidence;
     }
 
     // --- Usuarios ---
@@ -144,10 +167,11 @@ service cloud.firestore {
                             && request.resource.data.get('trustTier', 0) == 0
                             && request.resource.data.get('isVerified', false) == false
                             && !request.resource.data.keys().hasAny([
-                              'nfts', 'wallet_address', 'matches', 'verifications'
+                              'nfts', 'wallet_address', 'matches', 'verifications',
+                              'verificationReviewedAt', 'verificationReviewedBy', 'verificationNotes'
                             ])
                             && request.resource.data.get('isPendingManualReview', false) == false
-                            && request.resource.data.get('kycStatus', 'unverified') == 'unverified'
+                            && request.resource.data.get('kycStatus', 'unverified') in ['unverified', 'not_started']
                             && !request.resource.data.keys().hasAny(['kycReviewId']))
                           || isMasterAdmin()
                         )
@@ -156,11 +180,12 @@ service cloud.firestore {
 
       // Actualización: el propio usuario sin poder escalar su rol ni auto-otorgarse
       // ticket. El staff/admin puede actualizar para check-in, matches y emisión de certificados ($0 sin Cloud Functions).
-      allow update: if request.auth != null && (
+      allow update: if request.auth != null && resource != null && (
         isSuperAdmin()
         || (request.auth.uid == userId
           && request.resource.data.get('role', resource.data.get('role', 'client')) == resource.data.get('role', 'client')
           && request.resource.data.get('hasTicket', false) == resource.data.get('hasTicket', false)
+          && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['email']) || ('email' in request.auth.token && request.resource.data.get('email', '') == request.auth.token.email))
           && !clientTouchedSensitive()
           && validClientVerificationAndPayment()
           && validClientManualReviewState())
@@ -191,9 +216,9 @@ service cloud.firestore {
       }
     }
 
-    // --- Eventos / Salas ---
+    // --- Eventos / Salas (Catálogo público explorable por visitantes y usuarios; escritura solo staff) ---
     match /events/{eventId} {
-      allow read: if request.auth != null;
+      allow read: if true;
       allow create: if isSuperAdmin() || (
         isAdmin() && isVenueStaff(request.resource.data.get('venueId', ''))
       );
@@ -460,6 +485,12 @@ service cloud.firestore {
       allow read: if isSuperAdmin() || (isAdmin() && isVenueStaff(resource.data.venueId));
       allow create: if isSuperAdmin() || (isAdmin() && isVenueStaff(request.resource.data.venueId));
       allow update, delete: if isSuperAdmin();
+    }
+
+    // --- Configuración global del operador (métodos de verificación y políticas de admisión) ---
+    match /platform_settings/{settingId} {
+      allow read: if true;
+      allow write: if isSuperAdmin();
     }
 
     // --- Métricas públicas de plataforma (contador de visitas anónimo) ---

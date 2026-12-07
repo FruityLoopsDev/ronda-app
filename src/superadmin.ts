@@ -514,6 +514,7 @@ export class SuperAdminController {
     const reviewedMenuEvents = events.filter(e =>
       e.menu?.pendingProposal?.status === 'approved' || e.menu?.pendingProposal?.status === 'rejected'
     );
+    const pendingNightProposals = events.filter(e => e.status === 'pending_approval');
 
     stage.innerHTML = `
       <div style="display:flex; flex-direction:column; gap:20px;">
@@ -536,6 +537,8 @@ export class SuperAdminController {
         </div>
 
         ${this.renderPendingMenuProposalsHtml(pendingMenuEvents, reviewedMenuEvents)}
+
+        ${this.renderPendingNightProposalsHtml(pendingNightProposals)}
 
         <div style="background:rgba(20,15,26,0.8); border:1px solid var(--linea); border-radius:16px; padding:22px;">
           <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px; flex-wrap:wrap; gap:10px;">
@@ -570,6 +573,7 @@ export class SuperAdminController {
     `;
 
     this.attachPendingMenuListeners(stage, pendingMenuEvents);
+    this.attachPendingNightProposalsListeners(stage, pendingNightProposals);
 
     document.getElementById('sa-btn-new-event')?.addEventListener('click', async () => {
       await RondaDialog.alert({
@@ -926,6 +930,111 @@ export class SuperAdminController {
           message: 'El bar verá el motivo del rechazo en su consola.',
           icon: 'ℹ️'
         });
+        await this.renderEventsSection(stage);
+      });
+    });
+  }
+
+  private renderPendingNightProposalsHtml(pending: RondaEvent[]): string {
+    if (pending.length === 0) return '';
+    const cards = pending.map((ev) => {
+      const tables = ev.tables || ev.tablesCount || 0;
+      const capacity = ev.capacity ?? tables * 2;
+      const day = ev.dayDate || ev.scheduledAt || 'Fecha por confirmar';
+      const readable = day ? new Date(day).toLocaleString('es-CO', { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—';
+      return `
+        <div style="background:rgba(240,168,48,0.10); border:1px solid rgba(240,168,48,0.35); border-radius:14px; padding:16px 18px; display:flex; flex-direction:column; gap:10px;">
+          <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:10px; flex-wrap:wrap;">
+            <div>
+              <b style="font-size:13px; color:var(--papel); display:block;">${escapeHtml(ev.name || 'Sin nombre')}</b>
+              <span style="font-size:11.5px; color:var(--humo);">${escapeHtml(ev.venueName || 'Local asignado')} · ${escapeHtml(readable)}</span>
+            </div>
+            <span style="font-size:10.5px; color:var(--luz); background:rgba(240,168,48,0.18); color:#0e0a12; padding:4px 10px; border-radius:999px; font-weight:700; font-family:var(--font-mono); text-transform:uppercase;">pending approval</span>
+          </div>
+          <div style="font-size:12px; color:var(--papel); font-family:var(--font-mono); gap:8px; display:flex; flex-wrap:wrap;">
+            <span>🪑 ${tables} mesas · ${capacity} cupo</span>
+            <span>👤 por ${escapeHtml(ev.proposedByName || ev.proposedBy || 'anfitrión')}</span>
+            ${ev.proposedAt ? `<span>🕐 ${new Date(ev.proposedAt).toLocaleString('es-CO', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</span>` : ''}
+          </div>
+          ${ev.proposalNotes ? `<div style="font-size:11.5px; color:var(--humo); font-style:italic; border-top:1px solid rgba(240,168,48,0.2); padding-top:8px; margin-top:4px;">${escapeHtml(ev.proposalNotes)}</div>` : ''}
+          <div style="display:flex; gap:10px; margin-top:6px;">
+            <button type="button" class="btn sa-btn-approve-night" data-event-id="${escapeHtml(ev.id)}" style="background:rgba(121,211,172,0.12); border:1px solid rgba(121,211,172,0.4); color:#79D3AC; font-size:11.5px; font-weight:700; padding:8px 14px; border-radius:8px; cursor:pointer;">✓ Aprobar y Habilitar</button>
+            <button type="button" class="btn sa-btn-reject-night" data-event-id="${escapeHtml(ev.id)}" style="background:rgba(239,68,68,0.12); border:1px solid rgba(239,68,68,0.35); color:#f87171; font-size:11.5px; font-weight:700; padding:8px 14px; border-radius:8px; cursor:pointer;">✕ Rechazar</button>
+          </div>
+        </div>
+      `;
+    }).join('');
+    return `
+      <div style="background:rgba(20,15,26,0.8); border:1px solid rgba(240,168,48,0.4); border-radius:16px; padding:22px; margin-bottom:14px;">
+        <h4 style="font-family:var(--font-display); font-size:16px; color:var(--luz); margin:0 0 14px; display:flex; align-items:center; gap:8px;">📅 Solicitudes de Nuevas Noches (${pending.length})</h4>
+        <div style="display:flex; flex-direction:column; gap:10px;">${cards}</div>
+      </div>
+    `;
+  }
+
+  private async attachPendingNightProposalsListeners(stage: HTMLElement, pending: RondaEvent[]) {
+    const reviewer = this.currentUser?.email || this.currentUser?.uid || 'superadmin';
+
+    stage.querySelectorAll('.sa-btn-approve-night').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const eventId = btn.getAttribute('data-event-id');
+        const ev = pending.find((e) => e.id === eventId);
+        if (!ev) return;
+
+        const priceInput = await RondaDialog.prompt({
+          title: 'Aprobar y Habilitar Noche',
+          message: 'Confirma el precio de entrada (COP) para esta noche:',
+          icon: '✅',
+          placeholder: '55000',
+          inputType: 'text',
+          defaultValue: String(ev.price ?? 55000),
+          confirmText: '✓ Aprobar y Habilitar',
+          cancelText: 'Cancelar'
+        });
+        if (priceInput === null) return;
+        const price = Math.max(0, parseInt(priceInput.replace(/[^0-9]/g, ''), 10) || 55000);
+
+        const now = new Date().toISOString();
+        const updated: RondaEvent = {
+          ...ev,
+          status: 'upcoming',
+          price,
+          priceFormatted: `$${price.toLocaleString('es-CO')} COP`,
+          approvedAt: now,
+          approvedBy: reviewer
+        };
+        await DB.saveEvent(updated);
+        await RondaDialog.alert({ title: 'Noche Habilitada', message: 'La propuesta fue aprobada y la noche quedó programada.', icon: '✅' });
+        await this.renderEventsSection(stage);
+      });
+    });
+
+    stage.querySelectorAll('.sa-btn-reject-night').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const eventId = btn.getAttribute('data-event-id');
+        const ev = pending.find((e) => e.id === eventId);
+        if (!ev) return;
+
+        const reason = await RondaDialog.prompt({
+          title: 'Rechazar Propuesta de Noche',
+          message: 'Indica el motivo del rechazo:',
+          icon: '⚠️',
+          placeholder: 'Ej. Fecha no disponible o aforo insuficiente',
+          confirmText: '✕ Confirmar Rechazo',
+          cancelText: 'Volver'
+        });
+        if (reason === null) return;
+
+        const now = new Date().toISOString();
+        const updated: RondaEvent = {
+          ...ev,
+          status: 'rejected',
+          rejectedReason: reason.trim() || 'No autorizado por Superadmin.',
+          reviewedAt: now,
+          reviewedBy: reviewer
+        };
+        await DB.saveEvent(updated);
+        await RondaDialog.alert({ title: 'Propuesta Rechazada', message: 'El anfitrión verá el motivo en su consola.', icon: 'ℹ️' });
         await this.renderEventsSection(stage);
       });
     });

@@ -68,16 +68,21 @@ export interface User {
   ageRangePreference?: { min: number; max: number };
   isVerified?: boolean;
   isPendingManualReview?: boolean;
-  kycStatus?: 'unverified' | 'pending' | 'pending_manual' | 'approved' | 'rejected';
+  kycStatus?: 'not_started' | 'unverified' | 'pending' | 'pending_manual' | 'approved' | 'rejected' | 'needs_info';
   kycReviewId?: string;
+  verificationMethod?: string;
+  verificationNotes?: string;
+  verificationReviewedAt?: string;
+  verificationReviewedBy?: string;
   faceVerified?: boolean;
   trustTier?: 0 | 1 | 2 | 3;
   verifications?: {
     identity?: {
-      method: 'face_kyc' | 'linkedin_persona' | 'manual_admin';
+      method: string;
       verifiedAt: string;
       confidenceScore?: number;
       reviewerUid?: string;
+      notes?: string;
     };
     professional?: {
       method: 'linkedin_oauth' | 'corporate_email' | 'professional_card' | 'rut' | 'portfolio' | 'referral';
@@ -232,6 +237,16 @@ export interface RondaEvent {
   price?: number;
   priceFormatted?: string;
   dayDate?: string;
+  zone?: string;
+  venueAddress?: string;
+  mapsUrl?: string;
+  timeRange?: string;
+  ageRange?: string;
+  verificationPolicy?: {
+    requirement: 'not_required' | 'at_door' | 'required_before_booking';
+    allowedMethods: string[];
+    instructions?: string;
+  };
   roundEndsAt?: number; // Timestamp (epoch ms) de fin de ronda activa
   menu?: NightMenu;    // Carta de la noche (cócteles de cortesía + precio)
   cancelledAt?: string;
@@ -239,6 +254,17 @@ export interface RondaEvent {
   cancelledByRole?: 'admin' | 'superadmin';
   cancellationReason?: string;
   affectedBookingsCount?: number;
+  // Flujo de propuesta de nueva noche (Host Admin -> Superadmin)
+  scheduledAt?: string;
+  proposedBy?: string;
+  proposedByName?: string;
+  proposedAt?: string;
+  proposalNotes?: string;
+  approvedAt?: string;
+  approvedBy?: string;
+  rejectedReason?: string;
+  reviewedAt?: string;
+  reviewedBy?: string;
 }
 
 export interface NightClosing {
@@ -580,6 +606,7 @@ export function cleanFirestoreData(obj: any): any {
  */
 export const CLIENT_ALLOWED_USER_FIELDS: (keyof User)[] = [
   'name',
+  'email',
   'username',
   'age',
   'birthDate',
@@ -595,6 +622,7 @@ export const CLIENT_ALLOWED_USER_FIELDS: (keyof User)[] = [
   'linkedinHeadline',
   'linkedinVerified',
   'linkedinVerifiedAt',
+  'profession',
   'safeword',
   'privacySettings',
   'legalConsents',
@@ -611,6 +639,8 @@ export const CLIENT_ALLOWED_USER_FIELDS: (keyof User)[] = [
   'paymentMethod',
   'emergencyContact',
   'kycStatus',
+  'kycReviewId',
+  'verificationMethod',
   'isPendingManualReview'
 ];
 
@@ -661,17 +691,42 @@ export class DatabaseInterface {
     try {
       await updateDoc(docRef, rawPatch);
     } catch (err: any) {
-      // Fallback en caso de que el documento aún no exista en Firestore (NOT_FOUND)
-      if (err?.code === 'not-found' || String(err?.message || '').includes('No document to update')) {
-        const safeFields: Record<string, any> = {};
-        for (const k of Object.keys(fields)) {
-          if (CLIENT_ALLOWED_USER_FIELDS.includes(k as any)) safeFields[k] = (fields as Record<string, any>)[k];
+      // Si el documento users/{uid} aún no existe en Firestore, `allow update` devuelve
+      // `permission-denied` (por `resource != null`) o `not-found`. Verificamos existencia
+      // real y creamos el perfil inicial conforme a las reglas antes de rendirnos.
+      const code = String(err?.code || '');
+      const msg = String(err?.message || '');
+      const maybeMissing = code === 'not-found'
+        || code === 'permission-denied'
+        || msg.includes('No document to update');
+      if (maybeMissing) {
+        const existingSnap = await getDoc(docRef).catch(() => null);
+        if (existingSnap && !existingSnap.exists()) {
+          const safeFields: Record<string, any> = {};
+          for (const k of Object.keys(fields)) {
+            if (k === 'kycReviewId' || k === 'isPendingManualReview' || k === 'kycStatus') continue;
+            if (CLIENT_ALLOWED_USER_FIELDS.includes(k as any)) {
+              safeFields[k] = (fields as Record<string, any>)[k];
+            }
+          }
+          const authEmail = RondaServices.auth?.currentUser?.email;
+          if (authEmail) safeFields.email = authEmail;
+          const fallbackData = cleanFirestoreData({
+            uid,
+            role: 'client',
+            hasTicket: false,
+            trustTier: 0,
+            isVerified: false,
+            isPendingManualReview: false,
+            kycStatus: 'not_started',
+            createdAt: new Date().toISOString(),
+            ...safeFields
+          });
+          await setDoc(docRef, fallbackData);
+          return;
         }
-        const fallbackData = cleanFirestoreData({ uid, role: 'client', ...safeFields });
-        await setDoc(docRef, fallbackData, { merge: true });
-      } else {
-        throw err;
       }
+      throw err;
     }
   }
 

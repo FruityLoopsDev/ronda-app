@@ -1,12 +1,21 @@
 import { DB } from './db.js';
 import { Auth } from './auth.js';
 
-import { downloadICSFile } from './utils.js';
+import { downloadICSFile, escapeHtml } from './utils.js';
 import { RondaDialog } from './dialog.js';
 import { Payment } from './payment.js';
 import { PrivacyPolicy } from './privacy-policy.js';
 import notifications from './notifications.js';
 import QRCode from 'qrcode';
+import {
+  VERIFICATION_METHOD_CATALOG,
+  DEFAULT_OPERATOR_VERIFICATION_POLICY,
+  loadOperatorVerificationPolicy,
+  evaluateEventAdmission,
+  getRequirementLabel,
+  getCanonicalVerificationState,
+  type VerificationPolicy
+} from './verification-config.js';
 // client.ts: Lógica del Cliente, Eventos, Carta de Tragos Bartender/Sommelier, Chat Temporal Seguro con Autodestrucción Misión Imposible
 
 export interface DrinkOption {
@@ -20,6 +29,8 @@ export interface DrinkOption {
 
 export interface RondaEvent {
   id: string;
+  name?: string;
+  zone?: string;
   venueName: string;
   venueAddress: string;
   mapsUrl: string;
@@ -48,6 +59,7 @@ export interface RondaEvent {
   neededText: string;
   tableNumber: string;
   bookingCode: string;
+  verificationPolicy?: VerificationPolicy;
 }
 
 export let RONDA_EVENTS: RondaEvent[] = [];
@@ -61,6 +73,13 @@ class ClientAppService {
   timerInterval: any = null;
   countdownInterval: any = null;
   chatMessages: { id: string; sender: 'me' | 'partner'; text: string; time: string; timestamp: number }[] = [];
+  eventsLoaded = false;
+  eventsLoading = false;
+  private eventsPromise: Promise<void> | null = null;
+  operatorPolicy: VerificationPolicy = DEFAULT_OPERATOR_VERIFICATION_POLICY;
+  filterZone = 'all';
+  filterStatus: 'all' | 'available' | 'waitlist' = 'all';
+  searchQuery = '';
 
   getMyCurrentMatch(user: any = Auth.currentUser) {
     if (!this.currentEvent?.activeMatches || !user) return null;
@@ -88,6 +107,36 @@ class ClientAppService {
   setupModalListeners() {
     document.getElementById('btn-event-detail-close')?.addEventListener('click', () => {
       this.closeEventModal();
+    });
+
+    document.getElementById('btn-continue-exploring-events')?.addEventListener('click', () => {
+      this.closeEventModal();
+    });
+
+    // Filtros interactivos del catálogo de eventos
+    const searchInput = document.getElementById('catalog-search-input') as HTMLInputElement | null;
+    searchInput?.addEventListener('input', () => {
+      this.searchQuery = searchInput.value.trim().toLowerCase();
+      this.renderDiscoveryFeed();
+    });
+
+    const statusSelect = document.getElementById('catalog-filter-status') as HTMLSelectElement | null;
+    statusSelect?.addEventListener('change', () => {
+      this.filterStatus = (statusSelect.value as 'all' | 'available' | 'waitlist') || 'all';
+      this.renderDiscoveryFeed();
+    });
+
+    document.querySelectorAll('.catalog-zone-pill').forEach((pill) => {
+      pill.addEventListener('click', () => {
+        const zone = pill.getAttribute('data-zone') || 'all';
+        this.filterZone = zone;
+        document.querySelectorAll('.catalog-zone-pill').forEach((p) => {
+          p.className = p.getAttribute('data-zone') === zone
+            ? 'chip ambar catalog-zone-pill'
+            : 'chip gris catalog-zone-pill';
+        });
+        this.renderDiscoveryFeed();
+      });
     });
 
     document.getElementById('btn-manage-reservations-close')?.addEventListener('click', () => {
@@ -393,8 +442,28 @@ class ClientAppService {
     });
   }
 
+  async ensureEventsLoaded(force = false): Promise<void> {
+    if (this.eventsLoaded && !force) return;
+    if (this.eventsPromise && !force) return this.eventsPromise;
+    this.eventsLoading = true;
+    this.eventsPromise = (async () => {
+      try {
+        const [, policy] = await Promise.all([
+          this.loadEvents(),
+          loadOperatorVerificationPolicy(force)
+        ]);
+        this.operatorPolicy = policy;
+        this.eventsLoaded = true;
+      } finally {
+        this.eventsLoading = false;
+        this.eventsPromise = null;
+      }
+    })();
+    return this.eventsPromise;
+  }
+
   async init() {
-    await this.loadEvents();
+    await this.ensureEventsLoaded();
     const user = Auth.currentUser;
     if (user) {
       this.initClientDashboard(user);
@@ -407,7 +476,6 @@ class ClientAppService {
     try {
       const dynamicEvents = await DB.getUpcomingEvents();
       if (dynamicEvents && dynamicEvents.length > 0) {
-        // Merge with template data in RONDA_EVENTS or add new ones
         dynamicEvents.forEach(dbEvt => {
           const menuCocktails = Array.isArray(dbEvt.menu?.cocktails) && dbEvt.menu.cocktails.length > 0
             ? dbEvt.menu.cocktails
@@ -423,9 +491,21 @@ class ClientAppService {
               }))
             : null;
 
+          const participantsCount = Array.isArray(dbEvt.participants) ? dbEvt.participants.length : 0;
+          const tablesCount = Number(dbEvt.tables || dbEvt.tablesCount || 10);
+          const capacity = Number(dbEvt.capacity || tablesCount * 2);
+          const remaining = Math.max(0, capacity - participantsCount);
+          const isFull = dbEvt.status === 'lleno' || (capacity > 0 && remaining === 0);
+          const isScarce = !isFull && remaining <= 6;
+          const computedStatus: 'escaso' | 'ok' | 'lleno' = isFull ? 'lleno' : (isScarce ? 'escaso' : 'ok');
+          const pct1 = capacity > 0 ? Math.min(100, Math.max(18, Math.round((participantsCount / capacity) * 100))) : 50;
+
           const existing = RONDA_EVENTS.find(e => e.id === dbEvt.id);
           if (existing) {
             Object.assign(existing, dbEvt);
+            existing.status = computedStatus;
+            existing.statusLabel = isFull ? 'Lista de espera' : (isScarce ? `Últimos ${remaining} cupos` : 'Cupos disponibles');
+            existing.chipClass = isFull ? 'gris' : (isScarce ? 'ambar' : 'verde');
             if (mappedMenuOptions) {
               existing.drinkOptions = mappedMenuOptions;
               existing.cocktailIncluded = mappedMenuOptions[0].name;
@@ -435,7 +515,6 @@ class ClientAppService {
               existing.priceFormatted = `$${dbEvt.price.toLocaleString('es-CO')}`;
             }
           } else {
-            // New event created by host
             const fallbackOptions: DrinkOption[] = [{
               id: 'opt-generic',
               name: 'Cóctel de la Casa',
@@ -445,30 +524,38 @@ class ClientAppService {
               img: '/assets/coctel-negroni.svg'
             }];
             const drinkOptions = mappedMenuOptions || fallbackOptions;
+            const zoneLabel = dbEvt.zone || 'Zona G · Bogotá';
             RONDA_EVENTS.push({
               ...dbEvt,
-              venueAddress: 'Dirección por confirmar',
-              mapsUrl: '#',
-              timeRange: '20:00 a 21:45',
-              roundsInfo: `${dbEvt.tables || 8} mesas · Rotación en vivo`,
-              ageRange: 'Todas las edades',
-              drinkMenuTitle: '🍸 CARTA DE AUTOR',
+              zone: zoneLabel,
+              venueName: dbEvt.venueName || dbEvt.name || 'Local Aliado RONDA',
+              venueAddress: dbEvt.venueAddress || `${zoneLabel} (ubicación exacta confirmada en tu pase)`,
+              mapsUrl: dbEvt.mapsUrl || 'https://maps.google.com/?q=Bogota+Zona+G',
+              dayDate: dbEvt.dayDate || 'Próxima Noche · 20:00',
+              timeRange: dbEvt.timeRange || '20:00 a 21:45',
+              roundsInfo: dbEvt.roundsInfo || `${tablesCount} mesas · 9 citas de 6 min`,
+              ageRange: dbEvt.ageRange || '25–38 años',
+              drinkMenuTitle: '🍸 CARTA DE AUTOR INCLUIDA',
               drinkOptions,
               cocktailIncluded: drinkOptions[0].name,
               cocktailDesc: drinkOptions[0].desc,
               cocktailImg: '/assets/coctel-negroni.svg',
-              hostTips: ['👔 Dress Code: Casual elegante.', '⏰ Llegada: 15 mins antes.'],
-              priceFormatted: `$${(dbEvt.price || 45000).toLocaleString('es-CO')}`,
-              priceSub: 'Cupos limitados',
-              statusLabel: 'Disponible',
-              chipClass: 'verde',
-              balanceTag: 'Nuevos cupos',
-              balancePercent1: 50,
-              balancePercent2: 50,
-              registeredText: 'Apuntados',
-              neededText: 'Faltan cupos',
+              hostTips: Array.isArray(dbEvt.hostTips) && dbEvt.hostTips.length > 0
+                ? dbEvt.hostTips
+                : ['👔 Dress Code: Casual elegante.', '⏰ Llegada: 15 minutos antes de las 20:00.'],
+              price: Number(dbEvt.price || 55000),
+              priceFormatted: `$${Number(dbEvt.price || 55000).toLocaleString('es-CO')}`,
+              priceSub: isFull ? 'Lista de espera prioritaria' : `${remaining} cupos disponibles`,
+              status: computedStatus,
+              statusLabel: isFull ? 'Lista de espera' : (isScarce ? `Últimos ${remaining} cupos` : 'Cupos disponibles'),
+              chipClass: isFull ? 'gris' : (isScarce ? 'ambar' : 'verde'),
+              balanceTag: 'Equilibrio 1:1 activo',
+              balancePercent1: pct1,
+              balancePercent2: 100 - pct1,
+              registeredText: `${participantsCount} confirmados`,
+              neededText: isFull ? 'Aforo completo' : `${remaining} cupos libres`,
               tableNumber: '01',
-              bookingCode: '#RND-NEW'
+              bookingCode: `#RND-${String(dbEvt.id).slice(-4).toUpperCase()}`
             } as unknown as RondaEvent);
           }
         });
@@ -509,206 +596,47 @@ class ClientAppService {
     const container = document.getElementById('onboarding-passport-container');
     if (!container) return;
 
+    // Visitante anónimo: no mostrar banners ni pedir datos durante la exploración
     if (!user) {
       container.innerHTML = '';
       container.style.display = 'none';
       return;
     }
 
-    // Evaluación de las 4 Misiones del Challenge
-    const m1_basic = Boolean(user.name && user.name.trim() !== '' && user.name !== 'Usuario RONDA' && user.age && user.age >= 18);
-    const m2_drink = Boolean(user.favoriteCocktail || (user.preferredZones && user.preferredZones.length > 0));
-    const m3_identity = Boolean(user.isVerified || (user.trustTier && user.trustTier >= 1));
-    const m4_linkedin = Boolean(user.linkedinVerified || user.linkedinUrl);
-
-    let completedCount = 0;
-    if (m1_basic) completedCount++;
-    if (m2_drink) completedCount++;
-    if (m3_identity) completedCount++;
-
-    const percent = Math.round((completedCount / 3) * 100);
-    const isAllComplete = completedCount === 3;
+    const verif = getCanonicalVerificationState(user);
+    const hasPreferences = Boolean(user.favoriteCocktail || (user.preferredZones && user.preferredZones.length > 0));
 
     container.style.display = 'block';
-
-    if (isAllComplete) {
-      container.innerHTML = `
-        <div style="background: linear-gradient(135deg, rgba(46,107,84,0.18), rgba(22,16,27,0.92)); border: 1.5px solid var(--botella); border-radius: 16px; padding: 14px 18px; display: flex; justify-content: space-between; align-items: center; gap: 12px; box-shadow: 0 4px 20px rgba(0,0,0,0.3);">
-          <div style="display: flex; align-items: center; gap: 12px;">
-            <span style="font-size: 26px;">🥂</span>
-            <div>
-              <b style="font-family: var(--font-display); font-size: 15px; color: var(--papel); display: block; margin-bottom: 2px;">
-                ¡Tu Pasaporte está 100% Activo!
-              </b>
-              <span style="font-size: 11.5px; color: #79D3AC; font-family: var(--font-mono);">
-                Identidad verificada · Copa de autor desbloqueada en barras aliadas
-              </span>
-            </div>
+    container.innerHTML = `
+      <div style="background: rgba(28,19,36,0.85); border: 1px solid var(--linea); border-radius: 14px; padding: 12px 14px; display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap;">
+        <div style="min-width: 180px; flex: 1;">
+          <div style="display: flex; align-items: center; gap: 7px; flex-wrap: wrap; margin-bottom: 3px;">
+            <b style="font-size: 13px; color: var(--papel);">Hola, ${escapeHtml((user.name || 'Invitado').split(' ')[0])}</b>
+            <span class="chip ${verif.chipClass}" style="font-size: 9.5px; padding: 2px 8px;">🛡️ ${escapeHtml(verif.label)}</span>
           </div>
-          <span class="chip verde" style="font-size: 10px; padding: 4px 10px; font-weight: 700; white-space: nowrap;">
-            Acceso Total ✓
+          <span style="font-size: 11px; color: var(--humo); display: block; line-height: 1.35;">
+            ${escapeHtml(verif.state === 'approved' ? (hasPreferences ? `Preferencias activas · ${user.favoriteCocktail || user.preferredZones?.[0]}` : 'Identidad aprobada · Personaliza tu trago favorito en Perfil') : verif.description)}
           </span>
         </div>
-      `;
-      return;
-    }
-
-    let subtitle = "Estás a un paso de sentarte en tu primera mesa secreta.";
-    if (!m1_basic) {
-      subtitle = "Comencemos por lo esencial: tu nombre y edad para recibirte en la sala.";
-    } else if (!m2_drink) {
-      subtitle = "Tu primera copa va por la casa. Elige qué trago te serviremos al sonar la campana.";
-    } else if (!m3_identity) {
-      subtitle = "Cero perfiles falsos. Tu selfie de 15 segundos desbloquea los bares de la semana.";
-    }
-
-    container.innerHTML = `
-      <div style="background: linear-gradient(135deg, rgba(34,24,38,0.95), rgba(22,16,27,0.98)); border: 1.5px solid rgba(240,168,48,0.35); border-radius: 18px; padding: 18px 16px; box-shadow: 0 10px 30px rgba(0,0,0,0.45), inset 0 0 20px rgba(240,168,48,0.04);">
-        
-        <!-- Header con progreso -->
-        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
-          <div style="display: flex; align-items: center; gap: 6px;">
-            <span style="font-size: 16px;">🎟️</span>
-            <span style="font-family: var(--font-mono); font-size: 11px; letter-spacing: 0.12em; color: var(--luz); font-weight: 700; text-transform: uppercase;">Tu Pasaporte a la Noche</span>
-          </div>
-          <span class="chip ambar" style="font-size: 10px; padding: 3px 8px; font-weight: 700; font-family: var(--font-mono);">${completedCount} de 3 pasos · ${percent}%</span>
-        </div>
-
-        <p style="font-family: var(--font-display); font-size: 14px; color: var(--papel); font-style: italic; margin: 4px 0 14px; line-height: 1.4;">
-          «${subtitle}»
-        </p>
-
-        <!-- Barra de progreso con resplandor ámbar -->
-        <div style="height: 5px; width: 100%; background: rgba(243,237,226,0.1); border-radius: 999px; overflow: hidden; margin-bottom: 16px; position: relative;">
-          <div style="height: 100%; width: ${percent}%; background: linear-gradient(90deg, var(--luz), #79D3AC); border-radius: 999px; transition: width 0.6s cubic-bezier(0.16, 1, 0.3, 1); box-shadow: 0 0 10px rgba(240,168,48,0.5);"></div>
-        </div>
-
-        <!-- Lista de Misiones -->
-        <div style="display: flex; flex-direction: column; gap: 8px;">
-          
-          <!-- Misión 1: Nombre & Edad -->
-          <div style="display: flex; justify-content: space-between; align-items: center; padding: 10px 12px; background: rgba(243,237,226,0.03); border: 1px solid ${m1_basic ? 'rgba(46,107,84,0.4)' : 'var(--linea)'}; border-radius: 12px; gap: 8px;">
-            <div style="display: flex; align-items: center; gap: 10px;">
-              <span style="width: 24px; height: 24px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 700; background: ${m1_basic ? '#2e6b54' : 'rgba(243,237,226,0.1)'}; color: ${m1_basic ? '#fff' : 'var(--luz)'};">
-                ${m1_basic ? '✓' : '1'}
-              </span>
-              <div>
-                <b style="font-size: 12.5px; color: var(--papel); display: block;">¿Cómo te llamamos en la barra?</b>
-                <span style="font-size: 10.5px; color: var(--humo); font-family: var(--font-mono);">
-                  ${m1_basic ? `${user.name.split(' ')[0]} (${user.age} años)` : 'Tu nombre real y edad para tu mesa'}
-                </span>
-              </div>
-            </div>
-            ${m1_basic 
-              ? `<span style="font-size: 11px; color: #79D3AC; font-weight: 700;">Listo</span>`
-              : `<button id="btn-passport-m1" class="btn ambar" style="font-size: 10.5px; padding: 6px 12px; border-radius: 999px; font-weight: 700; white-space: nowrap;">Completar ▶</button>`
-            }
-          </div>
-
-          <!-- Misión 2: Cóctel & Zona -->
-          <div style="display: flex; justify-content: space-between; align-items: center; padding: 10px 12px; background: rgba(243,237,226,0.03); border: 1px solid ${m2_drink ? 'rgba(46,107,84,0.4)' : 'var(--linea)'}; border-radius: 12px; gap: 8px;">
-            <div style="display: flex; align-items: center; gap: 10px;">
-              <span style="width: 24px; height: 24px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 700; background: ${m2_drink ? '#2e6b54' : 'rgba(243,237,226,0.1)'}; color: ${m2_drink ? '#fff' : 'var(--luz)'};">
-                ${m2_drink ? '✓' : '2'}
-              </span>
-              <div>
-                <b style="font-size: 12.5px; color: var(--papel); display: block;">Tu primera copa va por la casa</b>
-                <span style="font-size: 10.5px; color: var(--humo); font-family: var(--font-mono);">
-                  ${m2_drink ? (user.favoriteCocktail || user.preferredZones?.[0] || 'Preferencias listas') : 'Elige tu trago preferido (incluido)'}
-                </span>
-              </div>
-            </div>
-            ${m2_drink 
-              ? `<span style="font-size: 11px; color: #79D3AC; font-weight: 700;">Listo</span>`
-              : `<button id="btn-passport-m2" class="btn ambar" style="font-size: 10.5px; padding: 6px 12px; border-radius: 999px; font-weight: 700; white-space: nowrap;">Elegir trago 🍸</button>`
-            }
-          </div>
-
-          <!-- Misión 3: Ponle rostro a tu copa (Verificación facial) -->
-          <div style="display: flex; justify-content: space-between; align-items: center; padding: 10px 12px; background: rgba(243,237,226,0.03); border: 1px solid ${m3_identity ? 'rgba(46,107,84,0.4)' : 'rgba(240,168,48,0.35)'}; border-radius: 12px; gap: 8px;">
-            <div style="display: flex; align-items: center; gap: 10px;">
-              <span style="width: 24px; height: 24px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 700; background: ${m3_identity ? '#2e6b54' : 'rgba(240,168,48,0.2)'}; color: ${m3_identity ? '#fff' : 'var(--luz)'};">
-                ${m3_identity ? '✓' : '3'}
-              </span>
-              <div>
-                <div style="display: flex; align-items: center; gap: 6px;">
-                  <b style="font-size: 12.5px; color: var(--papel);">Ponle rostro a tu copa</b>
-                  ${m3_identity ? `<span class="chip verde" style="font-size: 8px; padding: 1px 5px;">Escudo 🛡️</span>` : `<span class="chip ambar" style="font-size: 8px; padding: 1px 5px;">Clave</span>`}
-                </div>
-                <span style="font-size: 10.5px; color: var(--humo); font-family: var(--font-mono);">
-                  ${m3_identity ? 'Identidad verificada · Barras aliadas desbloqueadas' : 'Selfie de 15s para una sala 100% real y segura'}
-                </span>
-              </div>
-            </div>
-            ${m3_identity 
-              ? `<span style="font-size: 11px; color: #79D3AC; font-weight: 700;">Listo</span>`
-              : `<button id="btn-passport-m3" class="btn ambar" style="font-size: 10.5px; padding: 6px 12px; border-radius: 999px; font-weight: 700; white-space: nowrap; background: var(--luz); color: #16101B;">Verificar 📸</button>`
-            }
-          </div>
-
-          <!-- Misión 4: Sello Profesional LinkedIn (Opcional) -->
-          <div style="display: flex; justify-content: space-between; align-items: center; padding: 8px 12px; background: rgba(243,237,226,0.02); border: 1px solid var(--linea); border-radius: 12px; gap: 8px;">
-            <div style="display: flex; align-items: center; gap: 10px;">
-              <span style="width: 24px; height: 24px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 700; background: ${m4_linkedin ? '#2e6b54' : 'rgba(243,237,226,0.06)'}; color: ${m4_linkedin ? '#fff' : 'var(--humo)'};">
-                ${m4_linkedin ? '✓' : '★'}
-              </span>
-              <div>
-                <b style="font-size: 11.5px; color: var(--papel); display: block;">Sello Profesional (Opcional)</b>
-                <span style="font-size: 10px; color: var(--humo); font-family: var(--font-mono);">
-                  ${m4_linkedin ? 'Insignia profesional activa' : 'Conecta LinkedIn para destacar en los sobres'}
-                </span>
-              </div>
-            </div>
-            ${m4_linkedin 
-              ? `<span style="font-size: 10.5px; color: #79D3AC; font-weight: 700;">Listo</span>`
-              : `<button id="btn-passport-m4" class="btn" style="font-size: 10px; padding: 5px 10px; border-radius: 999px; border-color: var(--linea); color: var(--papel); white-space: nowrap;">Conectar 💼</button>`
-            }
-          </div>
-
+        <div style="display: flex; gap: 6px;">
+          <button type="button" id="btn-passport-open-profile" class="btn" style="font-size: 11px; padding: 7px 11px; border-radius: 999px; width: auto; border-color: var(--linea);">
+            Perfil
+          </button>
+          ${verif.state !== 'approved' ? `
+            <button type="button" id="btn-passport-m3" class="btn ambar" style="font-size: 11px; padding: 7px 12px; border-radius: 999px; font-weight: 700; width: auto; white-space: nowrap;">
+              ${verif.state === 'pending' ? 'Estado ⏳' : 'Verificación ▶'}
+            </button>
+          ` : ''}
         </div>
       </div>
     `;
 
-    document.getElementById('btn-passport-m1')?.addEventListener('click', () => {
-      const modal = document.getElementById('modal-profile');
-      if (modal) {
-        modal.classList.add('active');
-        const nameInput = document.getElementById('profile-name') as HTMLInputElement | null;
-        if (nameInput) nameInput.focus();
-      }
-    });
-
-    document.getElementById('btn-passport-m2')?.addEventListener('click', async () => {
-      try {
-        const { Profile } = await import('./profile.js');
-        Profile.openCocktailModal();
-      } catch (err) {
-        document.getElementById('modal-select-cocktail')?.classList.add('active');
-      }
+    document.getElementById('btn-passport-open-profile')?.addEventListener('click', () => {
+      window.dispatchEvent(new CustomEvent('view:switch', { detail: 'view-profile' }));
     });
 
     document.getElementById('btn-passport-m3')?.addEventListener('click', () => {
-      const modal = document.getElementById('modal-profile');
-      if (modal) {
-        modal.classList.add('active');
-        const kycContainer = document.getElementById('kyc-container');
-        if (kycContainer) {
-          kycContainer.scrollIntoView({ behavior: 'smooth', block: 'center' });
-          kycContainer.style.borderColor = 'var(--luz)';
-        }
-      }
-    });
-
-    document.getElementById('btn-passport-m4')?.addEventListener('click', () => {
-      const modal = document.getElementById('modal-profile');
-      if (modal) {
-        modal.classList.add('active');
-        const liInput = document.getElementById('profile-linkedin') as HTMLInputElement | null;
-        if (liInput) {
-          liInput.scrollIntoView({ behavior: 'smooth', block: 'center' });
-          liInput.focus();
-        }
-      }
+      window.dispatchEvent(new CustomEvent('verification:open'));
     });
   }
 
@@ -758,24 +686,83 @@ class ClientAppService {
       `;
     }
 
+    const countChip = document.getElementById('catalog-count-chip');
+
+    if (!this.eventsLoaded && !this.eventsLoading) {
+      void this.ensureEventsLoaded().then(() => this.renderDiscoveryFeed());
+    }
+
+    if (this.eventsLoading && RONDA_EVENTS.length === 0) {
+      if (countChip) countChip.textContent = 'Cargando cartelera…';
+      feed.innerHTML = `
+        <div style="background: rgba(22,15,29,0.7); border: 1px solid var(--linea); border-radius: 18px; padding: 36px 24px; text-align: center; margin: 12px 0;">
+          <span style="font-size: 28px; display: block; margin-bottom: 10px;">⏳</span>
+          <b style="font-family: var(--font-display); font-size: 18px; color: var(--papel); display: block; margin-bottom: 4px;">Consultando noches disponibles…</b>
+          <span style="font-size: 12px; color: var(--humo);">Sincronizando disponibilidad en tiempo real con bares aliados.</span>
+        </div>
+      `;
+      return;
+    }
+
+    const filteredEvents = RONDA_EVENTS.filter((evt) => {
+      if (this.filterZone !== 'all') {
+        const z = `${evt.zone || ''} ${evt.venueAddress || ''} ${evt.venueName || ''}`.toLowerCase();
+        if (!z.includes(this.filterZone.toLowerCase())) return false;
+      }
+      if (this.filterStatus === 'available' && evt.status === 'lleno') return false;
+      if (this.filterStatus === 'waitlist' && evt.status !== 'lleno') return false;
+      if (this.searchQuery) {
+        const hay = `${evt.venueName} ${evt.name || ''} ${evt.zone || ''} ${evt.dayDate} ${evt.ageRange}`.toLowerCase();
+        if (!hay.includes(this.searchQuery)) return false;
+      }
+      return true;
+    });
+
+    if (countChip) {
+      countChip.textContent = RONDA_EVENTS.length === 0
+        ? 'Próximas aperturas'
+        : `${filteredEvents.length} ${filteredEvents.length === 1 ? 'noche' : 'noches'}`;
+    }
+
     if (RONDA_EVENTS.length === 0) {
       html += `
         <div style="background: rgba(22,15,29,0.7); border: 1px dashed var(--linea); border-radius: 18px; padding: 40px 24px; text-align: center; margin: 12px 0;">
           <span style="font-size: 38px; display: block; margin-bottom: 12px;">🥂</span>
           <h3 style="font-family: var(--font-display); font-size: 22px; color: var(--papel); margin: 0 0 8px;">Convocatorias en Preparación</h3>
           <p style="font-size: 13px; color: var(--humo); line-height: 1.5; margin: 0 auto 20px; max-width: 340px;">
-            Estamos coordinando las próximas noches exclusivas en nuestra red de gastrobares aliados de Bogotá. Tu membresía te garantiza notificación prioritaria en cuanto se abran las mesas.
+            Estamos confirmando las próximas fechas en nuestra red de gastrobares aliados de Bogotá. Puedes crear tu cuenta o activar alertas cuando quieras.
           </p>
-          <a href="#profile" id="btn-empty-feed-profile" class="btn ambar" style="font-size: 12px; font-weight: 700; padding: 12px 24px; text-decoration: none; display: inline-block;">
-            👤 Completar mi Perfil & Pasaporte
-          </a>
+          ${user ? `
+            <button type="button" id="btn-empty-feed-profile" class="btn ambar" style="font-size: 12px; font-weight: 700; padding: 12px 24px; width: auto;">
+              👤 Ver mi Perfil
+            </button>
+          ` : `
+            <button type="button" id="btn-empty-feed-register" class="btn ambar" style="font-size: 12px; font-weight: 700; padding: 12px 24px; width: auto;">
+              ✨ Crear Cuenta para Notificación Prioritaria
+            </button>
+          `}
+        </div>
+      `;
+    } else if (filteredEvents.length === 0) {
+      html += `
+        <div style="background: rgba(22,15,29,0.7); border: 1px dashed var(--linea); border-radius: 16px; padding: 28px 20px; text-align: center; margin: 12px 0;">
+          <b style="font-family: var(--font-display); font-size: 18px; color: var(--papel); display: block; margin-bottom: 6px;">Sin eventos para este filtro</b>
+          <p style="font-size: 12px; color: var(--humo); margin: 0 0 14px;">Prueba otra zona o limpia la búsqueda para ver todas las noches disponibles.</p>
+          <button type="button" id="btn-clear-catalog-filters" class="btn" style="font-size: 11.5px; padding: 8px 16px; width: auto; border-color: var(--luz); color: var(--luz);">
+            Limpiar filtros
+          </button>
         </div>
       `;
     }
 
-    RONDA_EVENTS.forEach((evt) => {
+    filteredEvents.forEach((evt) => {
       const isThisBooked = user?.activeReservation?.eventId === evt.id;
-      const isLocked = hasActiveBooking && !isThisBooked;
+      const admission = evaluateEventAdmission(user, evt, this.operatorPolicy);
+      const reqTag = admission.policy.requirement === 'required_before_booking'
+        ? '🛡️ Requiere verificación previa'
+        : admission.policy.requirement === 'at_door'
+          ? '🪪 Validación en puerta o perfil'
+          : '✨ Reserva directa';
 
       const balanceHtml = evt.status !== 'lleno' ? `
         <div class="barra-balance">
@@ -783,8 +770,8 @@ class ClientAppService {
           <i style="width:${evt.balancePercent2}%;background:rgba(243,237,226,.22)"></i>
         </div>
         <div class="leyenda">
-          <span>${evt.registeredText}</span>
-          <span>${evt.neededText}</span>
+          <span>${escapeHtml(evt.registeredText)}</span>
+          <span>${escapeHtml(evt.neededText)}</span>
         </div>
       ` : `
         <div style="background: rgba(243,237,226,.05); border-radius: 8px; padding: 6px 10px; margin-top: 8px; font-size: 11px; color: var(--humo); font-family: var(--font-mono); display: flex; justify-content: space-between;">
@@ -793,20 +780,22 @@ class ClientAppService {
         </div>
       `;
 
-      const statusBadge = isLocked 
-        ? `<span class="chip gris" style="background: rgba(243,237,226,.08); color: var(--humo);">🔒 Bloqueado</span>`
-        : `<span class="chip ${evt.chipClass}">${isThisBooked ? '✓ Tu Reserva' : evt.statusLabel}</span>`;
+      const statusBadge = `<span class="chip ${isThisBooked ? 'verde' : evt.chipClass}">${isThisBooked ? '✓ Tu Reserva' : escapeHtml(evt.statusLabel)}</span>`;
 
       html += `
-        <article class="noche-card ${evt.status} ${isLocked ? 'bloqueada' : ''}" data-event-id="${evt.id}" data-locked="${isLocked}" style="cursor: ${isLocked ? 'not-allowed' : 'pointer'};">
-          <div class="dia">${evt.dayDate}</div>
-          <div class="local">${evt.venueName}</div>
-          <div class="detalle">${evt.roundsInfo} · ${evt.ageRange}</div>
+        <article class="noche-card ${evt.status}" data-event-id="${escapeHtml(evt.id)}" style="cursor: pointer;">
+          <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 2px;">
+            <div class="dia" style="margin: 0;">${escapeHtml(evt.dayDate)}</div>
+            ${evt.zone ? `<span style="font-family: var(--font-mono); font-size: 10px; color: var(--humo);">📍 ${escapeHtml(evt.zone)}</span>` : ''}
+          </div>
+          <div class="local">${escapeHtml(evt.venueName)}</div>
+          <div class="detalle">${escapeHtml(evt.roundsInfo)} · ${escapeHtml(evt.ageRange)}</div>
+          <div style="font-family: var(--font-mono); font-size: 10px; color: var(--luz); margin-top: 6px;">${reqTag}</div>
           ${balanceHtml}
           <div class="linea-precio">
             <div class="precio">
-              ${evt.priceFormatted}
-              <small>${evt.priceSub}</small>
+              ${escapeHtml(evt.priceFormatted)}
+              <small>${escapeHtml(evt.priceSub)}</small>
             </div>
             ${statusBadge}
           </div>
@@ -821,16 +810,31 @@ class ClientAppService {
       this.openManageReservationsModal();
     });
 
+    document.getElementById('btn-empty-feed-profile')?.addEventListener('click', () => {
+      window.dispatchEvent(new CustomEvent('view:switch', { detail: 'view-profile' }));
+    });
+
+    document.getElementById('btn-empty-feed-register')?.addEventListener('click', () => {
+      window.dispatchEvent(new CustomEvent('auth:require', { detail: { type: 'explore', mode: 'register' } }));
+    });
+
+    document.getElementById('btn-clear-catalog-filters')?.addEventListener('click', () => {
+      this.filterZone = 'all';
+      this.filterStatus = 'all';
+      this.searchQuery = '';
+      const sInput = document.getElementById('catalog-search-input') as HTMLInputElement | null;
+      if (sInput) sInput.value = '';
+      const stSel = document.getElementById('catalog-filter-status') as HTMLSelectElement | null;
+      if (stSel) stSel.value = 'all';
+      document.querySelectorAll('.catalog-zone-pill').forEach((p) => {
+        p.className = p.getAttribute('data-zone') === 'all' ? 'chip ambar catalog-zone-pill' : 'chip gris catalog-zone-pill';
+      });
+      this.renderDiscoveryFeed();
+    });
+
     feed.querySelectorAll('.noche-card').forEach((card) => {
       card.addEventListener('click', (e) => {
-        const isLocked = (e.currentTarget as HTMLElement).getAttribute('data-locked') === 'true';
         const target = (e.currentTarget as HTMLElement).getAttribute('data-event-id');
-        
-        if (isLocked) {
-          this.showToast(`🔒 Ya tienes 1 reserva activa en ${user?.activeReservation?.venueName}. Gestiona tu reserva si deseas cambiar de fecha.`);
-          return;
-        }
-
         if (target) {
           this.openEventModal(target);
         }
@@ -838,27 +842,13 @@ class ClientAppService {
     });
   }
 
-  openEventModal(eventId: string) {
+  openEventModal(eventId: string, preselectedDrinkId?: string) {
     const user = Auth.currentUser;
-    if (user && (!user.trustTier || user.trustTier < 1) && !user.isVerified) {
-      void RondaDialog.alert({
-        title: 'Ponle Rostro a tu Copa',
-        message: 'Tu mesa está casi lista. Completa tu verificación facial de 15 segundos en tu Pasaporte para desbloquear el acceso a esta barra y reservar tu asiento.',
-        icon: '📸',
-        type: 'alert'
-      });
-      const passportEl = document.getElementById('onboarding-passport-container');
-      if (passportEl) {
-        passportEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      }
-      return;
-    }
-
     const event = RONDA_EVENTS.find(e => e.id === eventId);
     if (!event) return;
 
     this.selectedEvent = event;
-    this.selectedDrink = event.drinkOptions[0]; // Por defecto el primero sugerido
+    this.selectedDrink = (preselectedDrinkId && event.drinkOptions.find(d => d.id === preselectedDrinkId)) || event.drinkOptions[0];
 
     const modal = document.getElementById('modal-event-detail');
     if (!modal) return;
@@ -914,16 +904,17 @@ class ClientAppService {
 
     // Renderizar las opciones sugeridas por el Bartender o Sommelier
     if (elDrinkList) {
-      elDrinkList.innerHTML = event.drinkOptions.map((opt, idx) => `
-        <label style="display: flex; align-items: center; gap: 12px; background: rgba(0,0,0,0.25); border: 1px solid ${idx === 0 ? 'var(--luz)' : 'var(--linea)'}; border-radius: 12px; padding: 10px 12px; cursor: pointer;" class="drink-option-label" data-drink-id="${opt.id}">
-          <input type="radio" name="event-drink-choice" value="${opt.id}" ${idx === 0 ? 'checked' : ''} style="accent-color: var(--luz); width: 16px; height: 16px;">
-          <img src="${opt.img}" alt="${opt.name}" style="width: 38px; height: 46px; object-fit: contain; flex-shrink: 0;">
+      const selectedId = this.selectedDrink?.id || event.drinkOptions[0]?.id;
+      elDrinkList.innerHTML = event.drinkOptions.map((opt) => `
+        <label style="display: flex; align-items: center; gap: 12px; background: rgba(0,0,0,0.25); border: 1px solid ${opt.id === selectedId ? 'var(--luz)' : 'var(--linea)'}; border-radius: 12px; padding: 10px 12px; cursor: pointer;" class="drink-option-label" data-drink-id="${escapeHtml(opt.id)}">
+          <input type="radio" name="event-drink-choice" value="${escapeHtml(opt.id)}" ${opt.id === selectedId ? 'checked' : ''} style="accent-color: var(--luz); width: 16px; height: 16px;">
+          <img src="${opt.img}" alt="${escapeHtml(opt.name)}" style="width: 38px; height: 46px; object-fit: contain; flex-shrink: 0;">
           <div style="flex: 1;">
             <div style="display: flex; justify-content: space-between; align-items: baseline;">
-              <b style="font-size: 12px; color: var(--papel);">${opt.name}</b>
-              <span class="chip ${opt.type === 'mocktail' ? 'verde' : 'ambar'}" style="font-size: 8px; padding: 1px 6px;">${opt.tag}</span>
+              <b style="font-size: 12px; color: var(--papel);">${escapeHtml(opt.name)}</b>
+              <span class="chip ${opt.type === 'mocktail' ? 'verde' : 'ambar'}" style="font-size: 8px; padding: 1px 6px;">${escapeHtml(opt.tag)}</span>
             </div>
-            <p style="font-size: 10.5px; color: var(--humo); margin: 2px 0 0; line-height: 1.3;">${opt.desc}</p>
+            <p style="font-size: 10.5px; color: var(--humo); margin: 2px 0 0; line-height: 1.3;">${escapeHtml(opt.desc)}</p>
           </div>
         </label>
       `).join('');
@@ -955,8 +946,54 @@ class ClientAppService {
     }
     if (elPriceSub) elPriceSub.textContent = event.priceSub;
 
+    // Evaluar reglas de negocio y política de verificación configurada por el operador para ESTE evento
+    const admission = evaluateEventAdmission(user, event, this.operatorPolicy);
+    const elVerifChip = document.getElementById('modal-event-user-verif-chip');
+    const elVerifRule = document.getElementById('modal-event-verif-rule');
+    const elVerifMethods = document.getElementById('modal-event-verif-methods');
+
+    if (elVerifChip) {
+      if (!user) {
+        elVerifChip.textContent = 'Visitante';
+        elVerifChip.className = 'chip gris';
+      } else {
+        elVerifChip.textContent = admission.userVerification.label;
+        elVerifChip.className = `chip ${admission.userVerification.chipClass}`;
+      }
+    }
+    if (elVerifRule) {
+      elVerifRule.textContent = getRequirementLabel(admission.policy.requirement);
+    }
+    if (elVerifMethods) {
+      const methodsList = admission.policy.allowedMethods
+        .map((m) => `${VERIFICATION_METHOD_CATALOG[m]?.icon || '•'} ${VERIFICATION_METHOD_CATALOG[m]?.shortLabel || m}`)
+        .join(' · ');
+      elVerifMethods.textContent = admission.message
+        ? `${admission.message} (${methodsList})`
+        : `Métodos aceptados: ${methodsList}`;
+    }
+
+    const isThisBooked = user?.activeReservation?.eventId === event.id;
+    const hasOtherBooking = Boolean(user?.activeReservation && !isThisBooked);
+
     if (btnBook) {
-      if (event.status === 'lleno') {
+      if (isThisBooked) {
+        btnBook.innerHTML = `✓ Ver mi Pase / Gestionar Reserva`;
+        btnBook.className = 'btn ambar';
+      } else if (hasOtherBooking) {
+        btnBook.innerHTML = `🔄 Gestionar mi reserva actual para cambiar a esta fecha`;
+        btnBook.className = 'btn';
+      } else if (!user) {
+        btnBook.innerHTML = event.status === 'lleno'
+          ? `🔐 Iniciar sesión para Lista de Espera`
+          : `🔐 Iniciar sesión o registrarme para reservar (${event.priceFormatted})`;
+        btnBook.className = 'btn ambar';
+      } else if (!admission.canBook) {
+        btnBook.innerHTML = admission.userVerification.state === 'pending'
+          ? `⏳ Ver estado de mi verificación pendiente`
+          : `🛡️ Completar verificación para reservar este evento`;
+        btnBook.className = 'btn ambar';
+      } else if (event.status === 'lleno') {
         btnBook.innerHTML = `⏳ Unirme a Lista de Espera (Prioridad)`;
         btnBook.className = 'btn ambar';
       } else {
@@ -976,19 +1013,61 @@ class ClientAppService {
 
   async confirmBooking() {
     if (!this.selectedEvent) return;
+    const evt = this.selectedEvent;
+    const drink = this.selectedDrink || evt.drinkOptions[0];
     const user = Auth.currentUser;
+
+    // 1. Visitante anónimo -> autenticar conservando exactamente este evento y trago elegido
     if (!user) {
-      await RondaDialog.alert({
-        title: 'Iniciar Sesión',
-        message: 'Por favor inicia sesión o regístrate para completar tu reserva.',
-        icon: '🔒'
-      });
+      this.closeEventModal();
+      window.dispatchEvent(
+        new CustomEvent('auth:require', {
+          detail: {
+            type: 'book_event',
+            eventId: evt.id,
+            drinkId: drink?.id,
+            eventTitle: evt.venueName,
+            mode: 'login'
+          }
+        })
+      );
+      return;
+    }
+
+    // 2. Ya tiene esta reserva o tiene otra reserva activa
+    if (user.activeReservation?.eventId === evt.id || user.activeReservation) {
+      this.closeEventModal();
+      this.openManageReservationsModal();
+      return;
+    }
+
+    // 3. Reglas de verificación configuradas por el operador para este evento
+    const admission = evaluateEventAdmission(user, evt, this.operatorPolicy);
+    if (!admission.canBook) {
+      this.closeEventModal();
+      window.dispatchEvent(
+        new CustomEvent('verification:open', {
+          detail: {
+            eventId: evt.id,
+            drinkId: drink?.id,
+            allowedMethods: admission.policy.allowedMethods,
+            notice: admission.message
+          }
+        })
+      );
+      return;
+    }
+
+    // 4. Perfil legado sin nombre o edad verificable -> abrir editor único de perfil
+    if (!user.name || user.name === 'Invitado RONDA' || (user.age !== undefined && user.age > 0 && user.age < 18)) {
+      this.closeEventModal();
+      const { Profile } = await import('./profile.js');
+      Profile.openEditModal();
+      this.showToast('Confirma tu nombre y fecha de nacimiento una sola vez para emitir tu pase.');
       return;
     }
 
     const btn = document.getElementById('btn-confirm-event-booking') as HTMLButtonElement;
-    const evt = this.selectedEvent;
-    const drink = this.selectedDrink || evt.drinkOptions[0];
 
     if (evt.status === 'lleno') {
       if (btn) { btn.textContent = 'Anotándote en lista...'; btn.disabled = true; }

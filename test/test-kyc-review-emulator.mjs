@@ -86,7 +86,7 @@ try {
 
   // Crear maestro SuperAdmin con email verificado (manejo idempotente de email-already-in-use)
   await signOut(auth);
-  const authAdminUrl = `http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1/projects/${projectId}`;
+  const authAdminUrl = 'http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1/projects/ronda-uno';
   const adminHeaders = { 'Content-Type': 'application/json', Authorization: 'Bearer owner' };
   const lookupRes = await fetch(`${authAdminUrl}/accounts:lookup`, {
     method: 'POST',

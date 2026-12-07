@@ -864,6 +864,7 @@ export class HostAdminController {
     const isSuperadmin = this.currentUser?.role === 'superadmin';
     const activeCount = nights.filter(n => n.status !== 'cancelled').length;
     const cancelledCount = nights.filter(n => n.status === 'cancelled').length;
+    const pendingApprovalCount = nights.filter(n => n.status === 'pending_approval').length;
     const filteredNights = nights.filter(n => {
       if (this.nightsFilterStatus === 'all') return n.status !== 'cancelled';
       return n.status === this.nightsFilterStatus;
@@ -880,6 +881,7 @@ export class HostAdminController {
             <button class="btn ${this.nightsFilterStatus === 'upcoming' ? 'ambar' : ''}" data-night-filter="upcoming" style="font-size:11.5px; padding:6px 14px; border-radius:8px;">Futuras</button>
             <button class="btn ${this.nightsFilterStatus === 'completed' ? 'ambar' : ''}" data-night-filter="completed" style="font-size:11.5px; padding:6px 14px; border-radius:8px;">Cerradas</button>
             <button class="btn ${this.nightsFilterStatus === 'cancelled' ? 'ambar' : ''}" data-night-filter="cancelled" style="font-size:11.5px; padding:6px 14px; border-radius:8px;">Canceladas (${cancelledCount})</button>
+            <button class="btn ${this.nightsFilterStatus === 'pending_approval' ? 'ambar' : ''}" data-night-filter="pending_approval" style="font-size:11.5px; padding:6px 14px; border-radius:8px;">Por Aprobar (${pendingApprovalCount})</button>
           </div>
 
           <div style="font-size:12px; color:var(--humo); font-family:var(--font-mono);">
@@ -922,8 +924,8 @@ export class HostAdminController {
                   <div>
                     <div style="display:flex; align-items:center; gap:8px; margin-bottom:4px;">
                       <span style="font-family:var(--font-mono); font-size:10px; color:var(--luz); letter-spacing:0.1em; text-transform:uppercase;">ID: ${escapeHtml(n.id)}</span>
-                      <span style="background:${n.status === 'waiting' ? 'rgba(240,168,48,0.15)' : n.status === 'completed' || n.status === 'finished' ? 'rgba(121,211,172,0.15)' : n.status === 'cancelled' ? 'rgba(239,68,68,0.15)' : 'rgba(243,237,226,0.06)'}; color:${n.status === 'waiting' ? 'var(--luz)' : n.status === 'completed' || n.status === 'finished' ? '#79D3AC' : n.status === 'cancelled' ? '#f87171' : 'var(--humo)'}; font-family:var(--font-mono); font-size:9.5px; padding:2px 8px; border-radius:999px; font-weight:700;">
-                        ${n.status === 'waiting' ? '⚡ EN PREPARACIÓN' : n.status === 'completed' || n.status === 'finished' ? '✓ CERRADA' : n.status === 'cancelled' ? '✕ CANCELADA' : (n.status === 'in_progress' || n.status === 'active') ? '🔴 EN VIVO' : '⏳ PROGRAMADA'}
+                      <span style="background:${n.status === 'waiting' ? 'rgba(240,168,48,0.15)' : n.status === 'completed' || n.status === 'finished' ? 'rgba(121,211,172,0.15)' : n.status === 'cancelled' ? 'rgba(239,68,68,0.15)' : n.status === 'pending_approval' ? 'rgba(240,168,48,0.18)' : n.status === 'rejected' ? 'rgba(239,68,68,0.15)' : 'rgba(243,237,226,0.06)'}; color:${n.status === 'waiting' ? 'var(--luz)' : n.status === 'completed' || n.status === 'finished' ? '#79D3AC' : n.status === 'cancelled' ? '#f87171' : n.status === 'pending_approval' ? 'var(--luz)' : n.status === 'rejected' ? '#f87171' : 'var(--humo)'}; font-family:var(--font-mono); font-size:9.5px; padding:2px 8px; border-radius:999px; font-weight:700;">
+                        ${n.status === 'waiting' ? '⚡ EN PREPARACIÓN' : n.status === 'completed' || n.status === 'finished' ? '✓ CERRADA' : n.status === 'cancelled' ? '✕ CANCELADA' : n.status === 'pending_approval' ? '⏳ POR APROBAR' : n.status === 'rejected' ? '✕ RECHAZADA' : (n.status === 'in_progress' || n.status === 'active') ? '🔴 EN VIVO' : '⏳ PROGRAMADA'}
                       </span>
                     </div>
                     <h3 style="font-family:'Bodoni Moda',serif; font-size:22px; color:var(--papel); margin:0;">${escapeHtml(n.title)}</h3>
@@ -2875,18 +2877,104 @@ export class HostAdminController {
     });
   }
 
+  private makeSlug(text: string): string {
+    return String(text || '')
+      .toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40) || 'noche';
+  }
+
   private async promptNewDraftNight() {
-    const confirmed = await RondaDialog.confirm({
-      title: 'Proponer Nueva Noche',
-      message: '¿Deseas proponer una nueva fecha de Speed Dating para este local?<br><br><small style="color:var(--humo);">Se enviará como borrador para revisión del equipo central de RONDA.</small>',
-      icon: '📅',
-      html: true,
-      confirmText: 'Enviar Propuesta',
-      cancelText: 'Cancelar'
-    });
-    if (confirmed) {
-      notifications.showLegacyToast('✓ Propuesta de noche enviada a revisión con éxito.');
+    const venue = this.activeVenue;
+    if (!venue) {
+      await RondaDialog.alert({ title: 'Sin local asignado', message: 'No hay un local activo para proponer la noche.', icon: '⚠️', type: 'danger' });
+      return;
     }
+    const existing = document.getElementById('ha-propose-night-modal');
+    if (existing) existing.remove();
+
+    const overlay = document.createElement('div');
+    overlay.id = 'ha-propose-night-modal';
+    overlay.style.cssText = 'position:fixed;inset:0;z-index:10500;display:flex;align-items:center;justify-content:center;background:rgba(10,7,14,.88);backdrop-filter:blur(8px);padding:24px;';
+    overlay.innerHTML = `
+      <form id="ha-propose-night-form" style="background:#1a1120;border:1px solid rgba(240,168,48,.35);border-radius:24px;padding:24px 26px;max-width:480px;width:100%;box-sizing:border-box;color-scheme:dark;box-shadow:0 30px 70px rgba(0,0,0,.85);display:flex;flex-direction:column;gap:16px;">
+        <div style="display:flex;align-items:center;gap:10px;margin-bottom:4px;"><span style="font-size:20px;">📅</span><h3 style="font-family:var(--font-display,'Bodoni Moda',serif);font-size:18px;color:var(--papel,#f3ede2);margin:0;">Proponer Nueva Noche</h3></div>
+        <p style="font-size:12.5px;color:var(--humo,#a89bb0);margin:0 0 16px;line-height:1.45;">Los datos se enviarán al equipo central de RONDA para su aprobación.</p>
+        <label style="display:block;margin-bottom:6px;font-size:11px;font-family:var(--font-mono,monospace);color:var(--humo,#a89bb0);text-transform:uppercase;">Nombre del Evento</label>
+        <input id="ha-pnn-name" type="text" placeholder="Speed Dating · Viernes de Salsa" required style="width:100%;box-sizing:border-box;color-scheme:dark;padding:10px 12px;border-radius:10px;border:1px solid var(--linea,rgba(243,237,226,0.12));background:#0e0a12;color:var(--papel,#f3ede2);font-size:13px;font-family:inherit;">
+        <label style="display:block;margin-bottom:6px;font-size:11px;font-family:var(--font-mono,monospace);color:var(--humo,#a89bb0);text-transform:uppercase;">Fecha y Hora</label>
+        <input id="ha-pnn-date" type="datetime-local" required style="width:100%;box-sizing:border-box;color-scheme:dark;padding:10px 12px;border-radius:10px;border:1px solid var(--linea,rgba(243,237,226,0.12));background:#0e0a12;color:var(--papel,#f3ede2);font-size:13px;font-family:inherit;">
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
+          <div><label style="display:block;margin-bottom:6px;font-size:11px;font-family:var(--font-mono,monospace);color:var(--humo,#a89bb0);text-transform:uppercase;">Mesas</label><input id="ha-pnn-tables" type="number" min="1" value="${venue.tablesCount || 12}" style="width:100%;box-sizing:border-box;color-scheme:dark;padding:10px 12px;border-radius:10px;border:1px solid var(--linea,rgba(243,237,226,0.12));background:#0e0a12;color:var(--papel,#f3ede2);font-size:13px;font-family:inherit;"></div>
+          <div><label style="display:block;margin-bottom:6px;font-size:11px;font-family:var(--font-mono,monospace);color:var(--humo,#a89bb0);text-transform:uppercase;">Notas para central (opcional)</label><input id="ha-pnn-notes" type="text" placeholder="Ej. aforo reducido, DJ invitado…" style="width:100%;box-sizing:border-box;color-scheme:dark;padding:10px 12px;border-radius:10px;border:1px solid var(--linea,rgba(243,237,226,0.12));background:#0e0a12;color:var(--papel,#f3ede2);font-size:13px;font-family:inherit;"></div>
+        </div>
+        <div id="ha-pnn-err" style="display:none;font-size:11.5px;color:#f87171;margin-top:2px;"></div>
+        <div style="display:flex;gap:10px;justify-content:flex-end;margin-top:8px;">
+          <button type="button" id="ha-pnn-cancel" style="padding:10px 18px;font-size:13px;border-radius:10px;background:rgba(255,255,255,0.06);color:var(--humo,#a89bb0);border:1px solid var(--linea,rgba(243,237,226,0.14));cursor:pointer;font-weight:700;">✕ Cancelar</button>
+          <button type="submit" id="ha-pnn-save" style="padding:10px 22px;font-size:13px;font-weight:700;border-radius:10px;background:var(--ambar,#f0a830);color:#0e0a12;border:none;cursor:pointer;">✓ Enviar Propuesta</button>
+        </div>
+      </form>
+    `;
+    document.body.appendChild(overlay);
+
+    const form = document.getElementById('ha-propose-night-form') as HTMLFormElement;
+    const nameInput = document.getElementById('ha-pnn-name') as HTMLInputElement;
+    const dateInput = document.getElementById('ha-pnn-date') as HTMLInputElement;
+    const tablesInput = document.getElementById('ha-pnn-tables') as HTMLInputElement;
+    const notesInput = document.getElementById('ha-pnn-notes') as HTMLInputElement;
+    const errEl = document.getElementById('ha-pnn-err') as HTMLDivElement;
+    const cancelBtn = document.getElementById('ha-pnn-cancel') as HTMLButtonElement;
+
+    const cleanup = () => { document.removeEventListener('keydown', onKeyDown); overlay.remove(); };
+    const onKeyDown = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.preventDefault(); cleanup(); } };
+    document.addEventListener('keydown', onKeyDown);
+    overlay.addEventListener('click', (e) => { if (e.target === overlay) cleanup(); });
+    cancelBtn.addEventListener('click', () => cleanup());
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault(); errEl.style.display = 'none';
+      if (!venue) { errEl.textContent = 'No hay un local activo asignado.'; errEl.style.display = 'block'; nameInput.focus(); return; }
+      const name = nameInput.value.trim();
+      if (!name) { errEl.textContent = 'El nombre del evento es requerido.'; errEl.style.display = 'block'; nameInput.focus(); return; }
+      const dateValue = dateInput.value;
+      if (!dateValue) { errEl.textContent = 'La fecha y hora son requeridas.'; errEl.style.display = 'block'; dateInput.focus(); return; }
+      const dateParsed = new Date(dateValue);
+      if (isNaN(dateParsed.getTime())) { errEl.textContent = 'La fecha indicada no es válida.'; errEl.style.display = 'block'; dateInput.focus(); return; }
+      const tables = Math.max(1, parseInt(tablesInput.value, 10) || 1);
+      const notes = notesInput.value.trim();
+      const slug = this.makeSlug(name);
+      const now = new Date().toISOString();
+      const dayDateReadable = dateParsed.toLocaleString('es-CO', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+
+      const eventDoc: RondaEvent = {
+        id: `rnd-${slug}-${Date.now().toString(36)}`,
+        venueId: venue.id,
+        venueName: venue.name,
+        name,
+        dayDate: dayDateReadable,
+        scheduledAt: dateParsed.toISOString(),
+        tables,
+        tablesCount: tables,
+        capacity: tables * 2,
+        status: 'pending_approval',
+        proposedBy: this.currentUser?.uid || this.currentUser?.email || 'host',
+        proposedByName: this.currentUser?.name || venue.name,
+        proposedAt: now,
+        proposalNotes: notes || undefined
+      } as RondaEvent;
+
+      try {
+        await DB.saveEvent(eventDoc);
+        try { await DB.logAudit({ actor_uid: this.currentUser?.uid || 'host-admin', actor_type: 'host', entity_type: 'event', entity_id: eventDoc.id, action: 'night_proposed', new_state: { id: eventDoc.id, status: 'pending_approval', name, venueId: venue.id, scheduledAt: eventDoc.scheduledAt }, timestamp: now }); } catch (auditErr) { console.warn('[DB] Error writing audit log for night proposal:', auditErr); }
+        notifications.showLegacyToast('✓ Propuesta enviada al equipo central de RONDA.');
+        cleanup();
+        const stage = document.getElementById('host-stage');
+        if (stage) await this.renderNightsSection(stage);
+      } catch (err: any) {
+        console.error('[HostAdmin] Error guardando propuesta de noche:', err);
+        errEl.textContent = 'No se pudo enviar la propuesta. Intenta nuevamente.';
+        errEl.style.display = 'block';
+      }
+    });
   }
 
   /**

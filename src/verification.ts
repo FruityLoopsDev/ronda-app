@@ -37,6 +37,8 @@ export interface KycReviewPayload {
   uid?: string;
   userId?: string;
   reason: string;
+  method?: string;
+  submittedInfo?: string;
   distance?: number;
   threshold?: number;
   ocrText?: string;
@@ -89,6 +91,10 @@ class VerificationService {
     try {
       this.failedAttempts = parseInt(sessionStorage.getItem('ronda_kyc_failed_attempts') || '0', 10) || 0;
       this.isPendingManualReview = sessionStorage.getItem('ronda_kyc_pending_manual') === 'true';
+      if (!this.isPendingManualReview && this.failedAttempts >= 2) {
+        this.failedAttempts = 1;
+        sessionStorage.setItem('ronda_kyc_failed_attempts', '1');
+      }
     } catch {
       this.failedAttempts = 0;
       this.isPendingManualReview = false;
@@ -270,13 +276,17 @@ class VerificationService {
         uid,
         userId: uid,
         reason: payload.reason,
-        distance: payload.distance,
+        ...(payload.method ? { method: payload.method } : {}),
+        ...(typeof payload.submittedInfo === 'string' && payload.submittedInfo.length > 0
+          ? { submittedInfo: payload.submittedInfo.slice(0, 500) }
+          : {}),
+        ...(typeof payload.distance === 'number' && Number.isFinite(payload.distance) ? { distance: payload.distance } : {}),
         threshold: payload.threshold ?? PRIMARY_BIOMETRIC_THRESHOLD,
         ocrText: (payload.ocrText || '').slice(0, 500),
         ocrHits: payload.ocrHits || [],
         livenessPassed: payload.livenessPassed ?? false,
         baselineEar: payload.baselineEar ?? null,
-        minEarObserved: Number.isFinite(payload.minEarObserved) ? payload.minEarObserved : undefined,
+        ...(typeof payload.minEarObserved === 'number' && Number.isFinite(payload.minEarObserved) ? { minEarObserved: payload.minEarObserved } : {}),
         dropRatio: payload.dropRatio ?? 0,
         userName: Auth.currentUser?.name || '',
         userEmail: Auth.currentUser?.email || '',
@@ -302,6 +312,79 @@ class VerificationService {
       console.warn('[KYC] No se pudo registrar en kycReviews (permisos o modo offline):', err);
       return { queued: false };
     }
+  }
+
+  /**
+   * Envía una solicitud de verificación usando cualquiera de los métodos configurables por el operador
+   * (sin almacenar documentos sensibles innecesarios y sin permitir autodeclaración de aprobado).
+   */
+  async submitOperatorVerificationMethod(
+    method: 'in_person_id' | 'host_validation' | 'linkedin_review' | 'professional_manual' | 'biometric_local_precheck',
+    submittedInfo: string = '',
+    extraMetrics?: { distance?: number; livenessPassed?: boolean }
+  ): Promise<{ queued: boolean; reviewId?: string; error?: string }> {
+    const user = Auth.currentUser;
+    if (!user?.uid || !RondaServices.db) {
+      return { queued: false, error: 'Inicia sesión para registrar tu solicitud de verificación.' };
+    }
+
+    const cleanInfo = submittedInfo.trim().slice(0, 500);
+    if (method === 'linkedin_review') {
+      const check = this.validateLinkedInUrl(cleanInfo);
+      if (!check.valid) {
+        return { queued: false, error: check.error || 'Ingresa una URL válida de LinkedIn.' };
+      }
+    } else if (method === 'professional_manual' && cleanInfo.length < 4) {
+      return { queued: false, error: 'Describe brevemente tu actividad profesional, empresa o enlace para revisión.' };
+    }
+
+    const res = await this.submitKycReview({
+      reason: `operator_method_${method}`,
+      method,
+      submittedInfo: cleanInfo,
+      distance: extraMetrics?.distance,
+      livenessPassed: extraMetrics?.livenessPassed ?? false,
+      evidenceRequired: false,
+      status: 'pending'
+    });
+
+    if (!res.queued || !res.reviewId) {
+      return { queued: false, error: 'No se pudo enviar la solicitud en este momento. Intenta nuevamente.' };
+    }
+
+    this.isPendingManualReview = true;
+    this.isVerified = false;
+    try {
+      sessionStorage.setItem('ronda_kyc_pending_manual', 'true');
+      sessionStorage.removeItem('ronda_kyc_failed_attempts');
+    } catch {}
+
+    try {
+      await updateDoc(doc(RondaServices.db, 'users', user.uid), {
+        isPendingManualReview: true,
+        kycStatus: 'pending_manual',
+        kycReviewId: res.reviewId,
+        verificationMethod: method,
+        ...(method === 'linkedin_review' && cleanInfo ? { linkedinUrl: this.validateLinkedInUrl(cleanInfo).normalizedUrl } : {}),
+        ...(method === 'professional_manual' && cleanInfo ? { profession: cleanInfo.slice(0, 120) } : {}),
+        updatedAt: new Date().toISOString()
+      });
+      user.isPendingManualReview = true;
+      user.kycStatus = 'pending_manual';
+      user.kycReviewId = res.reviewId;
+      user.verificationMethod = method;
+      if (method === 'linkedin_review' && cleanInfo) {
+        user.linkedinUrl = this.validateLinkedInUrl(cleanInfo).normalizedUrl;
+      }
+      if (method === 'professional_manual' && cleanInfo) {
+        user.profession = cleanInfo.slice(0, 120);
+      }
+      window.dispatchEvent(new CustomEvent('profile:updated', { detail: user }));
+    } catch (err) {
+      console.warn('[KYC] No se pudo sincronizar estado pendiente en users/{uid}:', err);
+    }
+
+    return { queued: true, reviewId: res.reviewId };
   }
 
   /**
@@ -345,16 +428,18 @@ class VerificationService {
       const btnSave = document.getElementById('btn-save-profile') as HTMLButtonElement | null;
 
       if (!reviewResult.queued || !reviewResult.reviewId) {
+        this.failedAttempts = 1;
         this.isPendingManualReview = false;
         try {
+          sessionStorage.setItem('ronda_kyc_failed_attempts', '1');
           sessionStorage.removeItem('ronda_kyc_pending_manual');
         } catch {}
         this.setStatus(
-          'No pudimos registrar tu caso en revisión manual. No se ha enviado la solicitud y tu perfil sigue bloqueado. Revisa tu conexión e inicia sesión; luego intenta nuevamente.',
+          'No pudimos registrar tu caso en revisión manual (asegúrate de adjuntar la foto de tu Cédula). Intenta nuevamente.',
           'err'
         );
         if (btnStartKyc) {
-          btnStartKyc.textContent = 'Reintentar verificación KYC';
+          btnStartKyc.textContent = 'Reintentar Verificación KYC (Intento 2 de 2)';
           btnStartKyc.disabled = false;
         }
         if (btnSave) btnSave.disabled = true;
@@ -522,20 +607,31 @@ class VerificationService {
     const ctx = overlayCanvas.getContext('2d');
     if (!ctx) return;
 
+    const dpr = typeof window !== 'undefined' ? Math.min(2, window.devicePixelRatio || 1) : 1;
+    const cssW = overlayCanvas.clientWidth || 248;
+    const cssH = overlayCanvas.clientHeight || 330;
+    const targetW = Math.max(1, Math.round(cssW * dpr));
+    const targetH = Math.max(1, Math.round(cssH * dpr));
+    if (overlayCanvas.width !== targetW || overlayCanvas.height !== targetH) {
+      overlayCanvas.width = targetW;
+      overlayCanvas.height = targetH;
+    }
+
     const w = overlayCanvas.width;
     const h = overlayCanvas.height;
     ctx.clearRect(0, 0, w, h);
 
-    // Máscara oscura exterior suave
+    // Máscara exterior ligera para no oscurecer la cámara
     ctx.save();
-    ctx.fillStyle = 'rgba(14, 9, 18, 0.42)';
+    ctx.fillStyle = 'rgba(14, 9, 18, 0.24)';
     ctx.fillRect(0, 0, w, h);
 
-    // Óvalo central 3:4 alineado con el Center-Crop isotrópico
-    const cx = w / 2;
-    const cy = h / 2;
-    const rx = w * 0.33;
-    const ry = h * 0.38;
+    // Óvalo facial vertical (proporción humana 1 : 1.32, independiente de distorsión de contenedor)
+    const unit = Math.min(w, h / 1.28);
+    const cx = w * 0.5;
+    const cy = h * 0.46;
+    const rx = unit * 0.34;
+    const ry = rx * 1.32;
 
     ctx.globalCompositeOperation = 'destination-out';
     ctx.beginPath();
@@ -545,18 +641,18 @@ class VerificationService {
 
     // Borde del óvalo según estado biométrico
     ctx.save();
-    ctx.lineWidth = 3;
+    ctx.lineWidth = 3 * dpr;
     if (phase === 'blink_ok') {
-      ctx.strokeStyle = '#2E6B54'; // --botella
+      ctx.strokeStyle = '#79D3AC';
     } else if (phase === 'waiting_blink') {
       ctx.strokeStyle = '#F0A830'; // --luz
     } else if (phase === 'calibrating') {
-      ctx.strokeStyle = 'rgba(243, 237, 226, 0.75)';
+      ctx.strokeStyle = 'rgba(243, 237, 226, 0.88)';
     } else {
-      ctx.strokeStyle = '#9B2748'; // --vino
+      ctx.strokeStyle = 'rgba(240, 168, 48, 0.72)';
     }
 
-    ctx.setLineDash(phase === 'blink_ok' ? [] : [8, 5]);
+    ctx.setLineDash(phase === 'blink_ok' ? [] : [8 * dpr, 5 * dpr]);
     ctx.beginPath();
     ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
     ctx.stroke();
@@ -564,12 +660,12 @@ class VerificationService {
     // Arco de progreso de parpadeo / calibración
     if (dropProgress > 0) {
       ctx.setLineDash([]);
-      ctx.lineWidth = 4;
+      ctx.lineWidth = 4 * dpr;
       ctx.strokeStyle = phase === 'blink_ok' ? '#79D3AC' : '#F0A830';
       ctx.beginPath();
       const startAngle = -Math.PI / 2;
       const endAngle = startAngle + Math.min(1, dropProgress) * Math.PI * 2;
-      ctx.ellipse(cx, cy, rx + 5, ry + 5, 0, startAngle, endAngle);
+      ctx.ellipse(cx, cy, rx + 5 * dpr, ry + 5 * dpr, 0, startAngle, endAngle);
       ctx.stroke();
     }
     ctx.restore();
@@ -606,9 +702,11 @@ class VerificationService {
     overlayCanvas.height = videoEl.clientHeight || 420;
 
     const inferenceCanvas = document.createElement('canvas');
+    const gainCanvas = document.createElement('canvas');
     let blinkState = createBlinkCalibrationState();
     let bestDescriptor: Float32Array | null = null;
     let bestSelfieDataUrl: string | undefined;
+    let fallbackSelfieDataUrl: string | undefined;
     let currentPhase: 'calibrating' | 'waiting_blink' | 'blink_ok' | 'no_face' = 'calibrating';
     let lastLightingWarning = false;
 
@@ -632,8 +730,29 @@ class VerificationService {
         // 1. Center-Crop isotrópico 320x320 espejado (coincide con el video scaleX(-1) y evita deformar p0-p3)
         prepareDownscaledFrame(videoEl, inferenceCanvas, 320, 320, true);
 
-        // 2. Evaluar iluminación tolerante a luz cálida/nocturna
+        // 2. Evaluar iluminación tolerante a luz cálida/nocturna + ganancia automática en cámaras oscuras
         const lighting = evaluateLighting(inferenceCanvas);
+        let sourceForInference: HTMLCanvasElement = inferenceCanvas;
+        if (lighting.meanLuminance < 95) {
+          gainCanvas.width = inferenceCanvas.width;
+          gainCanvas.height = inferenceCanvas.height;
+          const gCtx = gainCanvas.getContext('2d');
+          if (gCtx) {
+            gCtx.save();
+            gCtx.filter = 'brightness(1.38) contrast(1.14)';
+            gCtx.drawImage(inferenceCanvas, 0, 0);
+            gCtx.restore();
+            sourceForInference = gainCanvas;
+          }
+        }
+        if (videoEl.videoWidth > 0) {
+          try {
+            fallbackSelfieDataUrl = sourceForInference.toDataURL('image/jpeg', 0.78);
+          } catch (_) {
+            /* ignorar */
+          }
+        }
+
         if (!lighting.ok) {
           lastLightingWarning = true;
           currentPhase = 'no_face';
@@ -641,7 +760,7 @@ class VerificationService {
         } else {
           lastLightingWarning = false;
           // 3. Inferencia a 4 FPS con TinyFaceDetector (inputSize: 320) y memoria WebGL protegida
-          const res = await getDescriptor(inferenceCanvas, { mode: 'selfie', inputSize: 320 });
+          const res = await getDescriptor(sourceForInference, { mode: 'selfie', inputSize: 320 });
 
           if (res.error) {
             if (res.error === 'model_error' || res.error === 'network_error') {
@@ -661,7 +780,7 @@ class VerificationService {
             if (!bestDescriptor || (res.ear && res.ear >= (blinkState.baselineEar || 0.2))) {
               bestDescriptor = res.descriptor;
               try {
-                bestSelfieDataUrl = inferenceCanvas.toDataURL('image/jpeg', 0.82);
+                bestSelfieDataUrl = sourceForInference.toDataURL('image/jpeg', 0.8);
               } catch (_) {
                 /* ignorar */
               }
@@ -717,6 +836,7 @@ class VerificationService {
         baselineEar: blinkState.baselineEar,
         minEarObserved: blinkState.minEarObserved,
         dropRatio: blinkState.dropRatio,
+        selfieDataUrl: bestSelfieDataUrl || fallbackSelfieDataUrl,
         error: lastLightingWarning ? 'low_lighting' : 'no_face'
       };
     }
@@ -727,7 +847,7 @@ class VerificationService {
       baselineEar: blinkState.baselineEar,
       minEarObserved: blinkState.minEarObserved,
       dropRatio: blinkState.dropRatio,
-      selfieDataUrl: bestSelfieDataUrl
+      selfieDataUrl: bestSelfieDataUrl || fallbackSelfieDataUrl
     };
   }
 
@@ -761,6 +881,17 @@ class VerificationService {
             c.height = Math.round((img.naturalHeight || 480) * scale);
             c.getContext('2d')?.drawImage(img, 0, 0, c.width, c.height);
             previewDataUrl = c.toDataURL('image/jpeg', 0.8);
+            if (previewDataUrl.length > 340_000) {
+              previewDataUrl = c.toDataURL('image/jpeg', 0.6);
+            }
+            if (previewDataUrl.length > 340_000) {
+              const cSmall = document.createElement('canvas');
+              const s2 = Math.min(1, 480 / Math.max(img.naturalWidth || 640, img.naturalHeight || 480));
+              cSmall.width = Math.round((img.naturalWidth || 640) * s2);
+              cSmall.height = Math.round((img.naturalHeight || 480) * s2);
+              cSmall.getContext('2d')?.drawImage(img, 0, 0, cSmall.width, cSmall.height);
+              previewDataUrl = cSmall.toDataURL('image/jpeg', 0.55);
+            }
           } catch (_) {
             /* ignorar */
           }
@@ -799,7 +930,7 @@ class VerificationService {
       this.biometricConsentAcceptedAt = new Date().toISOString();
     }
 
-    if (this.isPendingManualReview || this.failedAttempts >= 2) {
+    if (this.isPendingManualReview) {
       this.setStatus(
         '⏳ Tu verificación ya está en aprobación manual por el equipo de Ronda (máx. 24h). Ya puedes guardar tu perfil y continuar en la app.',
         'warn'
@@ -855,9 +986,22 @@ class VerificationService {
 
       // Apagar cámara inmediatamente tras capturar el selfie para liberar hardware móvil
       this.stopCameraStream(videoEl);
+      const clearCtx = canvasEl.getContext('2d');
+      clearCtx?.clearRect(0, 0, canvasEl.width, canvasEl.height);
+      const wrapperEl = document.getElementById('kyc-camera-wrapper');
+      if (wrapperEl) wrapperEl.style.display = 'none';
 
       if (!selfieResult.descriptor) {
-        await this.handleFailedAttempt(selfieResult.error || 'no_face', selfieResult);
+        let fallbackDoc: { img: HTMLImageElement; dataUrl?: string } | undefined;
+        if (this.failedAttempts + 1 >= 2 && selfieResult.selfieDataUrl) {
+          this.setStatus('📸 Para enviar tu caso a verificación manual por el equipo de Ronda, selecciona o toma una foto nítida del frente de tu Cédula...', 'warn');
+          try {
+            fallbackDoc = await this.captureDocumentImage();
+          } catch (_) {
+            /* si cancela, handleFailedAttempt pedirá reintentar */
+          }
+        }
+        await this.handleFailedAttempt(selfieResult.error || 'no_face', selfieResult, fallbackDoc);
         return false;
       }
 
@@ -898,18 +1042,25 @@ class VerificationService {
       );
 
       if (verdict.ok) {
-        this.isVerified = true;
-        this.isPendingManualReview = false;
         this.failedAttempts = 0;
-        try {
-          sessionStorage.removeItem('ronda_kyc_failed_attempts');
-          sessionStorage.removeItem('ronda_kyc_pending_manual');
-        } catch {}
-        const distLabel = typeof verdict.distance === 'number' ? ` (dist: ${verdict.distance.toFixed(2)})` : '';
-        this.setStatus(`✓ Identidad biométrica verificada con éxito${distLabel}. Ya puedes guardar tu perfil.`, 'ok');
         // Principio de minimización de datos (Art. 4 Ley 1581):
-        // cuando la validación local en el dispositivo es exitosa, NO se suben fotos de rostro ni documento a Firestore.
-        return true;
+        // cuando la validación local en el dispositivo es exitosa, NO se suben fotos de rostro ni documento a Firestore,
+        // y queda registrada como solicitud pendiente de confirmación del operador (sin auto-aprobación del cliente).
+        const precheckRes = await this.submitOperatorVerificationMethod(
+          'biometric_local_precheck',
+          'Pre-validación biométrica local superada (sin almacenamiento de imágenes)',
+          { distance: verdict.distance, livenessPassed: selfieResult.livenessPassed }
+        );
+        const distLabel = typeof verdict.distance === 'number' ? ` (dist: ${verdict.distance.toFixed(2)})` : '';
+        if (precheckRes.queued) {
+          this.setStatus(
+            `⏳ Pre-validación local completada${distLabel}. Tu solicitud quedó pendiente de aprobación del operador (sin almacenar fotografías).`,
+            'warn'
+          );
+        } else {
+          this.setStatus(`✓ Pre-validación local completada${distLabel}.`, 'ok');
+        }
+        return false;
       }
 
       // Si la distancia supera 0.52, registrar en kycReviews y procesar intento
@@ -921,6 +1072,10 @@ class VerificationService {
       return false;
     } finally {
       this.stopCameraStream(videoEl);
+      const clearCtx = canvasEl.getContext('2d');
+      clearCtx?.clearRect(0, 0, canvasEl.width, canvasEl.height);
+      const wrapperEl = document.getElementById('kyc-camera-wrapper');
+      if (wrapperEl) wrapperEl.style.display = 'none';
     }
   }
 

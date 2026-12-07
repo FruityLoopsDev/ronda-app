@@ -4,9 +4,9 @@ import { getAuth, connectAuthEmulator } from "firebase/auth";
 import { getMessaging } from "firebase/messaging";
 
 export const RondaConfig = {
-  // KYC permanece bloqueado para usuarios reales hasta aprobación completa.
-  kycEnabledForRealUsers: false,
-  kycSimulated: true,
+  // Módulo KYC y reconocimiento facial habilitado para pruebas y validación.
+  kycEnabledForRealUsers: true,
+  kycSimulated: false,
   firebaseConfig: {
     apiKey: "AIzaSyA55U4CwLAv5tlNPGvO-OkRBB0qJHbTNKQ",
     authDomain: "ronda-uno.firebaseapp.com",

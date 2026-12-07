@@ -5,8 +5,9 @@ import notifications from './notifications.js';
 import { RondaDialog } from './dialog.js';
 import { Verification } from './verification.js';
 import { PrivacyPolicy } from './privacy-policy.js';
-import { escapeHtml } from './utils.js';
+import { escapeHtml, calculateAge, getZodiacSign } from './utils.js';
 import { Satisfaction } from './satisfaction.js';
+import { getCanonicalVerificationState } from './verification-config.js';
 
 export class ProfileService {
   private currentUser: User | null = null;
@@ -74,16 +75,15 @@ export class ProfileService {
     const ageStr = user.age ? ` (${user.age})` : '';
     if (profileName) profileName.textContent = user.name ? `${user.name}${ageStr}` : 'Mi Perfil';
 
-    // Escudo Verde de Verificación Unificado
+    // Escudo Verde de Verificación Unificado (solo identidad aprobada por el operador)
+    const verifState = getCanonicalVerificationState(user);
     const verifiedShield = document.getElementById('profile-verified-shield');
     if (verifiedShield) {
-      if (user.isVerified || user.linkedinVerified) {
+      if (verifState.state === 'approved') {
         verifiedShield.style.display = 'inline-flex';
-        const tooltip = user.isVerified && user.linkedinVerified
-          ? 'Identidad y Perfil Profesional Verificados (Biometría & LinkedIn)'
-          : user.isVerified
-            ? 'Identidad Verificada con Documento Oficial (KYC)'
-            : 'Perfil Profesional Verificado (LinkedIn)';
+        const tooltip = verifState.methodLabel
+          ? `Identidad Verificada por el operador (${verifState.methodLabel})`
+          : 'Identidad Verificada y Aprobada';
         verifiedShield.setAttribute('title', tooltip);
       } else {
         verifiedShield.style.display = 'none';
@@ -94,24 +94,60 @@ export class ProfileService {
       kycBadge.style.display = 'none';
     }
 
+    // Sincronizar tarjeta de Estado de Verificación en Perfil y en Ajustes
+    const profileVerifChip = document.getElementById('profile-verification-chip');
+    const profileVerifDesc = document.getElementById('profile-verification-desc');
+    const profileVerifTrace = document.getElementById('profile-verification-trace');
+    const btnProfileVerif = document.getElementById('btn-profile-open-verification') as HTMLButtonElement | null;
+
+    if (profileVerifChip) {
+      profileVerifChip.textContent = verifState.label;
+      profileVerifChip.className = `chip ${verifState.chipClass}`;
+    }
+    if (profileVerifDesc) {
+      profileVerifDesc.textContent = verifState.description;
+    }
+    if (profileVerifTrace) {
+      const traceParts: string[] = [];
+      if (verifState.methodLabel) traceParts.push(`Método: ${verifState.methodLabel}`);
+      if (verifState.reviewedAt) {
+        const dt = new Date(verifState.reviewedAt);
+        if (!isNaN(dt.getTime())) traceParts.push(`Fecha: ${dt.toLocaleDateString('es-CO')}`);
+      }
+      if (traceParts.length > 0) {
+        profileVerifTrace.style.display = 'block';
+        profileVerifTrace.textContent = traceParts.join(' · ');
+      } else {
+        profileVerifTrace.style.display = 'none';
+      }
+    }
+    if (btnProfileVerif) {
+      if (verifState.state === 'approved') {
+        btnProfileVerif.textContent = 'Ver detalle de verificación ✓';
+        btnProfileVerif.className = 'btn';
+      } else if (verifState.state === 'pending') {
+        btnProfileVerif.textContent = 'Consultar solicitud en revisión ⏳';
+        btnProfileVerif.className = 'btn';
+      } else if (verifState.state === 'needs_info') {
+        btnProfileVerif.textContent = 'Completar información solicitada ▶';
+        btnProfileVerif.className = 'btn ambar';
+      } else if (verifState.state === 'rejected') {
+        btnProfileVerif.textContent = 'Enviar nueva solicitud ▶';
+        btnProfileVerif.className = 'btn ambar';
+      } else {
+        btnProfileVerif.textContent = 'Iniciar verificación de identidad ▶';
+        btnProfileVerif.className = 'btn ambar';
+      }
+    }
+
+    const kycSettingsContainer = document.getElementById('kyc-settings-container');
     const kycSettingsStatus = document.getElementById('kyc-settings-status');
     if (kycSettingsStatus) {
-      if (user.isVerified) {
-        kycSettingsStatus.textContent = 'Verificado ✓';
-        kycSettingsStatus.className = 'chip verde';
-        kycSettingsStatus.style.fontSize = '9.5px';
-        kycSettingsStatus.style.padding = '3px 8px';
-      } else if (user.isPendingManualReview || user.kycStatus === 'pending_manual') {
-        kycSettingsStatus.textContent = 'En revisión manual ⏳';
-        kycSettingsStatus.className = 'chip ambar';
-        kycSettingsStatus.style.fontSize = '9.5px';
-        kycSettingsStatus.style.padding = '3px 8px';
-      } else {
-        kycSettingsStatus.textContent = 'Pendiente';
-        kycSettingsStatus.className = 'chip gris';
-        kycSettingsStatus.style.fontSize = '9.5px';
-        kycSettingsStatus.style.padding = '3px 8px';
-      }
+      kycSettingsStatus.textContent = verifState.state === 'not_started' ? 'Verificar ahora →' : verifState.label;
+      kycSettingsStatus.className = `chip ${verifState.state === 'not_started' ? 'ambar' : verifState.chipClass}`;
+      kycSettingsStatus.style.fontSize = '9.5px';
+      kycSettingsStatus.style.padding = '3px 8px';
+      if (kycSettingsContainer) kycSettingsContainer.style.cursor = 'pointer';
     }
 
     if (linkedinBadge) {
@@ -121,13 +157,18 @@ export class ProfileService {
     const rowLinkedin = document.getElementById('profile-row-linkedin');
     const linkLinkedin = document.getElementById('profile-linkedin-link') as HTMLAnchorElement | null;
     if (rowLinkedin && linkLinkedin) {
+      rowLinkedin.style.display = 'flex';
       if (user.linkedinUrl) {
-        rowLinkedin.style.display = 'flex';
         const val = Verification.validateLinkedInUrl(user.linkedinUrl);
         linkLinkedin.href = val.valid ? val.normalizedUrl : user.linkedinUrl;
         linkLinkedin.textContent = val.valid ? `in/${val.slug} ↗` : 'Ver Perfil ↗';
+        linkLinkedin.style.pointerEvents = 'auto';
+        linkLinkedin.style.color = 'var(--luz)';
       } else {
-        rowLinkedin.style.display = 'none';
+        linkLinkedin.href = '#';
+        linkLinkedin.textContent = 'No vinculado';
+        linkLinkedin.style.pointerEvents = 'none';
+        linkLinkedin.style.color = 'var(--humo)';
       }
     }
 
@@ -178,18 +219,88 @@ export class ProfileService {
     if (hlCocktail) hlCocktail.textContent = cocktail || '-';
     if (hlZone) hlZone.textContent = zone || '-';
 
-    // Populate Tab 1: Sobre Mí
+    // Populate Tab 1: Secciones estructuradas del Perfil
+    const aboutEmail = document.getElementById('about-email');
+    const aboutBirthDate = document.getElementById('about-birthdate');
     const aboutGender = document.getElementById('about-gender');
     const aboutOrientation = document.getElementById('about-orientation');
     const aboutZodiac = document.getElementById('about-zodiac');
     const aboutZones = document.getElementById('about-zones');
     const aboutCocktail = document.getElementById('about-cocktail');
+    const aboutProfession = document.getElementById('about-profession');
+    const resSummary = document.getElementById('profile-reservations-summary');
+    const histSummary = document.getElementById('profile-events-history-summary');
 
+    if (aboutEmail) aboutEmail.textContent = Auth.currentUser?.email || user.email || 'No especificado';
+    if (aboutBirthDate) {
+      if (user.birthDate && user.age) {
+        aboutBirthDate.textContent = `${user.birthDate} (${user.age} años)`;
+      } else if (user.age) {
+        aboutBirthDate.textContent = `${user.age} años`;
+      } else {
+        aboutBirthDate.textContent = 'No especificado';
+      }
+    }
     if (aboutGender) aboutGender.textContent = user.gender === 'M' ? 'Hombre' : (user.gender === 'F' ? 'Mujer' : (user.gender || 'No especificado'));
     if (aboutOrientation) aboutOrientation.textContent = user.orientation === 'F' ? 'Mujeres' : (user.orientation === 'M' ? 'Hombres' : (user.orientation || 'No especificado'));
     if (aboutZodiac) aboutZodiac.textContent = zodiac || 'No especificado';
     if (aboutZones) aboutZones.textContent = zone || 'No especificado';
     if (aboutCocktail) aboutCocktail.textContent = cocktail || 'No especificado';
+    if (aboutProfession) aboutProfession.textContent = user.profession || user.linkedinHeadline || 'No especificado';
+
+    if (resSummary) {
+      if (user.activeReservation) {
+        const r = user.activeReservation;
+        resSummary.innerHTML = `
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+            <div>
+              <b style="color:var(--papel); display:block;">${escapeHtml(r.venueName)}</b>
+              <span style="font-size:11px; color:var(--luz); font-family:var(--font-mono);">${escapeHtml(r.dayDate)} · Mesa ${escapeHtml(r.tableNumber)}</span>
+            </div>
+            <button type="button" id="btn-profile-inline-manage-res" class="btn ambar" style="font-size:10.5px; padding:6px 11px; width:auto;">Gestionar</button>
+          </div>
+        `;
+        document.getElementById('btn-profile-inline-manage-res')?.addEventListener('click', () => {
+          ClientApp.openManageReservationsModal();
+        });
+      } else if (user.activeWaitlist) {
+        resSummary.innerHTML = `
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+            <div>
+              <b style="color:var(--papel); display:block;">${escapeHtml(user.activeWaitlist.venueName)}</b>
+              <span style="font-size:11px; color:var(--luz); font-family:var(--font-mono);">Lista de espera · Turno #${user.activeWaitlist.position}</span>
+            </div>
+            <button type="button" id="btn-profile-inline-manage-wl" class="btn" style="font-size:10.5px; padding:6px 11px; width:auto;">Ver</button>
+          </div>
+        `;
+        document.getElementById('btn-profile-inline-manage-wl')?.addEventListener('click', () => {
+          ClientApp.openManageReservationsModal();
+        });
+      } else {
+        resSummary.textContent = 'Sin reservas activas en este momento.';
+      }
+    }
+
+    if (histSummary) {
+      const history = user.reservationsHistory || [];
+      if (history.length === 0) {
+        histSummary.textContent = 'Aún no registras asistencias pasadas. Tu historial se actualizará tras cada noche RONDA.';
+      } else {
+        histSummary.innerHTML = history
+          .slice(0, 5)
+          .map(
+            (h) => `
+            <div style="display:flex; justify-content:space-between; align-items:center; padding:6px 0; border-bottom:1px dashed var(--linea);">
+              <div>
+                <b style="color:var(--papel); font-size:12px;">${escapeHtml(h.venueName)}</b>
+                <span style="display:block; font-size:10.5px; color:var(--humo);">${escapeHtml(h.dayDate)}</span>
+              </div>
+              <span class="chip verde" style="font-size:9px; padding:2px 7px;">Asistida</span>
+            </div>`
+          )
+          .join('');
+      }
+    }
 
     // Populate Tab 3: Ajustes & Seguridad
     const inputSafeword = document.getElementById('setting-safeword') as HTMLInputElement;
@@ -217,6 +328,24 @@ export class ProfileService {
         const contentEl = document.getElementById(`tab-content-${target}`);
         if (contentEl) contentEl.classList.add('active');
       });
+    });
+
+    // Abrir Centro de Verificación desde Perfil o Ajustes
+    const openVerificationModal = () => {
+      this.closeSettingsModal();
+      window.dispatchEvent(new CustomEvent('verification:open'));
+    };
+    document.getElementById('btn-profile-open-verification')?.addEventListener('click', openVerificationModal);
+    document.getElementById('kyc-settings-container')?.addEventListener('click', openVerificationModal);
+
+    // Recalcular edad automáticamente al cambiar fecha de nacimiento en Editar Perfil
+    const editBirthInput = document.getElementById('edit-birthdate') as HTMLInputElement | null;
+    const editAgeInput = document.getElementById('edit-age') as HTMLInputElement | null;
+    editBirthInput?.addEventListener('change', () => {
+      if (editBirthInput.value && editAgeInput) {
+        const computed = calculateAge(editBirthInput.value);
+        if (computed > 0) editAgeInput.value = String(computed);
+      }
     });
 
     // Subir Foto de Perfil Directa
@@ -513,13 +642,21 @@ export class ProfileService {
     const modal = document.getElementById('modal-edit-profile');
     if (!modal) return;
 
+    const editEmail = document.getElementById('edit-email') as HTMLInputElement | null;
+    if (editEmail) editEmail.value = Auth.currentUser?.email || user.email || '';
     (document.getElementById('edit-name') as HTMLInputElement).value = user.name || '';
     (document.getElementById('edit-username') as HTMLInputElement).value = user.username || (user.email ? user.email.split('@')[0] : '');
-    (document.getElementById('edit-age') as HTMLInputElement).value = user.age ? user.age.toString() : '25';
+    const editBirth = document.getElementById('edit-birthdate') as HTMLInputElement | null;
+    if (editBirth) editBirth.value = user.birthDate || '';
+    (document.getElementById('edit-age') as HTMLInputElement).value = user.age ? user.age.toString() : '';
     (document.getElementById('edit-bio') as HTMLTextAreaElement).value = user.bio || '';
     (document.getElementById('edit-cocktail') as HTMLInputElement).value = user.favoriteCocktail || '';
-    (document.getElementById('edit-gender') as HTMLSelectElement).value = user.gender || 'Hombre';
-    (document.getElementById('edit-orientation') as HTMLSelectElement).value = user.orientation || 'Mujeres';
+    const editProfession = document.getElementById('edit-profession') as HTMLInputElement | null;
+    if (editProfession) editProfession.value = user.profession || '';
+    (document.getElementById('edit-gender') as HTMLSelectElement).value =
+      user.gender === 'M' ? 'Hombre' : user.gender === 'F' ? 'Mujer' : (user.gender || 'Hombre');
+    (document.getElementById('edit-orientation') as HTMLSelectElement).value =
+      user.orientation === 'F' ? 'Mujeres' : user.orientation === 'M' ? 'Hombres' : (user.orientation || 'Mujeres');
     const editLinkedin = document.getElementById('edit-linkedin') as HTMLInputElement | null;
     const editLinkedinStatus = document.getElementById('edit-linkedin-status');
     if (editLinkedin) editLinkedin.value = user.linkedinUrl || '';
@@ -603,35 +740,72 @@ export class ProfileService {
       }
       const gender = (document.getElementById('edit-gender') as HTMLSelectElement).value;
       const orientation = (document.getElementById('edit-orientation') as HTMLSelectElement).value;
+      const birthDate = ((document.getElementById('edit-birthdate') as HTMLInputElement | null)?.value || '').trim();
+      const profession = ((document.getElementById('edit-profession') as HTMLInputElement | null)?.value || '').trim();
       const linkedinInput = document.getElementById('edit-linkedin') as HTMLInputElement | null;
       const linkedinUrl = linkedinInput ? linkedinInput.value.trim() : '';
 
-      const patch: Partial<User> = {
-        name: name || this.currentUser.name,
-        username: username || this.currentUser.username,
-        age: !isNaN(age) ? age : this.currentUser.age,
-        bio,
-        favoriteCocktail,
-        gender,
-        orientation
-      };
+      const effectiveAge = birthDate ? calculateAge(birthDate) : (!isNaN(age) ? age : (this.currentUser.age || 0));
+      if (effectiveAge > 0 && effectiveAge < 18) {
+        if (btn) {
+          btn.style.opacity = '1';
+          btn.disabled = false;
+        }
+        await RondaDialog.alert({
+          title: 'Edad Mínima',
+          message: 'Debes ser mayor de 18 años para participar en RONDA.',
+          icon: '🔞',
+          type: 'danger'
+        });
+        return;
+      }
 
-      if (linkedinUrl) {
-        const val = Verification.validateLinkedInUrl(linkedinUrl);
-        patch.linkedinUrl = val.valid ? val.normalizedUrl : linkedinUrl;
-        if (val.valid) {
-          patch.linkedinVerified = true;
-          patch.linkedinSlug = val.slug;
-          if (this.currentUser.linkedinHeadline) {
-            patch.linkedinHeadline = this.currentUser.linkedinHeadline;
+      // Calcular diff estricto: guardar únicamente los campos que cambiaron
+      const diffPatch: Partial<User> = {};
+      if (name && name !== (this.currentUser.name || '')) diffPatch.name = name;
+      if (username && username !== (this.currentUser.username || '')) diffPatch.username = username;
+      if (birthDate && birthDate !== (this.currentUser.birthDate || '')) {
+        diffPatch.birthDate = birthDate;
+        diffPatch.zodiacSign = getZodiacSign(birthDate).emoji;
+      }
+      if (effectiveAge > 0 && effectiveAge !== (this.currentUser.age || 0)) diffPatch.age = effectiveAge;
+      if (bio !== (this.currentUser.bio || '')) diffPatch.bio = bio;
+      if (favoriteCocktail !== (this.currentUser.favoriteCocktail || '')) diffPatch.favoriteCocktail = favoriteCocktail;
+      if (profession !== (this.currentUser.profession || '')) diffPatch.profession = profession;
+      if (gender && gender !== (this.currentUser.gender || '')) diffPatch.gender = gender;
+      if (orientation && orientation !== (this.currentUser.orientation || '')) diffPatch.orientation = orientation;
+
+      if (linkedinUrl !== (this.currentUser.linkedinUrl || '')) {
+        if (linkedinUrl) {
+          const val = Verification.validateLinkedInUrl(linkedinUrl);
+          if (!val.valid) {
+            if (btn) {
+              btn.style.opacity = '1';
+              btn.disabled = false;
+            }
+            await RondaDialog.alert({
+              title: 'URL de LinkedIn no válida',
+              message: val.error || 'Ingresa un enlace válido de LinkedIn (https://linkedin.com/in/tu-perfil).',
+              icon: '💼',
+              type: 'alert'
+            });
+            return;
           }
+          diffPatch.linkedinUrl = val.normalizedUrl;
+          diffPatch.linkedinVerified = true;
+          diffPatch.linkedinSlug = val.slug;
+        } else {
+          diffPatch.linkedinUrl = '';
+          diffPatch.linkedinVerified = false;
         }
       }
 
-      await this.persistProfilePatch(patch);
+      if (Object.keys(diffPatch).length > 0) {
+        await this.persistProfilePatch(diffPatch);
+      }
       this.render();
       this.closeEditModal();
-      this.showToast('Perfil actualizado correctamente');
+      this.showToast(Object.keys(diffPatch).length > 0 ? 'Cambios guardados correctamente' : 'Sin cambios pendientes');
     } catch (err: any) {
       console.error('Error al guardar perfil:', err);
       await RondaDialog.alert({
