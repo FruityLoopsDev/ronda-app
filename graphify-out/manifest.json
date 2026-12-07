@@ -258,15 +258,15 @@
     "semantic_hash": ""
   },
   "src/db.ts": {
-    "mtime": 1796253183.4173126,
-    "seen": 1796253631.1641893,
-    "ast_hash": "69b8cfd7be4634a3c09a305ed806c501",
+    "mtime": 1796598545.0267646,
+    "seen": 1796601737.7075229,
+    "ast_hash": "28931bd72362debd7cb03d291d17e6c8",
     "semantic_hash": ""
   },
   "src/dialog.ts": {
-    "mtime": 1793672690.1715007,
-    "seen": 1793678516.270668,
-    "ast_hash": "44a77807fb5363086fd454e658f6611b",
+    "mtime": 1796601929.9221067,
+    "seen": 1796602084.2227886,
+    "ast_hash": "f50a610047b0353de4d9988c4678ea61",
     "semantic_hash": ""
   },
   "src/entry-admin.ts": {
@@ -438,9 +438,9 @@
     "semantic_hash": ""
   },
   "src/superadmin.ts": {
-    "mtime": 1796257462.7032878,
-    "seen": 1796257652.8578944,
-    "ast_hash": "63eca93d80019dd3b093b235aac58079",
+    "mtime": 1796601990.964451,
+    "seen": 1796602084.2227886,
+    "ast_hash": "70eb0116defe38af1c30144338813df0",
     "semantic_hash": ""
   },
   "src/utils.ts": {
@@ -1218,9 +1218,9 @@
     "semantic_hash": ""
   },
   "src/version.ts": {
-    "mtime": 1796257564.9254315,
-    "seen": 1796257652.8578944,
-    "ast_hash": "71cdc52dddd6edc1c6d0f1a5fd99a6a0",
+    "mtime": 1796601958.9047594,
+    "seen": 1796602084.2227886,
+    "ast_hash": "f8b650e2b9e6e62623ee9cc1e1551864",
     "semantic_hash": ""
   },
   "test/face-verify.test.ts": {
@@ -1254,9 +1254,9 @@
     "semantic_hash": ""
   },
   "docs/HISTORIAL_INTERACCIONES.md": {
-    "mtime": 1796232076.635862,
-    "seen": 1796243402.0622144,
-    "ast_hash": "b6997e419b96e47fbd93bce1512aefe7",
+    "mtime": 1796593052.7874134,
+    "seen": 1796601737.7075229,
+    "ast_hash": "17ec29aadbd0896a859406aa06b5f279",
     "semantic_hash": ""
   },
   "docs/KYC_MULTIAGENT_EXECUTION_PLAN.md": {
@@ -1506,9 +1506,9 @@
     "semantic_hash": ""
   },
   "src/host-admin.ts": {
-    "mtime": 1796257336.978319,
-    "seen": 1796257652.8578944,
-    "ast_hash": "6d75b2a83144512855cf63202d56d514",
+    "mtime": 1796601990.8645024,
+    "seen": 1796602084.2227886,
+    "ast_hash": "c185105b96e1c236fd3ebe3f5cb7ca3a",
     "semantic_hash": ""
   },
   "scripts/git-lean-commit.cjs": {
@@ -1797,6 +1797,12 @@
     "mtime": 1796257467.8301344,
     "seen": 1796257652.8578944,
     "ast_hash": "81e586bc2a2f5b5f5167dd71b06727cd",
+    "semantic_hash": ""
+  },
+  "docs/RONDA_FUENTE_UNICA_NOTEBOOKLM.md": {
+    "mtime": 1796585180.3069437,
+    "seen": 1796588315.4617913,
+    "ast_hash": "5af5a55a60c460de5e6bec082df0d9ca",
     "semantic_hash": ""
   }
 }

@@ -209,16 +209,12 @@ export class AuthService {
       };
 
       // ── Club Fundador 100 ──
-      // Los primeros 100 usuarios registrados reciben la insignia de fundador.
-      try {
-        const usersCount = await DB.countUsers();
-        if (usersCount < 100) {
-          newProfile.isFoundingMember = true;
-          newProfile.founderNumber = usersCount + 1;
-        }
-      } catch (e) {
-        console.warn('[Auth] No se pudo evaluar membresía fundadora:', e);
-      }
+      // NOTA: La asignación de miembro fundador se realiza en el servidor
+      // mediante transacciones atómicas de Firestore para evitar race conditions
+      // y duplicados. El cliente no asigna números ni evalúa elegibilidad.
+      // Los primeros 100 asistentes efectivos a las experiencias oficiales
+      // reciben la insignia de fundador con número del 001 al 100.
+      // Si DEMO_MODE está activo, el seeder asigna los fondos manualmente.
 
       // Guardar localmente ANTES de Firestore para ganarle a onAuthStateChanged
       this._pendingProfile = newProfile;

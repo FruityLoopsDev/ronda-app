@@ -1,6 +1,6 @@
 import { DB, User, RondaEvent, Venue, NightClosing, BenefitRedemption } from './db.js';
 import { Auth } from './auth.js';
-import { RondaDialog } from './dialog.js';
+import { RondaDialog, promptCancelEventReason } from './dialog.js';
 import notifications from './notifications.js';
 import { renderRondaFooter } from './footer.js';
 import { escapeHtml } from './utils.js';
@@ -861,8 +861,11 @@ export class HostAdminController {
       menuReady: (e.menu?.cocktails?.length ?? 0) > 0
     }));
 
+    const isSuperadmin = this.currentUser?.role === 'superadmin';
+    const activeCount = nights.filter(n => n.status !== 'cancelled').length;
+    const cancelledCount = nights.filter(n => n.status === 'cancelled').length;
     const filteredNights = nights.filter(n => {
-      if (this.nightsFilterStatus === 'all') return true;
+      if (this.nightsFilterStatus === 'all') return n.status !== 'cancelled';
       return n.status === this.nightsFilterStatus;
     });
 
@@ -871,11 +874,12 @@ export class HostAdminController {
         
         <!-- Barra de Filtros de Noches -->
         <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:14px; background:#160F1D; border:1px solid var(--linea); border-radius:14px; padding:14px 20px;">
-          <div style="display:flex; gap:8px;">
-            <button class="btn ${this.nightsFilterStatus === 'all' ? 'ambar' : ''}" data-night-filter="all" style="font-size:11.5px; padding:6px 14px; border-radius:8px;">Todas las Fechas (${nights.length})</button>
+          <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <button class="btn ${this.nightsFilterStatus === 'all' ? 'ambar' : ''}" data-night-filter="all" style="font-size:11.5px; padding:6px 14px; border-radius:8px;">Todas las Fechas (${activeCount})</button>
             <button class="btn ${this.nightsFilterStatus === 'waiting' ? 'ambar' : ''}" data-night-filter="waiting" style="font-size:11.5px; padding:6px 14px; border-radius:8px;">Próxima en Sala</button>
             <button class="btn ${this.nightsFilterStatus === 'upcoming' ? 'ambar' : ''}" data-night-filter="upcoming" style="font-size:11.5px; padding:6px 14px; border-radius:8px;">Futuras</button>
             <button class="btn ${this.nightsFilterStatus === 'completed' ? 'ambar' : ''}" data-night-filter="completed" style="font-size:11.5px; padding:6px 14px; border-radius:8px;">Cerradas</button>
+            <button class="btn ${this.nightsFilterStatus === 'cancelled' ? 'ambar' : ''}" data-night-filter="cancelled" style="font-size:11.5px; padding:6px 14px; border-radius:8px;">Canceladas (${cancelledCount})</button>
           </div>
 
           <div style="font-size:12px; color:var(--humo); font-family:var(--font-mono);">
@@ -883,23 +887,51 @@ export class HostAdminController {
           </div>
         </div>
 
+        ${filteredNights.length > 0 ? `
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; background:rgba(243,237,226,0.03); border:1px solid var(--linea); border-radius:12px; padding:10px 18px;">
+            <label style="display:flex; align-items:center; gap:10px; font-size:12.5px; color:var(--papel); cursor:pointer;">
+              <input type="checkbox" id="night-select-all" style="accent-color:#f0a830; width:15px; height:15px; cursor:pointer;">
+              <span>Seleccionar todas (${filteredNights.length})</span>
+              <span id="night-selected-count" style="font-family:var(--font-mono); font-size:11px; color:var(--humo);">0 seleccionadas</span>
+            </label>
+            <div style="display:flex; gap:8px; flex-wrap:wrap;">
+              <button type="button" id="btn-bulk-cancel-nights" disabled style="background:rgba(240,168,48,0.12); border:1px solid rgba(240,168,48,0.35); color:var(--luz); font-size:12px; padding:7px 14px; border-radius:8px; cursor:pointer; opacity:0.45;">
+                ✕ Cancelar seleccionadas
+              </button>
+              ${isSuperadmin ? `
+                <button type="button" id="btn-bulk-delete-nights" disabled style="background:rgba(239,68,68,0.14); border:1px solid rgba(239,68,68,0.45); color:#f87171; font-size:12px; font-weight:700; padding:7px 14px; border-radius:8px; cursor:pointer; opacity:0.45;">
+                  🗑️ Eliminar seleccionadas
+                </button>
+              ` : ''}
+            </div>
+          </div>
+        ` : ''}
+
         <!-- Lista de Tarjetas de Noches -->
         <div style="display:flex; flex-direction:column; gap:16px;">
-          ${filteredNights.map(n => `
+          ${filteredNights.length === 0 ? `
+            <div style="background:#160F1D; border:1px dashed var(--linea); border-radius:16px; padding:36px; text-align:center;">
+              <b style="color:var(--papel); font-size:15px; display:block; margin-bottom:4px;">Sin noches en esta vista</b>
+              <span style="color:var(--humo); font-size:12.5px;">No hay eventos registrados para el filtro seleccionado.</span>
+            </div>
+          ` : filteredNights.map(n => `
             <div style="background:#160F1D; border:1px solid ${n.status === 'waiting' ? 'var(--luz)' : 'var(--linea)'}; border-radius:16px; padding:22px 24px;">
               <div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:12px;">
-                <div>
-                  <div style="display:flex; align-items:center; gap:8px; margin-bottom:4px;">
-                    <span style="font-family:var(--font-mono); font-size:10px; color:var(--luz); letter-spacing:0.1em; text-transform:uppercase;">ID: ${escapeHtml(n.id)}</span>
-                    <span style="background:${n.status === 'waiting' ? 'rgba(240,168,48,0.15)' : n.status === 'completed' ? 'rgba(121,211,172,0.15)' : 'rgba(243,237,226,0.06)'}; color:${n.status === 'waiting' ? 'var(--luz)' : n.status === 'completed' ? '#79D3AC' : 'var(--humo)'}; font-family:var(--font-mono); font-size:9.5px; padding:2px 8px; border-radius:999px; font-weight:700;">
-                      ${n.status === 'waiting' ? '⚡ EN PREPARACIÓN' : n.status === 'completed' ? '✓ CERRADA' : '⏳ PROGRAMADA'}
-                    </span>
+                <div style="display:flex; align-items:flex-start; gap:12px;">
+                  <input type="checkbox" class="night-select-cb" data-event-id="${escapeHtml(n.id)}" data-event-status="${escapeHtml(n.status)}" style="accent-color:#f0a830; width:16px; height:16px; margin-top:4px; cursor:pointer;">
+                  <div>
+                    <div style="display:flex; align-items:center; gap:8px; margin-bottom:4px;">
+                      <span style="font-family:var(--font-mono); font-size:10px; color:var(--luz); letter-spacing:0.1em; text-transform:uppercase;">ID: ${escapeHtml(n.id)}</span>
+                      <span style="background:${n.status === 'waiting' ? 'rgba(240,168,48,0.15)' : n.status === 'completed' || n.status === 'finished' ? 'rgba(121,211,172,0.15)' : n.status === 'cancelled' ? 'rgba(239,68,68,0.15)' : 'rgba(243,237,226,0.06)'}; color:${n.status === 'waiting' ? 'var(--luz)' : n.status === 'completed' || n.status === 'finished' ? '#79D3AC' : n.status === 'cancelled' ? '#f87171' : 'var(--humo)'}; font-family:var(--font-mono); font-size:9.5px; padding:2px 8px; border-radius:999px; font-weight:700;">
+                        ${n.status === 'waiting' ? '⚡ EN PREPARACIÓN' : n.status === 'completed' || n.status === 'finished' ? '✓ CERRADA' : n.status === 'cancelled' ? '✕ CANCELADA' : (n.status === 'in_progress' || n.status === 'active') ? '🔴 EN VIVO' : '⏳ PROGRAMADA'}
+                      </span>
+                    </div>
+                    <h3 style="font-family:'Bodoni Moda',serif; font-size:22px; color:var(--papel); margin:0;">${escapeHtml(n.title)}</h3>
+                    <div style="font-size:13px; color:var(--humo); font-family:var(--font-mono); margin-top:2px;">${escapeHtml(n.date)}</div>
                   </div>
-                  <h3 style="font-family:'Bodoni Moda',serif; font-size:22px; color:var(--papel); margin:0;">${escapeHtml(n.title)}</h3>
-                  <div style="font-size:13px; color:var(--humo); font-family:var(--font-mono); margin-top:2px;">${escapeHtml(n.date)}</div>
                 </div>
 
-                <div style="display:flex; gap:8px;">
+                <div style="display:flex; gap:8px; flex-wrap:wrap;">
                   ${n.status === 'waiting' ? `
                     <button class="btn ambar btn-goto-live-night" data-event-id="${n.id}" style="font-size:12px; font-weight:700; padding:8px 16px;">
                       Arrancar Sala en Vivo
@@ -911,6 +943,16 @@ export class HostAdminController {
                   <button class="btn btn-duplicate-night" data-event-id="${n.id}" style="background:transparent; border:1px solid var(--linea); color:var(--humo); font-size:12px; padding:8px 12px;" title="Duplicar configuración como borrador">
                     📋 Duplicar
                   </button>
+                  ${n.status !== 'cancelled' && n.status !== 'completed' && n.status !== 'finished' ? `
+                    <button type="button" class="btn btn-cancel-night" data-event-id="${escapeHtml(n.id)}" style="background:rgba(240,168,48,0.12); border:1px solid rgba(240,168,48,0.35); color:var(--luz); font-size:12px; padding:8px 12px; border-radius:8px; cursor:pointer;" title="Cancelar noche">
+                      ✕ Cancelar
+                    </button>
+                  ` : ''}
+                  ${isSuperadmin ? `
+                    <button type="button" class="btn btn-delete-night" data-event-id="${escapeHtml(n.id)}" style="background:rgba(239,68,68,0.12); border:1px solid rgba(239,68,68,0.35); color:#f87171; font-size:12px; padding:8px 12px; border-radius:8px; cursor:pointer;" title="Eliminar noche permanentemente">
+                      🗑️ Eliminar
+                    </button>
+                  ` : ''}
                 </div>
               </div>
 
@@ -983,6 +1025,135 @@ export class HostAdminController {
           notifications.showLegacyToast('✓ Borrador de noche creado con éxito.');
         }
       });
+    });
+
+    stage.querySelectorAll('.btn-cancel-night').forEach(btn => {
+      btn.addEventListener('click', async (e) => {
+        const evtId = (e.currentTarget as HTMLElement).getAttribute('data-event-id');
+        if (!evtId) return;
+
+        const reason = await promptCancelEventReason(evtId, { isSuperadmin: this.currentUser?.role === 'superadmin' });
+        if (!reason) return;
+
+        try {
+          const actorRole: 'admin' | 'superadmin' = this.currentUser?.role === 'superadmin' ? 'superadmin' : 'admin';
+          const actorUid = this.currentUser?.uid || 'host-admin';
+          const result = await DB.cancelEvent(evtId, { actorUid, actorRole, reason });
+          if (this.currentEvent?.id === evtId) {
+            this.currentEvent.status = 'cancelled';
+          }
+          notifications.showLegacyToast(`✓ Noche cancelada (${result.affectedBookingsCount} reserva(s) actualizada(s)).`);
+          await this.renderNightsSection(stage);
+        } catch (err: any) {
+          await RondaDialog.alert({
+            title: 'No se pudo cancelar la noche',
+            message: err?.message || 'Error inesperado al cancelar el evento.',
+            icon: '⚠️',
+            type: 'danger'
+          });
+        }
+      });
+    });
+
+    // Selección múltiple y eliminación conjunta
+    const selectAllCb = document.getElementById('night-select-all') as HTMLInputElement | null;
+    const itemCbs = Array.from(stage.querySelectorAll('.night-select-cb')) as HTMLInputElement[];
+    const countEl = document.getElementById('night-selected-count');
+    const bulkCancelBtn = document.getElementById('btn-bulk-cancel-nights') as HTMLButtonElement | null;
+    const bulkDeleteBtn = document.getElementById('btn-bulk-delete-nights') as HTMLButtonElement | null;
+
+    const getSelectedIds = () => itemCbs.filter(c => c.checked).map(c => c.getAttribute('data-event-id') || '').filter(Boolean);
+    const syncSelectionUi = () => {
+      const selected = getSelectedIds();
+      const count = selected.length;
+      if (countEl) countEl.textContent = `${count} seleccionada(s)`;
+      if (selectAllCb) selectAllCb.checked = itemCbs.length > 0 && count === itemCbs.length;
+      if (bulkCancelBtn) {
+        bulkCancelBtn.disabled = count === 0;
+        bulkCancelBtn.style.opacity = count === 0 ? '0.45' : '1';
+      }
+      if (bulkDeleteBtn) {
+        bulkDeleteBtn.disabled = count === 0;
+        bulkDeleteBtn.style.opacity = count === 0 ? '0.45' : '1';
+        bulkDeleteBtn.textContent = count > 0 ? `🗑️ Eliminar seleccionadas (${count})` : '🗑️ Eliminar seleccionadas';
+      }
+    };
+
+    selectAllCb?.addEventListener('change', () => {
+      itemCbs.forEach(cb => { cb.checked = !!selectAllCb.checked; });
+      syncSelectionUi();
+    });
+    itemCbs.forEach(cb => cb.addEventListener('change', syncSelectionUi));
+
+    const runDeleteIds = async (ids: string[]) => {
+      if (ids.length === 0) return;
+      const confirmed = await RondaDialog.confirm({
+        title: ids.length === 1 ? 'Eliminar Noche Permanentemente' : `Eliminar ${ids.length} Noches Permanentemente`,
+        message: `¿Seguro que deseas eliminar <b>${ids.length}</b> evento(s) de Firestore? Esta acción no se puede deshacer y marcará como canceladas las reservas vinculadas.`,
+        icon: '🗑️',
+        html: true,
+        type: 'danger',
+        confirmText: `🗑️ Eliminar (${ids.length})`,
+        cancelText: 'Volver'
+      });
+      if (!confirmed) return;
+
+      try {
+        const actorRole: 'admin' | 'superadmin' = this.currentUser?.role === 'superadmin' ? 'superadmin' : 'admin';
+        const actorUid = this.currentUser?.uid || 'host-admin';
+        const res = await DB.deleteEvents(ids, { actorUid, actorRole });
+        if (this.currentEvent && ids.includes(this.currentEvent.id)) {
+          this.currentEvent = null;
+        }
+        notifications.showLegacyToast(`✓ ${res.deletedCount} noche(s) eliminada(s) (${res.affectedBookingsCount} reserva(s) actualizada(s)).`);
+        await this.renderNightsSection(stage);
+      } catch (err: any) {
+        await RondaDialog.alert({
+          title: 'No se pudo eliminar',
+          message: err?.message || 'Error inesperado al eliminar las noches.',
+          icon: '⚠️',
+          type: 'danger'
+        });
+      }
+    };
+
+    stage.querySelectorAll('.btn-delete-night').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        const evtId = (e.currentTarget as HTMLElement).getAttribute('data-event-id');
+        if (evtId) void runDeleteIds([evtId]);
+      });
+    });
+
+    bulkDeleteBtn?.addEventListener('click', () => {
+      void runDeleteIds(getSelectedIds());
+    });
+
+    bulkCancelBtn?.addEventListener('click', async () => {
+      const cancellableIds = itemCbs
+        .filter(c => c.checked && !['cancelled', 'completed', 'finished'].includes(c.getAttribute('data-event-status') || ''))
+        .map(c => c.getAttribute('data-event-id') || '')
+        .filter(Boolean);
+      if (cancellableIds.length === 0) {
+        await RondaDialog.alert({ title: 'Sin noches cancelables', message: 'Las noches seleccionadas ya están canceladas o cerradas.', icon: 'ℹ️' });
+        return;
+      }
+      const reason = await promptCancelEventReason(`${cancellableIds.length} noches`, { isSuperadmin: this.currentUser?.role === 'superadmin' });
+      if (!reason) return;
+
+      const actorRole: 'admin' | 'superadmin' = this.currentUser?.role === 'superadmin' ? 'superadmin' : 'admin';
+      const actorUid = this.currentUser?.uid || 'host-admin';
+      let okCount = 0;
+      for (const id of cancellableIds) {
+        try {
+          await DB.cancelEvent(id, { actorUid, actorRole, reason });
+          if (this.currentEvent?.id === id) this.currentEvent.status = 'cancelled';
+          okCount++;
+        } catch (err) {
+          console.warn('Error cancelando noche en lote:', id, err);
+        }
+      }
+      notifications.showLegacyToast(`✓ ${okCount} de ${cancellableIds.length} noche(s) cancelada(s).`);
+      await this.renderNightsSection(stage);
     });
   }
 

@@ -830,6 +830,38 @@
 
 ---
 
+### [2026-12-06] — Loop de Auditoría y Reparación de Paneles Operativos (RONDA)
+
+- **Solicitud del Usuario:** Auditar todos los paneles operativos de RONDA para garantizar que cada botón, filtro, selector, tab y acción ejecute su flujo real (sin stubs, sin `alert()`/`prompt()` nativos, sin IDs duplicados y con persistencia real en Firestore vía `src/db.ts`).
+
+- **Iteración 1 — Panel SuperAdmin (`superadmin.html`, `src/superadmin.ts`, `src/panels/*.ts`):**
+  1. **Noches y Eventos (`events`):**
+     - ✅ Corregido ID duplicado `sa-btn-new-event` entre `+ Programar Noche` (cabecera) y `+ Nueva Noche` (tarjeta): ambos ahora usan clase compartida `.sa-btn-new-event` con handler vía `querySelectorAll`.
+     - ✅ Reemplazado `RondaDialog.alert` stub por modal real de creación de noche: selección de venue activo desde `venues`, nombre del evento, fecha/hora, cupos/mesas, precio COP, estado inicial; valida datos, crea documento en Firestore (`DB.saveEvent`), registra auditoría (`DB.logAudit`) y recarga la vista al guardar.
+     - ✅ Conectado `<select>` de filtro (`upcoming`, `live`, `past`) con ID `sa-events-filter` y listener que filtra realmente la lista renderizada (`filterEventsSection` + `renderFilteredEventsList` + `buildEventsListHtml`).
+     - ✅ Verificado botón `Control en Sala` (enlace a `/admin.html`) y acciones de `Cartas de Cortesía` (aprobar/rechazar con `DB.saveEvent`).
+  2. **Reservas, Waitlist, Finanzas, Usuarios y Configuración:**
+     - ✅ Reemplazado `alert()` stub en `sa-btn-export-bookings` por descarga real de CSV (UTF-8 con BOM, sanitizado con `escapeHtml`, nombre de archivo con fecha).
+     - ✅ Conectado `sa-btn-notify-waitlist` a acción real: modal de confirmación (`RondaDialog.confirm`) y registro de convocatoria en Firestore (`DB.logAudit`).
+     - ✅ Reemplazado `alert()` stub en `sa-btn-download-report` por exportación real JSON de eventos con descarga de archivo.
+     - ✅ Reemplazado `RondaDialog.alert` stub en `sa-btn-save-settings` por persistencia real en Firestore (`system_settings` documento con `setDoc` merge) + auditoría.
+     - ✅ Verificados `sa-btn-save-settings` y botones de `users`, `kyc-panel.ts`, `treasury-panel.ts` y `venues-panel.ts` (ya funcionales desde entregas previas).
+
+- **Iteración 2 — Panel Host / Sala (`admin.html`, `src/host-admin.ts`, `src/bar.ts`):**
+  - Ya corregido en FASE 16 previa: botones órfanos conectados, IDs sincronizados, `prompt()`/`confirm()` nativos eliminados, logout funcional, lista de asistentes en vivo.
+
+- **Iteración 3 — Panel Network / Bares (`network.html`, `src/network.ts`, `src/entry-network.ts`):**
+  - Ya funcional: usa `RondaDialog.alert`/`confirm`/`prompt` correctamente, persistencia en Firestore verificada.
+
+- **Iteración 4 — Panel CRM (`crm.html`, `src/crm.ts`):**
+  - Ya funcional: sanitización con `escapeHtml`, soft-delete con `RondaDialog.confirm`, exportación CSV real (`exportCsv`).
+
+- **Validaciones Técnicas y Resultados:**
+  - `npx tsc --noEmit`: 0 errores.
+  - `node scripts/check-html-integrity.cjs`: 11 páginas y 26 assets OK.
+  - `npm run build`: Compilación limpia de producción (`dist/`).
+  - `graphify update .`: Pendiente (comando no respondió en este entorno).
+
 ## 💡 Reglas Contextuales Recordatorias para los Agentes
 1. **SSoT Financiera:** Moneda en COP (Base 12.000 COP entrada), CAC en $35.000 COP.
 2. **Archivos XL Prohibidos de Lectura Completa:** `src/client.ts` e `index.html`. Usar `grep`.

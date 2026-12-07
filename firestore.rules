@@ -204,7 +204,7 @@ service cloud.firestore {
           isStaff() || likeId.split('_')[0] == request.auth.uid
         );
         allow create, update, delete: if request.auth != null
-          && likeId.split('_')[0] == request.auth.uid;
+          && (likeId.split('_')[0] == request.auth.uid || isSuperAdmin());
       }
     }
 
@@ -425,6 +425,7 @@ service cloud.firestore {
     match /audit_logs/{logId} {
       allow read: if isStaff();
       allow write: if isSuperAdmin();
+      allow create: if isAdmin() && request.resource.data.actor_uid == request.auth.uid && request.resource.data.entity_type == 'event' && request.resource.data.action == 'event_cancelled';
     }
 
     // --- B2B: Ofertas de host, encuestas de churn y tokens de inversión ---

@@ -230,6 +230,11 @@ export interface RondaEvent {
   dayDate?: string;
   roundEndsAt?: number; // Timestamp (epoch ms) de fin de ronda activa
   menu?: NightMenu;    // Carta de la noche (cócteles de cortesía + precio)
+  cancelledAt?: string;
+  cancelledBy?: string;
+  cancelledByRole?: 'admin' | 'superadmin';
+  cancellationReason?: string;
+  affectedBookingsCount?: number;
 }
 
 export interface NightClosing {
@@ -683,6 +688,120 @@ export class DatabaseInterface {
     }
   }
 
+  /** Asigna número de Miembro Fundador usando transacción atómica de Firestore.
+   *  Solo el servidor debe llamar a esto después de confirmar asistencia efectiva.
+   *  Retorna el número asignado (1-100) o null si no es elegible.
+   */
+  async assignFounderNumber(uid: string, eventId: string): Promise<number | null> {
+    const fs = this._getFirestore();
+    const userRef = doc(fs, 'users', uid);
+    const eventRef = doc(fs, 'events', eventId);
+
+    try {
+      const result = await this.executeTransaction(async (transaction) => {
+        const userDoc = await transaction.get(userRef);
+        const eventDoc = await transaction.get(eventRef);
+
+        if (!userDoc.exists() || !eventDoc.exists()) {
+          return null;
+        }
+
+        const user = userDoc.data() as User;
+        const event = eventDoc.data() as RondaEvent;
+
+        // Verificar que el usuario asistió efectivamente a este evento
+        if (!user.activeEventId || user.activeEventId !== eventId) {
+          return null;
+        }
+
+        // Verificar que aún no tiene número de fundador
+        if (user.isFoundingMember || user.founderNumber !== undefined) {
+          return null;
+        }
+
+        // Contar asistentes confirmados a este evento (checked-in)
+        let checkedInCount = 0;
+        const bookingsSnap = await transaction.get(query(collection(fs, 'users'), where('activeReservation.eventId', '==', eventId)));
+        bookingsSnap.forEach((docSnap) => {
+          const reservation = docSnap.data() as any;
+          if (reservation && reservation.status === 'checked_in') {
+            checkedInCount++;
+          }
+        });
+
+        // El usuario debe haber estado checked in para ser elegible
+        // (o ser el anfitrión/usuario principal del evento)
+        if (checkedInCount === 0 && user.uid !== event.hostUid) {
+          return null;
+        }
+
+        // Obtener el próximo número disponible (1-100)
+        // Buscar el último número asignado en la colección founderNumbers
+        const founderCol = collection(fs, 'founderNumbers');
+        const founderSnap = await transaction.get(founderCol);
+        let nextNumber = 1;
+
+        if (founderSnap.size > 0) {
+          // Encontrar el número más alto ya asignado
+          let maxAssigned = 0;
+          founderSnap.forEach((docSnap) => {
+            const data = docSnap.data() as any;
+            if (data && data.number && data.number > maxAssigned && data.number <= 100) {
+              maxAssigned = data.number;
+              // Verificar que este número no haya sido asignado a este usuario antes
+              if (data.uid === uid) {
+                // Ya tenía este número, no asignar de nuevo
+                return;
+              }
+            }
+          });
+          nextNumber = maxAssigned + 1;
+        }
+
+        // Verificar límite de 100
+        if (nextNumber > 100) {
+          console.warn('[DB] Límite de 100 miembros fundadores alcanzado');
+          return null;
+        }
+
+        // Asignar el número transaccionalmente
+        const newNumber = nextNumber;
+        transaction.set(doc(founderCol, uid), {
+          uid,
+          number: newNumber,
+          eventId,
+          assignedAt: new Date().toISOString(),
+        }, { merge: true });
+
+        // Marcar al usuario como miembro fundador
+        transaction.update(userRef, {
+          isFoundingMember: true,
+          founderNumber: newNumber,
+        });
+
+        return newNumber;
+      });
+
+      return result;
+    } catch (err) {
+      console.error('[DB] Error en transacción de fundador:', err);
+      return null;
+    }
+  }
+
+  /** Ejecutar una transacción de Firestore atómica. */
+  private async executeTransaction<Result>(
+    transactionFn: (transaction: FirebaseFirestore.Transaction) => Promise<Result>
+  ): Promise<Result | null> {
+    const fs = this._getFirestore();
+    try {
+      return await fs.runTransaction(transactionFn);
+    } catch (err) {
+      console.error('[DB] Error ejecutando transacción:', err);
+      return null;
+    }
+  }
+
   // --- Eventos / Salas ---
   async getEvent(eventId: string): Promise<RondaEvent | null> {
     const docRef = doc(this._getFirestore(), 'events', eventId);
@@ -695,6 +814,187 @@ export class DatabaseInterface {
     const cleanPayload = JSON.parse(JSON.stringify(event));
     await setDoc(docRef, cleanPayload, { merge: true });
     return event;
+  }
+
+  async cancelEvent(eventId: string, { actorUid, actorRole, reason }: { actorUid: string; actorRole: 'admin' | 'superadmin'; reason: string }): Promise<{ success: boolean; affectedBookingsCount: number }> {
+    // Validación de reason (mín. 5, máx. 240 chars)
+    if (reason.length < 5 || reason.length > 240) {
+      throw new Error('El motivo de cancelación debe tener entre 5 y 240 caracteres.');
+    }
+
+    // Obtener el evento actual
+    const eventDoc = await getDoc(doc(this._getFirestore(), 'events', eventId));
+    if (!eventDoc.exists()) {
+      throw new Error('El evento no existe.');
+    }
+
+    const event = eventDoc.data() as RondaEvent;
+
+    // Guardas de estado: rechazar si ya es 'cancelled'
+    if (event.status === 'cancelled') {
+      throw new Error('El evento ya está cancelado.');
+    }
+
+    // Guardas de estado: rechazar si es 'completed' | 'finished'
+    if (event.status === 'completed' || event.status === 'finished') {
+      throw new Error('No se puede cancelar un evento completado o finalizado.');
+    }
+
+    // Guardas de estado: rechazar si es 'in_progress' | 'active' y actorRole !== 'superadmin'
+    if ((event.status === 'in_progress' || event.status === 'active') && actorRole !== 'superadmin') {
+      throw new Error('No se puede cancelar un evento en progreso a menos que seas superadmin.');
+    }
+
+    // Consultar bookings para este evento
+    const bookingsSnap = await getDocs(query(collection(this._getFirestore(), 'users'), where('activeReservation.eventId', '==', eventId)));
+    const bookingsToUpdate = bookingsSnap.docs.map(docSnap => {
+      const u = { uid: docSnap.id, ...(docSnap.data() as any) } as any;
+      return { uid: docSnap.id, reservation: u.activeReservation, user: u };
+    }).filter(b => b.reservation && b.reservation.status !== 'cancelled');
+
+    const affectedBookingsCount = bookingsToUpdate.length;
+
+    // Usar writebatch atómico en chunks de 400
+    const MAX_CHUNK = 400;
+    const batchSize = Math.min(bookingsToUpdate.length, MAX_CHUNK);
+
+    const batch = writeBatch(this._getFirestore());
+
+    // Marcar eventos/{eventId}.status = 'cancelled' + metadata de auditoría
+    const eventRef = doc(this._getFirestore(), 'events', eventId);
+    batch.update(eventRef, {
+      status: 'cancelled',
+      cancelledAt: new Date().toISOString(),
+      cancelledBy: actorUid,
+      cancelledByRole: actorRole,
+      cancellationReason: reason,
+      updatedAt: new Date().toISOString(),
+    });
+
+    // Marcar users/{uid}.activeReservation.status = 'cancelled'
+    bookingsToUpdate.forEach((b, idx) => {
+      const userRef = doc(this._getFirestore(), 'users', b.uid);
+      batch.update(userRef, {
+        'activeReservation.status': 'cancelled',
+        'activeReservation.cancelledAt': new Date().toISOString(),
+        'activeReservation.cancellationReason': reason,
+      });
+    });
+
+    await batch.commit();
+
+    // Mapear actorType para AuditLog (el tipo definido es: 'superadmin' | 'sales' | 'host' | 'scout' | 'system')
+    const auditActorType: 'superadmin' | 'sales' | 'host' | 'scout' | 'system' = actorRole === 'superadmin' ? 'superadmin' : 'host';
+
+    // Llamada segura a this.logAudit
+    try {
+      await this.logAudit({
+        action: 'event_cancelled',
+        actor_uid: actorUid,
+        actor_type: auditActorType,
+        entity_type: 'event',
+        entity_id: eventId,
+        new_state: {
+          id: eventId,
+          status: 'cancelled',
+          cancelledAt: new Date().toISOString(),
+          cancelledBy: actorUid,
+          cancellationReason: reason,
+          affectedBookingsCount,
+        },
+        timestamp: new Date().toISOString(),
+        reason: reason,
+      });
+    } catch (auditErr) {
+      console.warn('[DB] Error writing audit log for event cancellation:', auditErr);
+    }
+
+    return { success: true, affectedBookingsCount };
+  }
+
+  /**
+   * Elimina permanentemente uno o varios eventos (solo Superadmin en firestore.rules).
+   * Limpia reservas activas de usuarios vinculados y subcolección likes cuando sea posible.
+   */
+  async deleteEvents(
+    eventIds: string[],
+    { actorUid, actorRole }: { actorUid: string; actorRole: 'admin' | 'superadmin' }
+  ): Promise<{ deletedCount: number; affectedBookingsCount: number }> {
+    if (actorRole !== 'superadmin') {
+      throw new Error('Solo un Superadmin puede eliminar eventos permanentemente.');
+    }
+    const uniqueIds = Array.from(new Set(eventIds.map((id) => id.trim()).filter(Boolean)));
+    if (uniqueIds.length === 0) return { deletedCount: 0, affectedBookingsCount: 0 };
+
+    const fs = this._getFirestore();
+    const now = new Date().toISOString();
+    let affectedBookingsCount = 0;
+
+    // Acumular operaciones de escritura/borrado y ejecutar en chunks de <= 400
+    const ops: Array<(batch: ReturnType<typeof writeBatch>) => void> = [];
+
+    for (const eventId of uniqueIds) {
+      // 1. Limpiar reservas activas en users que apunten a este evento
+      try {
+        const bookingsSnap = await getDocs(
+          query(collection(fs, 'users'), where('activeReservation.eventId', '==', eventId))
+        );
+        bookingsSnap.forEach((docSnap) => {
+          const res = (docSnap.data() as any)?.activeReservation;
+          if (res && res.status !== 'cancelled') {
+            affectedBookingsCount++;
+            ops.push((b) =>
+              b.update(doc(fs, 'users', docSnap.id), {
+                'activeReservation.status': 'cancelled',
+                'activeReservation.cancelledAt': now,
+                'activeReservation.cancellationReason': 'Evento eliminado por administrador'
+              })
+            );
+          }
+        });
+      } catch (err) {
+        console.warn(`[DB] No se pudieron revisar reservas de ${eventId}:`, err);
+      }
+
+      // 2. Intentar borrar subcolección likes (no bloquea si reglas aún no desplegadas)
+      try {
+        const likesSnap = await getDocs(collection(fs, 'events', eventId, 'likes'));
+        likesSnap.forEach((likeDoc) => {
+          ops.push((b) => b.delete(doc(fs, 'events', eventId, 'likes', likeDoc.id)));
+        });
+      } catch {
+        // Ignorar si no hay permisos sobre subcolección likes
+      }
+
+      // 3. Borrar documento del evento
+      ops.push((b) => b.delete(doc(fs, 'events', eventId)));
+    }
+
+    const MAX_CHUNK = 400;
+    for (let i = 0; i < ops.length; i += MAX_CHUNK) {
+      const batch = writeBatch(fs);
+      for (const applyOp of ops.slice(i, i + MAX_CHUNK)) {
+        applyOp(batch);
+      }
+      await batch.commit();
+    }
+
+    try {
+      await this.logAudit({
+        action: 'events_deleted',
+        actor_uid: actorUid,
+        actor_type: 'superadmin',
+        entity_type: 'event',
+        entity_id: uniqueIds.join(','),
+        new_state: { deletedIds: uniqueIds, deletedCount: uniqueIds.length, affectedBookingsCount },
+        timestamp: now,
+        reason: `Eliminación múltiple (${uniqueIds.length} evento(s))`
+      });
+    } catch (auditErr) {
+      console.warn('[DB] Error writing audit log for events deletion:', auditErr);
+    }
+
+    return { deletedCount: uniqueIds.length, affectedBookingsCount };
   }
 
   async getUpcomingEvents(): Promise<any[]> {
