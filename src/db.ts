@@ -15,7 +15,10 @@ import {
   query, 
   where,
   getCountFromServer,
-  FirestoreError
+  FirestoreError,
+  runTransaction,
+  Transaction,
+  QueryDocumentSnapshot
 } from "firebase/firestore";
 import { deleteUser } from "firebase/auth";
 import { RondaServices } from "./firebase-config.js";
@@ -216,6 +219,7 @@ export interface RondaEvent {
   id: string;
   venueId?: string;
   venueName?: string;
+  hostUid?: string;
   status: string; // 'waiting' | 'in_progress' | 'completed' | 'cancelled'
   participants: string[];
   currentRound: number;
@@ -721,8 +725,8 @@ export class DatabaseInterface {
 
         // Contar asistentes confirmados a este evento (checked-in)
         let checkedInCount = 0;
-        const bookingsSnap = await transaction.get(query(collection(fs, 'users'), where('activeReservation.eventId', '==', eventId)));
-        bookingsSnap.forEach((docSnap) => {
+        const bookingsSnap = await getDocs(query(collection(fs, 'users'), where('activeReservation.eventId', '==', eventId)));
+        bookingsSnap.forEach((docSnap: QueryDocumentSnapshot) => {
           const reservation = docSnap.data() as any;
           if (reservation && reservation.status === 'checked_in') {
             checkedInCount++;
@@ -738,13 +742,13 @@ export class DatabaseInterface {
         // Obtener el próximo número disponible (1-100)
         // Buscar el último número asignado en la colección founderNumbers
         const founderCol = collection(fs, 'founderNumbers');
-        const founderSnap = await transaction.get(founderCol);
+        const founderSnap = await getDocs(founderCol);
         let nextNumber = 1;
 
         if (founderSnap.size > 0) {
           // Encontrar el número más alto ya asignado
           let maxAssigned = 0;
-          founderSnap.forEach((docSnap) => {
+          founderSnap.forEach((docSnap: QueryDocumentSnapshot) => {
             const data = docSnap.data() as any;
             if (data && data.number && data.number > maxAssigned && data.number <= 100) {
               maxAssigned = data.number;
@@ -791,11 +795,11 @@ export class DatabaseInterface {
 
   /** Ejecutar una transacción de Firestore atómica. */
   private async executeTransaction<Result>(
-    transactionFn: (transaction: FirebaseFirestore.Transaction) => Promise<Result>
+    transactionFn: (transaction: Transaction) => Promise<Result>
   ): Promise<Result | null> {
     const fs = this._getFirestore();
     try {
-      return await fs.runTransaction(transactionFn);
+      return await runTransaction(fs, transactionFn);
     } catch (err) {
       console.error('[DB] Error ejecutando transacción:', err);
       return null;

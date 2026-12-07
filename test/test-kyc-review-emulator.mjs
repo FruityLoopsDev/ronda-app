@@ -84,10 +84,47 @@ try {
   await denied(() => updateDoc(reviewRef, { status: 'approved' }));
   console.log('PASS: regular client cannot approve or change its queued review');
 
-  // Solo el correo maestro SuperAdmin puede aprobar/rechazar; las decisiones son transaccionales.
+  // Crear maestro SuperAdmin con email verificado (manejo idempotente de email-already-in-use)
   await signOut(auth);
-  const masterCredential = await createUserWithEmailAndPassword(auth, 'cesar@ronda.uno', 'KycEmulator!2026');
-  const masterUid = masterCredential.user.uid;
+  const authAdminUrl = `http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1/projects/${projectId}`;
+  const adminHeaders = { 'Content-Type': 'application/json', Authorization: 'Bearer owner' };
+  const lookupRes = await fetch(`${authAdminUrl}/accounts:lookup`, {
+    method: 'POST',
+    headers: adminHeaders,
+    body: JSON.stringify({ email: ['cesar@ronda.uno'] })
+  });
+  if (lookupRes.ok) {
+    const lookupData = await lookupRes.json();
+    const existingUid = lookupData?.users?.[0]?.localId;
+    if (existingUid) {
+      await fetch(`${authAdminUrl}/accounts:delete`, {
+        method: 'POST',
+        headers: adminHeaders,
+        body: JSON.stringify({ localId: existingUid })
+      });
+    }
+  }
+  let masterUid;
+  let createMasterRes = await fetch(`${authAdminUrl}/accounts`, {
+    method: 'POST',
+    headers: adminHeaders,
+    body: JSON.stringify({ email: 'cesar@ronda.uno', password: 'KycEmulator!2026', emailVerified: true })
+  });
+  if (!createMasterRes.ok) {
+    const errorData = await createMasterRes.json();
+    // Si el usuario ya existe (email-already-in-use), intentar sign in directamente
+    if (errorData.error?.message === 'EMAIL_EXISTS') {
+      const masterCredential = await signInWithEmailAndPassword(auth, 'cesar@ronda.uno', 'KycEmulator!2026');
+      masterUid = masterCredential.user.uid;
+      console.log('PASS: master usuario existente recuperado por signIn');
+    } else {
+      throw new Error(`No se pudo crear maestro SuperAdmin: ${JSON.stringify(errorData)}`);
+    }
+  } else {
+    const masterCredential = await signInWithEmailAndPassword(auth, 'cesar@ronda.uno', 'KycEmulator!2026');
+    masterUid = masterCredential.user.uid;
+    console.log('PASS: master SuperAdmin verificado creado');
+  }
 
   // KYC evidence is confidential: operational staff cannot read, decide, or delete cases.
   for (const role of ['sales', 'admin', 'network']) {

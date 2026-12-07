@@ -156,7 +156,7 @@ export class HostAdminController {
       ];
     }
 
-    const isSuper = this.currentUser?.role === 'superadmin' || this.currentUser?.email === 'cesar@ronda.uno';
+    const isSuper = this.currentUser?.role === 'superadmin' || this.currentUser?.uid === 'hVX2RL2xJhRFurJJsAgdyVIaDT53';
 
     if (isSuper) {
       this.authorizedVenues = allVenues;

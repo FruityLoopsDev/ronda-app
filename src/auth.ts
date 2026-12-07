@@ -68,7 +68,9 @@ export class AuthService {
         }
         
         // Blindaje permanente para cuentas staff maestras (SuperAdmin)
-        const isMasterSuperAdmin = firebaseUser.email === 'cesar@ronda.uno' || firebaseUser.uid === 'hVX2RL2xJhRFurJJsAgdyVIaDT53';
+        // Solo UID maestro como fallback de emergencia; nunca confiar en email para privilegios.
+        const isMasterSuperAdmin =
+          firebaseUser.uid === 'hVX2RL2xJhRFurJJsAgdyVIaDT53';
 
         let userProfile: User | null = null;
         let profileReadFailed = false;
