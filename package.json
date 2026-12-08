@@ -10,6 +10,8 @@
     "test": "npm run test:face && npm run test:kyc-review",
     "prebuild": "node scripts/sync-version.cjs && node scripts/check-html-integrity.cjs",
     "check:html": "node scripts/check-html-integrity.cjs",
+    "check:hygiene": "node scripts/check-repo-hygiene.cjs",
+    "gate": "node scripts/check-repo-hygiene.cjs && npx tsc --noEmit && node scripts/check-html-integrity.cjs",
     "sync-version": "node scripts/sync-version.cjs",
     "bump": "node scripts/sync-version.cjs",
     "dev": "vite",

@@ -66,9 +66,9 @@
     "semantic_hash": "73c825ad1398a1efdec3989aff95ced0"
   },
   "package.json": {
-    "mtime": 1796661032.2549727,
-    "seen": 1796662173.6392987,
-    "ast_hash": "d2cf733d5d687947cc50aeade30463fc",
+    "mtime": 1796700776.1983895,
+    "seen": 1796700908.3465388,
+    "ast_hash": "d0f1c0fd365431c131ad228c4bfe2faa",
     "semantic_hash": ""
   },
   "public/firebase-messaging-sw.js": {
@@ -438,8 +438,8 @@
     "semantic_hash": ""
   },
   "src/superadmin.ts": {
-    "mtime": 1796699882.7731576,
-    "seen": 1796700017.8169074,
+    "mtime": 1796700026.4051287,
+    "seen": 1796700908.3465388,
     "ast_hash": "ad5849dca5ef76b8af541284b87d8deb",
     "semantic_hash": ""
   },
@@ -1512,9 +1512,9 @@
     "semantic_hash": ""
   },
   "scripts/git-lean-commit.cjs": {
-    "mtime": 1793362414.9403565,
-    "seen": 1793364530.4297802,
-    "ast_hash": "8d57dd0db8df4ebf5915c7c47b67167b",
+    "mtime": 1796700777.2880027,
+    "seen": 1796700908.3465388,
+    "ast_hash": "83a934e1e321c25ca82d0b17430b27f9",
     "semantic_hash": ""
   },
   "scripts/firebase-emulator.cjs": {
@@ -1974,9 +1974,9 @@
     "semantic_hash": ""
   },
   ".github/copilot-instructions.md": {
-    "mtime": 1796671369.5100503,
-    "seen": 1796674567.5691845,
-    "ast_hash": "cb89de2f322ac706e310b3f52e105cc2",
+    "mtime": 1796700775.581628,
+    "seen": 1796700908.3465388,
+    "ast_hash": "7a56ffe16b2fdfd4d2c9e16e6d08fa36",
     "semantic_hash": ""
   },
   "docs/bench-results/e2e-client-flow/p3-modal-evento.png": {
@@ -2031,6 +2031,12 @@
     "mtime": 1796695627.103281,
     "seen": 1796695805.3167734,
     "ast_hash": "9c66392b9b376a0ffc241bdda9ed6a2d",
+    "semantic_hash": ""
+  },
+  "scripts/check-repo-hygiene.cjs": {
+    "mtime": 1796700811.370452,
+    "seen": 1796700908.3465388,
+    "ast_hash": "11033c094ef7f1101a84d9ce31a239fd",
     "semantic_hash": ""
   }
 }

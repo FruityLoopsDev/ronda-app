@@ -3,30 +3,43 @@
 
 /**
  * seed-emulator-users.cjs
- * Re-crea las credenciales de prueba en el Firebase Local Emulator Suite
- * (Auth puerto 9099 + Firestore puerto 8081).
+ * Siembra todo el buyer journey en el Firebase Local Emulator Suite
+ * (Auth puerto 9099 + Firestore puerto 8081):
+ * - 4 usuarios (superadmin, admin/anfitrión, sales, client)
+ * - 1 único local activo (visible en admin y superadmin)
+ * - 1 único evento activo vinculado al local y al cliente
  *
  * Uso:
  *   npm run emulator:seed
- *   node scripts/seed-emulator-users.cjs
  */
 
 const PROJECT = 'ronda-uno';
 const AUTH_URL = `http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1/projects/${PROJECT}`;
-const FIRESTORE_URL = `http://127.0.0.1:8081/v1/projects/${PROJECT}/databases/(default)/documents/users`;
+const DOCS_BASE = `http://127.0.0.1:8081/v1/projects/${PROJECT}/databases/(default)/documents`;
 const HEADERS = {
   'Content-Type': 'application/json',
   Authorization: 'Bearer owner',
 };
 
 const DEFAULT_PASSWORD = process.env.RONDA_EMULATOR_PASSWORD || 'Ronda2026*';
+const VENUE_ID = 'emu-venue-caronte';
+const EVENT_ID = 'emu-evt-ronda-noche';
 
 const TEST_USERS = [
   { email: 'superadmin@ronda.uno', password: DEFAULT_PASSWORD, name: 'SuperAdmin Local', role: 'superadmin' },
-  { email: 'admin@ronda.uno', password: DEFAULT_PASSWORD, name: 'Anfitrion Bar Local', role: 'admin' },
+  { email: 'admin@ronda.uno', password: DEFAULT_PASSWORD, name: 'Anfitrión Bar Local', role: 'admin' },
   { email: 'sales@ronda.uno', password: DEFAULT_PASSWORD, name: 'Ventas CRM Local', role: 'sales' },
   { email: 'client@ronda.uno', password: DEFAULT_PASSWORD, name: 'Cliente Prueba', role: 'client' },
 ];
+
+function nextThursdayLabel() {
+  const d = new Date(Date.now() + 3 * 86_400_000);
+  const formatted = d.toLocaleDateString('es-CO', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+  return {
+    dayDate: `${formatted}, 08:00 p. m.`,
+    scheduledAt: new Date(d.getFullYear(), d.getMonth(), d.getDate(), 20, 0, 0).toISOString(),
+  };
+}
 
 async function ensureAuthUser(u) {
   const createRes = await fetch(`${AUTH_URL}/accounts`, {
@@ -45,7 +58,6 @@ async function ensureAuthUser(u) {
     return data.localId;
   }
 
-  // Si ya existe, buscar su UID
   const lookupRes = await fetch(`${AUTH_URL}/accounts:lookup`, {
     method: 'POST',
     headers: HEADERS,
@@ -61,83 +73,155 @@ async function ensureAuthUser(u) {
   return uid;
 }
 
-async function upsertFirestoreProfile(uid, u) {
-  const res = await fetch(`${FIRESTORE_URL}/${uid}`, {
+async function upsertDoc(collection, id, fields) {
+  const res = await fetch(`${DOCS_BASE}/${collection}/${id}`, {
     method: 'PATCH',
     headers: HEADERS,
-    body: JSON.stringify({
-      fields: {
-        uid: { stringValue: uid },
-        email: { stringValue: u.email },
-        name: { stringValue: u.name },
-        role: { stringValue: u.role },
-        verified: { booleanValue: true },
-        verificationTier: { integerValue: '2' },
-      },
-    }),
+    body: JSON.stringify({ fields }),
   });
-
   if (!res.ok) {
-    throw new Error(`Firestore error para ${u.email}: ${await res.text()}`);
+    throw new Error(`Firestore error en ${collection}/${id}: ${await res.text()}`);
   }
 }
 
-// Eventos de prueba SOLO para el emulador local (nunca producción).
-// Cubren las 3 políticas de verificación por evento para pruebas E2E del catálogo.
-const EVENTS_URL = `http://127.0.0.1:8081/v1/projects/${PROJECT}/databases/(default)/documents/events`;
-const TEST_EVENTS = [
-  { id: 'emu-evt-zona-g', name: 'Noche Zona G', venueName: 'Bar Aliado Zona G', zone: 'Zona G', dayDate: 'Jueves · 20:00', price: 55000, capacity: 20, requirement: 'at_door', methods: ['in_person_id', 'host_validation'] },
-  { id: 'emu-evt-chapinero', name: 'Noche Chapinero Alto', venueName: 'Bar Aliado Chapinero', zone: 'Chapinero Alto', dayDate: 'Viernes · 20:00', price: 65000, capacity: 20, requirement: 'required_before_booking', methods: ['linkedin_review', 'professional_manual', 'biometric_selfie'] },
-  { id: 'emu-evt-quinta', name: 'Noche Quinta Camacho', venueName: 'Bar Aliado Quinta Camacho', zone: 'Quinta Camacho', dayDate: 'Sábado · 20:00', price: 45000, capacity: 20, requirement: 'not_required', methods: ['in_person_id'] },
-];
+async function deleteDocIfExists(collection, id) {
+  await fetch(`${DOCS_BASE}/${collection}/${id}`, { method: 'DELETE', headers: HEADERS }).catch(() => {});
+}
 
-async function upsertEvent(e) {
-  const res = await fetch(`${EVENTS_URL}/${e.id}`, {
-    method: 'PATCH',
-    headers: HEADERS,
-    body: JSON.stringify({
-      fields: {
-        name: { stringValue: e.name },
-        venueName: { stringValue: e.venueName },
-        zone: { stringValue: e.zone },
-        dayDate: { stringValue: e.dayDate },
-        status: { stringValue: 'upcoming' },
-        price: { integerValue: String(e.price) },
-        capacity: { integerValue: String(e.capacity) },
-        tables: { integerValue: '10' },
-        currentRound: { integerValue: '0' },
-        participants: { arrayValue: { values: [] } },
-        verificationPolicy: {
-          mapValue: {
-            fields: {
-              requirement: { stringValue: e.requirement },
-              allowedMethods: { arrayValue: { values: e.methods.map((m) => ({ stringValue: m })) } },
+async function main() {
+  console.log('🌱 Sembrando buyer journey completo en Firebase Emulator...');
+  const uids = {};
+  for (const u of TEST_USERS) {
+    uids[u.role] = await ensureAuthUser(u);
+  }
+
+  const { dayDate, scheduledAt } = nextThursdayLabel();
+
+  // Limpiar eventos legacy de seed anterior para garantizar 1 solo evento
+  for (const oldId of ['emu-evt-zona-g', 'emu-evt-chapinero', 'emu-evt-quinta']) {
+    await deleteDocIfExists('events', oldId);
+  }
+
+  // 1. Único local activo (visible en admin y superadmin)
+  await upsertDoc('venues', VENUE_ID, {
+    id: { stringValue: VENUE_ID },
+    name: { stringValue: 'CARONTE Cocktail Bar' },
+    address: { stringValue: 'Calle 69A # 4-15, Zona G' },
+    zone: { stringValue: 'Zona G' },
+    lat: { doubleValue: 4.6532 },
+    lng: { doubleValue: -74.0558 },
+    status: { stringValue: 'active' },
+    tablesCount: { integerValue: '12' },
+    capacity: { integerValue: '24' },
+    bar_package_price_cop: { integerValue: '25000' },
+    ownerUid: { stringValue: uids.admin },
+    staffUids: { arrayValue: { values: [{ stringValue: uids.admin }, { stringValue: uids.superadmin }] } },
+    description: { stringValue: 'Bar de coctelería de autor para noches RONDA.' },
+    publicPublished: { booleanValue: true },
+    cocktails: {
+      arrayValue: {
+        values: [
+          { mapValue: { fields: { name: { stringValue: 'Penicillin Ahumado' }, ingredients: { stringValue: 'Whisky escocés, jengibre, miel, limón' } } } },
+          { mapValue: { fields: { name: { stringValue: 'Caronte Sour' }, ingredients: { stringValue: 'Pisco acholado, infusión botánica, angostura' } } } },
+        ],
+      },
+    },
+  });
+
+  // 2. Único evento activo vinculado al local
+  await upsertDoc('events', EVENT_ID, {
+    id: { stringValue: EVENT_ID },
+    name: { stringValue: 'RONDA · Noche Zona G' },
+    venueId: { stringValue: VENUE_ID },
+    venueName: { stringValue: 'CARONTE Cocktail Bar' },
+    venueAddress: { stringValue: 'Calle 69A # 4-15, Zona G' },
+    zone: { stringValue: 'Zona G' },
+    dayDate: { stringValue: dayDate },
+    scheduledAt: { stringValue: scheduledAt },
+    status: { stringValue: 'waiting' },
+    price: { integerValue: '55000' },
+    priceFormatted: { stringValue: '$55.000 COP' },
+    capacity: { integerValue: '24' },
+    tables: { integerValue: '12' },
+    tablesCount: { integerValue: '12' },
+    currentRound: { integerValue: '0' },
+    participants: { arrayValue: { values: [{ stringValue: uids.client }] } },
+    verificationPolicy: {
+      mapValue: {
+        fields: {
+          requirement: { stringValue: 'at_door' },
+          allowedMethods: { arrayValue: { values: [{ stringValue: 'in_person_id' }, { stringValue: 'host_validation' }] } },
+        },
+      },
+    },
+    menu: {
+      mapValue: {
+        fields: {
+          priceCop: { integerValue: '25000' },
+          cocktails: {
+            arrayValue: {
+              values: [
+                { mapValue: { fields: { name: { stringValue: 'Penicillin Ahumado' }, ingredients: { stringValue: 'Whisky escocés, jengibre, miel, limón' } } } },
+                { mapValue: { fields: { name: { stringValue: 'Caronte Sour' }, ingredients: { stringValue: 'Pisco acholado, infusión botánica, angostura' } } } },
+              ],
             },
           },
         },
       },
-    }),
+    },
   });
-  if (!res.ok) throw new Error(`Firestore error evento ${e.id}: ${await res.text()}`);
-}
 
-async function main() {
-  try {
-    for (const u of TEST_USERS) {
-      const uid = await ensureAuthUser(u);
-      await upsertFirestoreProfile(uid, u);
-      console.log(`✅ ${u.role.padEnd(10)} | ${u.email} | ${u.password} | UID: ${uid}`);
+  // 3. Perfiles de usuarios y buyer journey completo del cliente
+  for (const u of TEST_USERS) {
+    const uid = uids[u.role];
+    const baseFields = {
+      uid: { stringValue: uid },
+      email: { stringValue: u.email },
+      name: { stringValue: u.name },
+      role: { stringValue: u.role },
+      isVerified: { booleanValue: true },
+      kycStatus: { stringValue: 'approved' },
+      trustTier: { integerValue: '2' },
+    };
+
+    if (u.role === 'admin') {
+      baseFields.venueId = { stringValue: VENUE_ID };
+      baseFields.venueIds = { arrayValue: { values: [{ stringValue: VENUE_ID }] } };
     }
-    for (const e of TEST_EVENTS) {
-      await upsertEvent(e);
-      console.log(`🎟️  evento     | ${e.id} | ${e.zone} | ${e.requirement}`);
+
+    if (u.role === 'client') {
+      baseFields.hasTicket = { booleanValue: true };
+      baseFields.paymentPending = { booleanValue: false };
+      baseFields.paymentMethod = { stringValue: 'nequi' };
+      baseFields.activeEventId = { stringValue: EVENT_ID };
+      baseFields.activeReservation = {
+        mapValue: {
+          fields: {
+            eventId: { stringValue: EVENT_ID },
+            venueName: { stringValue: 'CARONTE Cocktail Bar' },
+            venueAddress: { stringValue: 'Calle 69A # 4-15, Zona G' },
+            mapsUrl: { stringValue: 'https://maps.google.com/?q=4.6532,-74.0558' },
+            dayDate: { stringValue: dayDate },
+            tableNumber: { stringValue: 'Mesa 1' },
+            cocktailName: { stringValue: 'Penicillin Ahumado' },
+            bookingCode: { stringValue: 'RND-EMU1' },
+            priceFormatted: { stringValue: '$55.000 COP' },
+            status: { stringValue: 'confirmed' },
+          },
+        },
+      };
     }
-    console.log('\n🚀 Credenciales locales listas en Auth (9099) y Firestore (8081).');
-  } catch (err) {
-    console.error('❌ Error al sembrar usuarios en el emulador:', err.message);
-    console.error('   Asegúrate de que el emulador esté corriendo (npm run emulator:status).');
-    process.exit(1);
+
+    await upsertDoc('users', uid, baseFields);
+    console.log(`  ✅ ${u.role.padEnd(10)} | ${u.email} (uid: ${uid})`);
   }
+
+  console.log(`  ✅ local      | ${VENUE_ID} (CARONTE Cocktail Bar · activo)`);
+  console.log(`  ✅ evento     | ${EVENT_ID} (${dayDate})`);
+  console.log(`\n🔑 Contraseña común: ${DEFAULT_PASSWORD}`);
 }
 
-main();
+main().catch((err) => {
+  console.error('❌ Error en seed:', err.message);
+  process.exit(1);
+});
