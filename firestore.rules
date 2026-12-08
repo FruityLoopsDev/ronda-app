@@ -225,7 +225,9 @@ service cloud.firestore {
       allow update: if isSuperAdmin() || (
         isAdmin() && isVenueStaff(resource.data.get('venueId', request.resource.data.get('venueId', '')))
       );
-      allow delete: if isSuperAdmin();
+      allow delete: if isSuperAdmin() || (
+        isAdmin() && isVenueStaff(resource.data.get('venueId', ''))
+      );
 
       // Likes: cada usuario escribe únicamente su propio like (${uid}_${targetUid}).
       // Privacidad P0: Solo el emisor puede leer su voto individual; el staff lee todos para calcular matches ($0).

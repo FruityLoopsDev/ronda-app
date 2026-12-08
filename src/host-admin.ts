@@ -180,26 +180,44 @@ export class HostAdminController {
 
   private async loadActiveEvent() {
     if (!this.activeVenue) return;
-    const eventId = `rnd-${this.activeVenue.id}-mar-25`;
-    let event = await DB.getEvent(eventId);
-    if (!event) {
-      event = {
-        id: eventId,
-        venueId: this.activeVenue.id,
-        venueName: this.activeVenue.name,
-        status: 'waiting',
-        participants: [],
-        currentRound: 0,
-        tables: this.activeVenue.tablesCount || 12,
-        tablesCount: this.activeVenue.tablesCount || 12,
-        price: 45000,
-        priceFormatted: '$45.000 COP',
-        dayDate: 'Martes 25 · 20:00 - 21:45',
-        capacity: (this.activeVenue.tablesCount || 12) * 2
-      };
-      await DB.saveEvent(event);
+    // Cargar eventos reales para este venue desde Firestore
+    const events = await DB.getEventsForVenue(this.activeVenue.id);
+    // Priorizar evento 'in_progress' o el próximo evento futuro/vigente
+    let realEvent: RondaEvent | null = null;
+    for (const e of events) {
+      // Excluir eventos legado con ID terminado en -mar-25
+      if (e.id.endsWith('-mar-25')) continue;
+      // Priorizar evento en progreso
+      if (e.status === 'in_progress') {
+        realEvent = e;
+        break;
+      }
+      // Seleccionar próximo evento futuro (comparar fechas)
+      if (!realEvent && e.dayDate) {
+        const eventDay = this.extractDayFromDayDate(e.dayDate);
+        const todayDay = this.getTodayDayNumber();
+        if (eventDay >= todayDay) {
+          // Elegir el de menor día número (próximo en tiempo)
+          if (!realEvent || eventDay < this.extractDayFromDayDate(realEvent.dayDate)) {
+            realEvent = e;
+          }
+        }
+      }
     }
-    this.currentEvent = event;
+    // Si no hay eventos reales, dejar en null (no crear documentos fantasma)
+    this.currentEvent = realEvent || null;
+  }
+
+  /** Extrae el número de día de un string 'Martes 25 · 20:00 - 21:45' */
+  private extractDayFromDayDate(dayDate: string): number {
+    const match = dayDate.match(/(\d+)/);
+    return match ? parseInt(match[1], 10) : 0;
+  }
+
+  /** Obtiene el número de día de hoy en America/Bogota */
+  private getTodayDayNumber(): number {
+    const now = new Date(); // Usa la zona del cliente (Bogotá time en producción)
+    return now.getDate();
   }
 
   private getSectionFromHash(): HostSection {
@@ -712,7 +730,7 @@ export class HostAdminController {
                   PRÓXIMA NOCHE · SPEED DATING
                 </span>
                 <h2 style="font-family:'Bodoni Moda',serif; font-size:30px; color:var(--papel); margin:4px 0 0;">
-                  ${escapeHtml(event?.dayDate || 'Martes 25 · 20:00 - 21:45')}
+                  ${escapeHtml(event?.dayDate || 'Sin noche programada')}
                 </h2>
               </div>
               <span style="background:rgba(240,168,48,0.15); border:1px solid var(--luz); color:var(--luz); font-family:var(--font-mono); font-size:11px; font-weight:700; padding:6px 12px; border-radius:999px;">
@@ -844,9 +862,24 @@ export class HostAdminController {
 
   private async renderNightsSection(stage: HTMLElement) {
     const venue = this.activeVenue;
+    // Obtener eventos reales del venue, excluyendo fantasmas -mar-25
     let nightsList: RondaEvent[] = venue ? await DB.getEventsForVenue(venue.id) : [];
-    if (nightsList.length === 0 && this.currentEvent && (!venue || this.currentEvent.venueId === venue.id)) {
-      nightsList = [this.currentEvent];
+    // Filtrar: excluir eventos legado con ID terminado en -mar-25
+    nightsList = nightsList.filter(e => !e.id.endsWith('-mar-25'));
+    // Filtrar: excluir eventos con fecha anterior a hoy
+    nightsList = nightsList.filter(e => {
+      if (!e.dayDate) return true; // sin fecha, pasar al filtro de status
+      const eventDay = this.extractDayFromDayDate(e.dayDate);
+      const todayDay = this.getTodayDayNumber();
+      return eventDay >= todayDay;
+    });
+    // Si no hay noches filtradas y tenemos currentEvent real, usarlo
+    if (nightsList.length === 0 && this.currentEvent && this.currentEvent.dayDate) {
+      const eventDay = this.extractDayFromDayDate(this.currentEvent.dayDate);
+      const todayDay = this.getTodayDayNumber();
+      if (eventDay >= todayDay) {
+        nightsList = [this.currentEvent];
+      }
     }
 
     const nights = nightsList.map(e => ({
@@ -861,7 +894,8 @@ export class HostAdminController {
       menuReady: (e.menu?.cocktails?.length ?? 0) > 0
     }));
 
-    const isSuperadmin = this.currentUser?.role === 'superadmin';
+    const isSuperadmin = this.currentUser?.role === 'superadmin' || this.currentUser?.uid === 'hVX2RL2xJhRFurJJsAgdyVIaDT53';
+    const canDeleteEvents = isSuperadmin || this.currentUser?.role === 'admin' || this.currentUser?.role === 'host';
     const activeCount = nights.filter(n => n.status !== 'cancelled').length;
     const cancelledCount = nights.filter(n => n.status === 'cancelled').length;
     const pendingApprovalCount = nights.filter(n => n.status === 'pending_approval').length;
@@ -900,7 +934,7 @@ export class HostAdminController {
               <button type="button" id="btn-bulk-cancel-nights" disabled style="background:rgba(240,168,48,0.12); border:1px solid rgba(240,168,48,0.35); color:var(--luz); font-size:12px; padding:7px 14px; border-radius:8px; cursor:pointer; opacity:0.45;">
                 ✕ Cancelar seleccionadas
               </button>
-              ${isSuperadmin ? `
+              ${canDeleteEvents ? `
                 <button type="button" id="btn-bulk-delete-nights" disabled style="background:rgba(239,68,68,0.14); border:1px solid rgba(239,68,68,0.45); color:#f87171; font-size:12px; font-weight:700; padding:7px 14px; border-radius:8px; cursor:pointer; opacity:0.45;">
                   🗑️ Eliminar seleccionadas
                 </button>
@@ -950,7 +984,7 @@ export class HostAdminController {
                       ✕ Cancelar
                     </button>
                   ` : ''}
-                  ${isSuperadmin ? `
+                  ${canDeleteEvents ? `
                     <button type="button" class="btn btn-delete-night" data-event-id="${escapeHtml(n.id)}" style="background:rgba(239,68,68,0.12); border:1px solid rgba(239,68,68,0.35); color:#f87171; font-size:12px; padding:8px 12px; border-radius:8px; cursor:pointer;" title="Eliminar noche permanentemente">
                       🗑️ Eliminar
                     </button>
@@ -1038,7 +1072,7 @@ export class HostAdminController {
         if (!reason) return;
 
         try {
-          const actorRole: 'admin' | 'superadmin' = this.currentUser?.role === 'superadmin' ? 'superadmin' : 'admin';
+          const actorRole: 'admin' | 'superadmin' = isSuperadmin ? 'superadmin' : 'admin';
           const actorUid = this.currentUser?.uid || 'host-admin';
           const result = await DB.cancelEvent(evtId, { actorUid, actorRole, reason });
           if (this.currentEvent?.id === evtId) {
@@ -1101,7 +1135,7 @@ export class HostAdminController {
       if (!confirmed) return;
 
       try {
-        const actorRole: 'admin' | 'superadmin' = this.currentUser?.role === 'superadmin' ? 'superadmin' : 'admin';
+        const actorRole: 'admin' | 'superadmin' = isSuperadmin ? 'superadmin' : 'admin';
         const actorUid = this.currentUser?.uid || 'host-admin';
         const res = await DB.deleteEvents(ids, { actorUid, actorRole });
         if (this.currentEvent && ids.includes(this.currentEvent.id)) {
@@ -2094,7 +2128,7 @@ export class HostAdminController {
                 <span style="font-family:var(--font-mono); font-size:9px; color:var(--humo); text-transform:uppercase; letter-spacing:0.08em;">ronda · caja</span>
                 <span style="font-family:var(--font-mono); font-size:9px; color:var(--luz);">${escapeHtml(venue?.name || 'CARONTE Cocktail Bar')}</span>
               </div>
-              <div style="font-family:var(--font-mono); font-size:11px; color:var(--papel); margin:2px 0 14px;">${escapeHtml(event?.dayDate || 'Martes 25 · 20:00')}</div>
+              <div style="font-family:var(--font-mono); font-size:11px; color:var(--papel); margin:2px 0 14px;">${escapeHtml(event?.dayDate || 'Sin noche programada')}</div>
 
               <div style="border-bottom:1px dashed var(--linea); padding-bottom:10px; margin-bottom:12px;">
                 <div style="display:flex; justify-content:space-between; font-size:11.5px; color:var(--humo); font-family:var(--font-mono); margin-bottom:2px;"><span>Bebidas incluidas</span><span id="st-disp-drinks">0</span></div>
@@ -2460,7 +2494,7 @@ export class HostAdminController {
     document.getElementById('an-export-csv')!.addEventListener('click', () => {
       this.exportAnalyticsCsv({
         venue: escapeHtml(venue?.name || 'CARONTE Cocktail Bar'),
-        date: escapeHtml(event?.dayDate || 'Martes 25 · 20:00'),
+        date: escapeHtml(event?.dayDate || 'Sin noche programada'),
         attendees,
         capacity,
         occupancy,

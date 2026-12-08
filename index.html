@@ -225,12 +225,16 @@
   <!-- Vista: Autenticación Sencilla y Registro Único (solo cuando una acción requiere cuenta) -->
   <section id="view-auth" class="panel">
     <div class="auth-card" style="margin-top: 14px;">
-      <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
-        <button type="button" id="btn-auth-back-catalog" class="btn" style="background: transparent; border: 1px solid var(--linea); color: var(--papel); font-size: 11.5px; padding: 6px 12px; border-radius: 999px; width: auto;">
-          ← Explorar eventos
-        </button>
-        <span style="font-family: var(--font-mono); font-size: 10px; color: var(--luz); text-transform: uppercase; letter-spacing: 0.08em;">Tu Cuenta RONDA</span>
-      </div>
+      <button type="button" id="btn-auth-back-catalog" class="auth-explore-banner">
+        <span class="auth-explore-left">
+          <span class="auth-explore-icon" aria-hidden="true">✨</span>
+          <span class="auth-explore-copy">
+            <strong>Explorar eventos</strong>
+            <small>Ver cartelera de noches disponibles</small>
+          </span>
+        </span>
+        <span class="auth-explore-arrow" aria-hidden="true">→</span>
+      </button>
 
       <!-- Banner contextual de la acción que el usuario estaba realizando -->
       <div id="auth-context-banner" style="display: none; background: rgba(240,168,48,0.1); border: 1px solid rgba(240,168,48,0.35); border-radius: 12px; padding: 10px 12px; margin-bottom: 14px; font-size: 12px; color: var(--papel); line-height: 1.4; text-align: left;"></div>

@@ -10,6 +10,7 @@ import { APP_VERSION } from './version.js';
 import { KycPanel } from './panels/kyc-panel.js';
 import { TreasuryPanel } from './panels/treasury-panel.js';
 import { VenuesPanel } from './panels/venues-panel.js';
+import { WaitlistPanel } from './panels/waitlist-panel.js';
 import type { SuperAdminSection } from './panels/context.js';
 
 // El shell solo conoce identificadores de sección: cada módulo los declara en
@@ -40,6 +41,7 @@ export class SuperAdminController {
   private readonly kyc = new KycPanel();
   private readonly treasury = new TreasuryPanel({ navigate: (section) => void this.switchSection(section) });
   private readonly venues = new VenuesPanel();
+  private readonly waitlist = new WaitlistPanel();
 
   // --- T-8.2: Tokens de inversión Pista Privada FFF ---
   private tokens: InvestToken[] = [];
@@ -127,6 +129,9 @@ export class SuperAdminController {
 
   // Cambia la vista activa del SuperAdmin
   public async switchSection(section: AdminSection): Promise<void> {
+    if (this.currentSection === 'waitlist' && section !== 'waitlist') {
+      this.waitlist.destroy();
+    }
     this.currentSection = section;
 
     // Actualizar clase activa en el menú lateral
@@ -272,17 +277,22 @@ export class SuperAdminController {
 
       case 'waitlist':
         titleEl.textContent = 'Lista de Espera';
-        subtitleEl.textContent = 'Demanda acumulada por zonas para apertura y balanceo de nuevas fechas.';
+        subtitleEl.textContent = 'Demanda acumulada por zonas en tiempo real para apertura y balanceo de fechas.';
         actionsEl.innerHTML = `
-          <button class="btn ambar" id="sa-btn-notify-waitlist" style="font-size: 11.5px; padding: 8px 16px; font-weight: 700;">
+          <button class="btn" id="sa-btn-csv-waitlist" style="font-size: 11.5px; padding: 8px 14px; background: rgba(243,237,226,0.06); border-color: var(--linea); color: var(--papel);">
+            📥 Exportar CSV
+          </button>
+          <button class="btn ambar" id="sa-btn-export-waitlist" style="font-size: 11.5px; padding: 8px 16px; font-weight: 700;">
             📢 Notificar Nueva Fecha
           </button>
         `;
         filtersEl.innerHTML = `
-          <span style="font-size: 11px; color: #F0A830; font-family: var(--font-mono);">
-            🔥 389 personas activas en lista de espera
+          <span id="sa-waitlist-live-badge" style="font-size: 11px; color: #79D3AC; font-family: var(--font-mono);">
+            ● Conectando en tiempo real…
           </span>
         `;
+        document.getElementById('sa-btn-csv-waitlist')?.addEventListener('click', () => this.waitlist.exportCsv());
+        document.getElementById('sa-btn-export-waitlist')?.addEventListener('click', () => this.waitlist.openNotifyModal());
         break;
 
       case 'users':
@@ -349,7 +359,7 @@ export class SuperAdminController {
         await this.renderBookingsSection(stage);
         break;
       case 'waitlist':
-        await this.renderWaitlistSection(stage);
+        await this.waitlist.render(stage);
         break;
       case 'users':
         this.renderUsersSection(stage);
@@ -575,6 +585,10 @@ export class SuperAdminController {
     this.attachPendingMenuListeners(stage, pendingMenuEvents);
     this.attachPendingNightProposalsListeners(stage, pendingNightProposals);
 
+    this.bindEventsListActions(stage, () => this.renderEventsSection(stage));
+  }
+
+  private bindEventsListActions(stage: HTMLElement, rerender: () => Promise<void>): void {
     document.getElementById('sa-btn-new-event')?.addEventListener('click', async () => {
       await RondaDialog.alert({
         title: 'Nueva Noche Speed Dating',
@@ -599,7 +613,7 @@ export class SuperAdminController {
             message: `La noche ${eventId} quedó marcada como cancelada (${result.affectedBookingsCount} reserva(s) actualizada(s)).`,
             icon: '✓'
           });
-          await this.renderEventsSection(stage);
+          await rerender();
         } catch (err: any) {
           await RondaDialog.alert({
             title: 'Error al cancelar evento',
@@ -610,6 +624,7 @@ export class SuperAdminController {
         }
       });
     });
+
     // Selección múltiple y eliminación conjunta en Superadmin
     const saSelectAll = document.getElementById('sa-select-all-events') as HTMLInputElement | null;
     const saItemCbs = Array.from(stage.querySelectorAll('.sa-event-select-cb')) as HTMLInputElement[];
@@ -654,7 +669,7 @@ export class SuperAdminController {
           message: `Se eliminaron ${res.deletedCount} noche(s) (${res.affectedBookingsCount} reserva(s) actualizada(s)).`,
           icon: '✓'
         });
-        await this.renderEventsSection(stage);
+        await rerender();
       } catch (err: any) {
         await RondaDialog.alert({
           title: 'Error al eliminar',
@@ -677,9 +692,38 @@ export class SuperAdminController {
     });
   }
 
+  private formatEventDateBadge(e: RondaEvent): { top: string; day: string; month: string } {
+    const MONTHS = ['ENE', 'FEB', 'MAR', 'ABR', 'MAY', 'JUN', 'JUL', 'AGO', 'SEP', 'OCT', 'NOV', 'DIC'];
+    const WEEKDAYS = ['DOM', 'LUN', 'MAR', 'MIÉ', 'JUE', 'VIE', 'SÁB'];
+
+    if (e.scheduledAt) {
+      const parsed = new Date(e.scheduledAt);
+      if (!Number.isNaN(parsed.getTime())) {
+        return {
+          top: WEEKDAYS[parsed.getDay()] || 'EVE',
+          day: String(parsed.getDate()).padStart(2, '0'),
+          month: MONTHS[parsed.getMonth()] || '',
+        };
+      }
+    }
+
+    const raw = (e.dayDate || '').trim();
+    const weekdayMatch = raw.match(/^[a-záéíóúñ]{3}/i);
+    const top = weekdayMatch ? weekdayMatch[0].toUpperCase() : 'EVE';
+    const dayMatch = raw.match(/\b(\d{1,2})\b/);
+    const day = dayMatch ? dayMatch[1].padStart(2, '0') : '—';
+    const monthMatch = raw.match(/\b(ene(?:ro)?|feb(?:rero)?|mar(?:zo)?|abr(?:il)?|may(?:o)?|jun(?:io)?|jul(?:io)?|ago(?:sto)?|sep(?:tiembre)?|oct(?:ubre)?|nov(?:iembre)?|dic(?:iembre)?)\b/i);
+    const month = monthMatch ? monthMatch[1].slice(0, 3).toUpperCase() : '';
+    return { top, day, month };
+  }
+
   private buildEventsListHtml(events: RondaEvent[]): string {
     if (events.length === 0) return `<div style="background:rgba(243,237,226,0.02); border:1px dashed var(--linea); border-radius:12px; padding:36px; text-align:center;"><span style="font-size:28px; display:block; margin-bottom:8px;">📅</span><b style="color:var(--papel); font-size:14px; display:block; margin-bottom:4px;">Sin Noches Registradas</b><p style="color:var(--humo); font-size:12px; margin:0;">Usa el botón "+ Nueva Noche" para programar tu primera convocatoria oficial.</p></div>`;
-    return events.map((e) => `<div style="display:flex; justify-content:space-between; align-items:center; background:rgba(243,237,226,0.03); border:1px solid var(--linea); border-radius:12px; padding:16px; flex-wrap:wrap; gap:12px;"><div style="display:flex; align-items:center; gap:14px;"><input type="checkbox" class="sa-event-select-cb" data-event-id="${escapeHtml(e.id)}" style="accent-color:#f0a830; width:16px; height:16px; cursor:pointer;"><div style="font-family:var(--font-mono); text-align:center; padding:8px 12px; background:rgba(240,168,48,0.1); border-radius:8px; border:1px solid rgba(240,168,48,0.25);"><span style="font-size:10px; color:var(--humo); display:block; text-transform:uppercase;">${escapeHtml(e.dayDate?.slice(0,3)) || 'EVE'}</span><b style="font-size:18px; color:var(--luz);">${e.id.slice(-2)}</b></div><div><b style="font-size:14px; color:var(--papel); display:block;">${escapeHtml(e.name || 'Speed Dating · Noche Clásica')}</b><span style="font-size:11.5px; color:var(--humo);">${escapeHtml(e.dayDate || 'Fecha por confirmar')} · ${escapeHtml(e.venueName || 'Local asignado')} · ${e.participants?.length || 0} confirmados</span></div></div><div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">${buildNightMenuStatusBadgeHtml(e.menu)}<span style="font-size:10.5px; font-family:var(--font-mono); color:${e.status === 'cancelled' ? '#f87171' : '#79D3AC'}; background:${e.status === 'cancelled' ? 'rgba(239,68,68,0.12)' : 'rgba(121,211,172,0.1)'}; padding:4px 10px; border-radius:999px;">${e.status || 'Activa'}</span>${e.status !== 'cancelled' && e.status !== 'completed' && e.status !== 'finished' ? `<button type="button" class="btn sa-btn-cancel-event" data-event-id="${escapeHtml(e.id)}" style="background:rgba(240,168,48,0.12); border:1px solid rgba(240,168,48,0.35); color:var(--luz); font-size:11px; padding:7px 12px; border-radius:8px; cursor:pointer;">✕ Cancelar</button>` : ''}<button type="button" class="btn sa-btn-delete-event" data-event-id="${escapeHtml(e.id)}" style="background:rgba(239,68,68,0.12); border:1px solid rgba(239,68,68,0.35); color:#f87171; font-size:11px; padding:7px 12px; border-radius:8px; cursor:pointer;" title="Eliminar evento permanentemente">🗑️ Eliminar</button><a href="/admin.html" class="btn ambar" style="font-size:11px; padding:7px 14px; text-decoration:none; font-weight:700;">Control en Sala</a></div></div>`).join('');
+    return events.map((e) => {
+      const badge = this.formatEventDateBadge(e);
+      const isCancelled = e.status === 'cancelled';
+      return `<div style="display:flex; justify-content:space-between; align-items:center; background:rgba(243,237,226,0.03); border:1px solid var(--linea); border-radius:12px; padding:16px; flex-wrap:wrap; gap:12px;"><div style="display:flex; align-items:center; gap:14px;"><input type="checkbox" class="sa-event-select-cb" data-event-id="${escapeHtml(e.id)}"><div class="sa-event-date-tile${isCancelled ? ' is-cancelled' : ''}"><div class="sa-event-date-top">${escapeHtml(badge.top)}</div><div class="sa-event-date-body"><span class="sa-event-date-day">${escapeHtml(badge.day)}</span>${badge.month ? `<span class="sa-event-date-month">${escapeHtml(badge.month)}</span>` : ''}</div></div><div><b style="font-size:14px; color:var(--papel); display:block;">${escapeHtml(e.name || 'Speed Dating · Noche Clásica')}</b><span style="font-size:11.5px; color:var(--humo);">${escapeHtml(e.dayDate || 'Fecha por confirmar')} · ${escapeHtml(e.venueName || 'Local asignado')} · ${e.participants?.length || 0} confirmados</span></div></div><div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">${buildNightMenuStatusBadgeHtml(e.menu)}<span style="font-size:10.5px; font-family:var(--font-mono); color:${isCancelled ? '#f87171' : '#79D3AC'}; background:${isCancelled ? 'rgba(239,68,68,0.12)' : 'rgba(121,211,172,0.1)'}; padding:4px 10px; border-radius:999px;">${e.status || 'Activa'}</span>${!isCancelled && e.status !== 'completed' && e.status !== 'finished' ? `<button type="button" class="btn sa-btn-cancel-event" data-event-id="${escapeHtml(e.id)}" style="background:rgba(240,168,48,0.12); border:1px solid rgba(240,168,48,0.35); color:var(--luz); font-size:11px; padding:7px 12px; border-radius:8px; cursor:pointer;">✕ Cancelar</button>` : ''}<button type="button" class="btn sa-btn-delete-event" data-event-id="${escapeHtml(e.id)}" style="background:rgba(239,68,68,0.12); border:1px solid rgba(239,68,68,0.35); color:#f87171; font-size:11px; padding:7px 12px; border-radius:8px; cursor:pointer;" title="Eliminar evento permanentemente">🗑️ Eliminar</button><a href="/admin.html" class="btn ambar" style="font-size:11px; padding:7px 14px; text-decoration:none; font-weight:700;">Control en Sala</a></div></div>`;
+    }).join('');
   }
 
   private async renderFilteredEventsList(stage: HTMLElement, events: RondaEvent[]): Promise<void> {
@@ -704,10 +748,22 @@ export class SuperAdminController {
         </div>
         ${this.renderPendingMenuProposalsHtml([], [])}
         <div style="background:rgba(20,15,26,0.8); border:1px solid var(--linea); border-radius:16px; padding:22px;">
-          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:16px; flex-wrap:wrap; gap:10px;">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px; flex-wrap:wrap; gap:10px;">
             <h4 style="font-family:var(--font-display); font-size:16px; color:var(--papel); margin:0;">Calendario de Noches Programadas (${events.length})</h4>
             <button id="sa-btn-new-event" class="btn ambar" style="font-size:11px; font-weight:700; padding:6px 14px;">+ Nueva Noche</button>
           </div>
+          ${events.length > 0 ? `
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; background:rgba(243,237,226,0.03); border:1px solid var(--linea); border-radius:10px; padding:10px 14px; margin-bottom:14px;">
+              <label style="display:flex; align-items:center; gap:10px; font-size:12px; color:var(--papel); cursor:pointer;">
+                <input type="checkbox" id="sa-select-all-events" style="accent-color:#f0a830; width:15px; height:15px; cursor:pointer;">
+                <span>Seleccionar todas (${events.length})</span>
+                <span id="sa-selected-events-count" style="font-family:var(--font-mono); font-size:11px; color:var(--humo);">0 seleccionadas</span>
+              </label>
+              <button type="button" id="sa-btn-bulk-delete-events" disabled style="background:rgba(239,68,68,0.14); border:1px solid rgba(239,68,68,0.45); color:#f87171; font-size:11.5px; font-weight:700; padding:6px 14px; border-radius:8px; cursor:pointer; opacity:0.45;">
+                🗑️ Eliminar seleccionadas
+              </button>
+            </div>
+          ` : ''}
           <div style="display:flex; flex-direction:column; gap:12px;">
             ${this.buildEventsListHtml(events)}
           </div>
@@ -715,41 +771,7 @@ export class SuperAdminController {
       </div>
     `;
 
-    document.getElementById('sa-btn-new-event')?.addEventListener('click', async () => {
-      await RondaDialog.alert({
-        title: 'Nueva Noche Speed Dating',
-        message: 'Para habilitar una nueva noche, selecciona el venue aliado y confirma la disponibilidad de las 12 mesas.',
-        icon: '🍸'
-      });
-    });
-
-    stage.querySelectorAll('.sa-btn-cancel-event').forEach((btn) => {
-      btn.addEventListener('click', async () => {
-        const eventId = btn.getAttribute('data-event-id');
-        if (!eventId) return;
-
-        const reason = await promptCancelEventReason(eventId, { isSuperadmin: true });
-        if (!reason) return;
-
-        try {
-          const actorUid = this.currentUser?.uid || 'superadmin';
-          const result = await DB.cancelEvent(eventId, { actorUid, actorRole: 'superadmin', reason });
-          await RondaDialog.alert({
-            title: 'Evento Cancelado',
-            message: `La noche ${eventId} quedó marcada como cancelada (${result.affectedBookingsCount} reserva(s) actualizada(s)).`,
-            icon: '✓'
-          });
-          await this.renderFilteredEventsList(stage, events);
-        } catch (err: any) {
-          await RondaDialog.alert({
-            title: 'Error al cancelar evento',
-            message: err?.message || 'No se pudo cancelar el evento.',
-            icon: '⚠️',
-            type: 'danger'
-          });
-        }
-      });
-    });
+    this.bindEventsListActions(stage, () => this.renderEventsSection(stage));
   }
 
   private renderPendingMenuProposalsHtml(pendingEvents: RondaEvent[], reviewedEvents: RondaEvent[] = []): string {
@@ -1091,7 +1113,7 @@ export class SuperAdminController {
                       ${escapeHtml(b.reservation.venueName)} · ${escapeHtml(b.reservation.dayDate)}
                     </td>
                     <td style="padding:14px 16px;">
-                      <span style="font-size:10.5px; font-family:var(--font-mono); color:#79D3AC; background:rgba(121,211,172,0.1); padding:2px 8px; border-radius:999px;">${b.user.paymentPending ? '⚠️ Pendiente Puerta' : '✅ Pagado Wompi'}</span>
+                      <span style="font-size:10.5px; font-family:var(--font-mono); color:${b.user.paymentPending ? '#f0a830' : '#79D3AC'}; background:rgba(${b.user.paymentPending ? '240,168,48' : '121,211,172'},0.1); padding:2px 8px; border-radius:999px;">${b.user.paymentPending ? '⏳ Comprobante Nequi por verificar · Ref: ' + escapeHtml(b.user.paymentReference || '-') : b.user.hasTicket ? '✅ Pagado (' + escapeHtml(b.user.paymentMethod || 'nequi') + ')' : '⚠️ Sin pago'}</span>
                     </td>
                     <td style="padding:14px 16px;">
                       <span style="font-size:10.5px; font-family:var(--font-mono); color:var(--luz); background:rgba(240,168,48,0.1); padding:2px 8px; border-radius:999px;">🛡️ Tier ${b.user.trustTier || 1}</span>
@@ -1111,67 +1133,6 @@ export class SuperAdminController {
     document.getElementById('sa-btn-export-bookings')?.addEventListener('click', () => {
       alert('Generando archivo CSV para personal en puerta...');
     });
-  }
-
-  // --- SECCIÓN 5: LISTA DE ESPERA ---
-  private renderWaitlistSection(stage: HTMLElement) {
-    stage.innerHTML = `
-      <div style="display:flex; flex-direction:column; gap:20px;">
-        <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap:14px;">
-          <div style="background:rgba(243,237,226,0.04); border:1px solid var(--linea); border-radius:14px; padding:18px;">
-            <span style="font-size:11px; color:var(--humo); font-family:var(--font-mono); text-transform:uppercase;">Total en Espera</span>
-            <b style="font-size:26px; color:var(--papel); font-family:var(--font-display); display:block; margin-top:4px;">389 Usuarios</b>
-            <span style="font-size:11px; color:var(--luz); font-family:var(--font-mono);">Demanda no satisfecha</span>
-          </div>
-          <div style="background:rgba(243,237,226,0.04); border:1px solid var(--linea); border-radius:14px; padding:18px;">
-            <span style="font-size:11px; color:var(--humo); font-family:var(--font-mono); text-transform:uppercase;">Zona Más Solicitada</span>
-            <b style="font-size:24px; color:var(--papel); font-family:var(--font-display); display:block; margin-top:4px;">Chapinero Alto</b>
-            <span style="font-size:11px; color:#79D3AC; font-family:var(--font-mono);">142 registrados (36%)</span>
-          </div>
-          <div style="background:rgba(243,237,226,0.04); border:1px solid var(--linea); border-radius:14px; padding:18px;">
-            <span style="font-size:11px; color:var(--humo); font-family:var(--font-mono); text-transform:uppercase;">Tiempo Promedio</span>
-            <b style="font-size:26px; color:var(--papel); font-family:var(--font-display); display:block; margin-top:4px;">4.2 días</b>
-            <span style="font-size:11px; color:var(--humo); font-family:var(--font-mono);">Antes de asignar cupo</span>
-          </div>
-        </div>
-
-        <div style="background:rgba(20,15,26,0.8); border:1px solid var(--linea); border-radius:16px; padding:22px;">
-          <h4 style="font-family:var(--font-display); font-size:16px; color:var(--papel); margin:0 0 16px;">Demanda Geográfica para Apertura de Fechas</h4>
-          
-          <div style="display:flex; flex-direction:column; gap:14px;">
-            <div>
-              <div style="display:flex; justify-content:space-between; font-size:12px; margin-bottom:6px;">
-                <b style="color:var(--papel);">Chapinero Alto & Zona G</b>
-                <span style="font-family:var(--font-mono); color:var(--luz);">142 personas · Sugerida fecha Viernes</span>
-              </div>
-              <div style="width:100%; height:8px; background:rgba(243,237,226,0.06); border-radius:999px; overflow:hidden;">
-                <div style="width:85%; height:100%; background:var(--luz); border-radius:999px;"></div>
-              </div>
-            </div>
-
-            <div>
-              <div style="display:flex; justify-content:space-between; font-size:12px; margin-bottom:6px;">
-                <b style="color:var(--papel);">Usaquén & Santa Bárbara</b>
-                <span style="font-family:var(--font-mono); color:var(--luz);">98 personas · Sugerida fecha Sábado</span>
-              </div>
-              <div style="width:100%; height:8px; background:rgba(243,237,226,0.06); border-radius:999px; overflow:hidden;">
-                <div style="width:62%; height:100%; background:#79D3AC; border-radius:999px;"></div>
-              </div>
-            </div>
-
-            <div>
-              <div style="display:flex; justify-content:space-between; font-size:12px; margin-bottom:6px;">
-                <b style="color:var(--papel);">Parque de la 93 & Zona Rosa</b>
-                <span style="font-family:var(--font-mono); color:var(--luz);">85 personas</span>
-              </div>
-              <div style="width:100%; height:8px; background:rgba(243,237,226,0.06); border-radius:999px; overflow:hidden;">
-                <div style="width:54%; height:100%; background:#ff8ca8; border-radius:999px;"></div>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-    `;
   }
 
   // --- SECCIÓN 6: USUARIOS Y PERMISOS ---

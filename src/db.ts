@@ -14,6 +14,7 @@ import {
   serverTimestamp, 
   query, 
   where,
+  orderBy,
   getCountFromServer,
   FirestoreError,
   runTransaction,
@@ -105,6 +106,11 @@ export interface User {
   hasTicket?: boolean;
   paymentPending?: boolean;
   paymentMethod?: string;
+  paymentReference?: string;
+  paymentReviewId?: string;
+  paymentSubmittedAt?: string;
+  paymentStatus?: 'pending' | 'approved' | 'rejected';
+  paymentRejectionReason?: string;
   checkedIn?: boolean;
   phoneNumber?: string;
   stats?: {
@@ -398,6 +404,23 @@ export interface Payout {
   createdAt: string;
 }
 
+/** Entrada de lista de espera. */
+export interface WaitlistEntry {
+  id: string;
+  name: string;
+  linkedin?: string;
+  whatsapp: string;
+  email: string;
+  interestZone?: string;
+  source?: string;
+  consentAcceptedAt?: string;
+  consentVersion?: string;
+  createdAt: string;
+  status?: 'waiting' | 'notified' | 'converted' | 'archived';
+  notifiedAt?: string;
+  notes?: string;
+}
+
 export interface AuditLog {
   id?: string;
   actor_uid: string;
@@ -484,6 +507,7 @@ export interface Venue {
   bar_package_price_cop?: number;
   bar_price_tax_included?: boolean;
   included_consumptions?: number;
+  cocktails?: NightMenuCocktail[];
   contract_id?: string;
   territorial_terms?: string;
   termination_at?: string;
@@ -637,12 +661,30 @@ export const CLIENT_ALLOWED_USER_FIELDS: (keyof User)[] = [
   'postEventState',
   'paymentPending',
   'paymentMethod',
+  'paymentReference',
+  'paymentReviewId',
+  'paymentSubmittedAt',
   'emergencyContact',
   'kycStatus',
   'kycReviewId',
   'verificationMethod',
   'isPendingManualReview'
 ];
+
+export interface NequiPaymentReviewInput {
+  uid: string;
+  userName: string;
+  userEmail: string;
+  userPhone: string;
+  eventId: string;
+  venueName: string;
+  amountCop: number;
+  reference: string;
+  proofImage: string;
+  activeReservation?: any | null;
+}
+
+export type NequiPaymentDecision = 'approved' | 'rejected';
 
 export class DatabaseInterface {
   memoryDb?: any;
@@ -728,6 +770,106 @@ export class DatabaseInterface {
       }
       throw err;
     }
+  }
+
+  // --- Pagos Nequi (verificación manual) ---
+
+  /**
+   * Registra una solicitud de revisión de pago Nequi enviada por el cliente.
+   * Crea paymentReviews/{reviewId} y marca users/{uid} como pago pendiente
+   * (sin otorgar hasTicket: eso solo lo decide el staff al resolver).
+   */
+  async submitNequiPaymentReview(input: NequiPaymentReviewInput): Promise<{ reviewId: string }> {
+    const db = this._getFirestore();
+    if (!db) throw new Error('Firestore no disponible');
+    const reviewId = `nequi_${input.uid}_${Date.now()}`;
+    const now = new Date().toISOString();
+    const batch = writeBatch(db);
+
+    const reviewRef = doc(db, 'paymentReviews', reviewId);
+    batch.set(reviewRef, {
+      reviewId,
+      uid: input.uid,
+      userName: input.userName,
+      userEmail: input.userEmail,
+      userPhone: input.userPhone,
+      eventId: input.eventId,
+      venueName: input.venueName,
+      amountCop: input.amountCop,
+      reference: input.reference,
+      proofImage: input.proofImage,
+      status: 'pending',
+      createdAt: now
+    });
+
+    const userRef = doc(db, 'users', input.uid);
+    batch.update(userRef, {
+      paymentPending: true,
+      paymentMethod: 'nequi',
+      paymentReviewId: reviewId,
+      paymentReference: input.reference,
+      paymentSubmittedAt: now,
+      activeEventId: input.eventId,
+      activeWaitlist: null,
+      activeReservation: input.activeReservation ?? null
+    });
+
+    await batch.commit();
+    console.log('[DB] Revisión de pago Nequi registrada:', reviewId);
+    return { reviewId };
+  }
+
+  /**
+   * Resuelve una revisión de pago Nequi (aprueba o rechaza) de forma transaccional.
+   * Solo staff (superadmin/admin) debe invocarlo; las reglas de Firestore lo blindan.
+   */
+  async resolveNequiPaymentReview(
+    reviewId: string,
+    decision: NequiPaymentDecision,
+    reviewerUid: string,
+    notes?: string
+  ): Promise<void> {
+    const db = this._getFirestore();
+    if (!db) throw new Error('Firestore no disponible');
+    const reviewRef = doc(db, 'paymentReviews', reviewId);
+    const reviewSnap = await getDoc(reviewRef);
+    if (!reviewSnap.exists()) throw new Error('Revisión de pago no encontrada');
+    const reviewData = reviewSnap.data() as { uid: string; amountCop: number };
+    const uid = reviewData.uid;
+    const now = new Date().toISOString();
+    const approved = decision === 'approved';
+    const batch = writeBatch(db);
+
+    batch.update(reviewRef, {
+      status: approved ? 'approved' : 'rejected',
+      resolvedAt: now,
+      resolvedBy: reviewerUid,
+      ...(notes && !approved ? { rejectionReason: notes } : {}),
+      ...(approved ? { rejectionReason: deleteField() } : {})
+    });
+
+    const userRef = doc(db, 'users', uid);
+    if (approved) {
+      batch.update(userRef, {
+        hasTicket: true,
+        paymentPending: false,
+        paymentMethod: 'nequi',
+        paymentStatus: 'approved',
+        paymentRejectionReason: deleteField(),
+        updatedAt: now
+      });
+    } else {
+      batch.update(userRef, {
+        hasTicket: false,
+        paymentPending: false,
+        paymentStatus: 'rejected',
+        paymentRejectionReason: notes ?? '',
+        updatedAt: now
+      });
+    }
+
+    await batch.commit();
+    console.log(`[DB] Revisión de pago Nequi ${decision}:`, reviewId);
   }
 
   async countUsers(): Promise<number> {
@@ -979,9 +1121,6 @@ export class DatabaseInterface {
     eventIds: string[],
     { actorUid, actorRole }: { actorUid: string; actorRole: 'admin' | 'superadmin' }
   ): Promise<{ deletedCount: number; affectedBookingsCount: number }> {
-    if (actorRole !== 'superadmin') {
-      throw new Error('Solo un Superadmin puede eliminar eventos permanentemente.');
-    }
     const uniqueIds = Array.from(new Set(eventIds.map((id) => id.trim()).filter(Boolean)));
     if (uniqueIds.length === 0) return { deletedCount: 0, affectedBookingsCount: 0 };
 
@@ -989,11 +1128,11 @@ export class DatabaseInterface {
     const now = new Date().toISOString();
     let affectedBookingsCount = 0;
 
-    // Acumular operaciones de escritura/borrado y ejecutar en chunks de <= 400
-    const ops: Array<(batch: ReturnType<typeof writeBatch>) => void> = [];
+    const eventDeleteOps: Array<(batch: ReturnType<typeof writeBatch>) => void> = [];
+    const sideEffectOps: Array<(batch: ReturnType<typeof writeBatch>) => void> = [];
 
     for (const eventId of uniqueIds) {
-      // 1. Limpiar reservas activas en users que apunten a este evento
+      // 1. Limpiar reservas activas en users que apunten a este evento (best-effort)
       try {
         const bookingsSnap = await getDocs(
           query(collection(fs, 'users'), where('activeReservation.eventId', '==', eventId))
@@ -1002,7 +1141,7 @@ export class DatabaseInterface {
           const res = (docSnap.data() as any)?.activeReservation;
           if (res && res.status !== 'cancelled') {
             affectedBookingsCount++;
-            ops.push((b) =>
+            sideEffectOps.push((b) =>
               b.update(doc(fs, 'users', docSnap.id), {
                 'activeReservation.status': 'cancelled',
                 'activeReservation.cancelledAt': now,
@@ -1015,34 +1154,48 @@ export class DatabaseInterface {
         console.warn(`[DB] No se pudieron revisar reservas de ${eventId}:`, err);
       }
 
-      // 2. Intentar borrar subcolección likes (no bloquea si reglas aún no desplegadas)
+      // 2. Intentar borrar subcolección likes (best-effort)
       try {
         const likesSnap = await getDocs(collection(fs, 'events', eventId, 'likes'));
         likesSnap.forEach((likeDoc) => {
-          ops.push((b) => b.delete(doc(fs, 'events', eventId, 'likes', likeDoc.id)));
+          sideEffectOps.push((b) => b.delete(doc(fs, 'events', eventId, 'likes', likeDoc.id)));
         });
       } catch {
         // Ignorar si no hay permisos sobre subcolección likes
       }
 
       // 3. Borrar documento del evento
-      ops.push((b) => b.delete(doc(fs, 'events', eventId)));
+      eventDeleteOps.push((b) => b.delete(doc(fs, 'events', eventId)));
     }
 
     const MAX_CHUNK = 400;
-    for (let i = 0; i < ops.length; i += MAX_CHUNK) {
+    for (let i = 0; i < eventDeleteOps.length; i += MAX_CHUNK) {
       const batch = writeBatch(fs);
-      for (const applyOp of ops.slice(i, i + MAX_CHUNK)) {
+      for (const applyOp of eventDeleteOps.slice(i, i + MAX_CHUNK)) {
         applyOp(batch);
       }
       await batch.commit();
+    }
+
+    if (sideEffectOps.length > 0) {
+      try {
+        for (let i = 0; i < sideEffectOps.length; i += MAX_CHUNK) {
+          const batch = writeBatch(fs);
+          for (const applyOp of sideEffectOps.slice(i, i + MAX_CHUNK)) {
+            applyOp(batch);
+          }
+          await batch.commit();
+        }
+      } catch (sideErr) {
+        console.warn('[DB] Limpieza secundaria tras eliminar evento(s) omitida:', sideErr);
+      }
     }
 
     try {
       await this.logAudit({
         action: 'events_deleted',
         actor_uid: actorUid,
-        actor_type: 'superadmin',
+        actor_type: actorRole === 'superadmin' ? 'superadmin' : 'host',
         entity_type: 'event',
         entity_id: uniqueIds.join(','),
         new_state: { deletedIds: uniqueIds, deletedCount: uniqueIds.length, affectedBookingsCount },
@@ -1503,6 +1656,60 @@ export class DatabaseInterface {
       console.error("[DB] Error al guardar en waitlist:", err);
       throw err;
     }
+  }
+
+  async getWaitlistEntries(): Promise<WaitlistEntry[]> {
+    try {
+      const colRef = collection(this._getFirestore(), 'waitlist');
+      const q = query(colRef, orderBy('createdAt', 'desc'));
+      const snap = await getDocs(q);
+      return snap.docs.map(d => ({
+        id: d.id,
+        ...(d.data() as any)
+      }) as WaitlistEntry[]);
+    } catch (err) {
+      console.error('[DB] Error obteniendo waitlist entries:', err);
+      return [];
+    }
+  }
+
+  subscribeToWaitlistEntries(
+    callback: (entries: WaitlistEntry[]) => void,
+    onError?: (err: Error) => void
+  ): Unsubscribe {
+    const colRef = collection(this._getFirestore(), 'waitlist');
+    return onSnapshot(
+      colRef,
+      (snap) => {
+        const list = snap.docs
+          .map((d) => ({ id: d.id, ...(d.data() as any) }) as WaitlistEntry)
+          .sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
+        callback(list);
+      },
+      (err) => {
+        console.error('[DB] Error en suscripción a waitlist:', err);
+        onError?.(err);
+      }
+    );
+  }
+
+  async updateWaitlistEntryStatus(
+    id: string,
+    status: NonNullable<WaitlistEntry['status']>,
+    extra?: { notifiedAt?: string; notes?: string }
+  ): Promise<void> {
+    const docRef = doc(this._getFirestore(), 'waitlist', id);
+    const payload = cleanFirestoreData({
+      status,
+      ...(status === 'notified' ? { notifiedAt: extra?.notifiedAt || new Date().toISOString() } : {}),
+      ...(extra?.notes !== undefined ? { notes: extra.notes } : {}),
+      updatedAt: new Date().toISOString(),
+    });
+    await setDoc(docRef, payload, { merge: true });
+  }
+
+  async deleteWaitlistEntry(id: string): Promise<void> {
+    await deleteDoc(doc(this._getFirestore(), 'waitlist', id));
   }
 
   // --- B2B Scouts & Hosters (Módulo Operativo) ---

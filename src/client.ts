@@ -4,6 +4,7 @@ import { Auth } from './auth.js';
 import { downloadICSFile, escapeHtml } from './utils.js';
 import { RondaDialog } from './dialog.js';
 import { Payment } from './payment.js';
+import { isWompiEnabled, generateNequiReference } from './config/payment.js';
 import { PrivacyPolicy } from './privacy-policy.js';
 import notifications from './notifications.js';
 import QRCode from 'qrcode';
@@ -669,6 +670,11 @@ class ClientAppService {
     }
 
     const hasActiveBooking = Boolean(user?.activeReservation);
+    const paymentPending = Boolean(user?.paymentPending && !user?.hasTicket);
+
+    if (paymentPending && user?.paymentReference) {
+      html += `\n        <div style="background: rgba(240,168,48,0.12); border: 1px solid rgba(240,168,48,0.4); border-radius: 16px; padding: 14px 16px; margin-bottom: 16px; display: flex; justify-content: space-between; align-items: center; gap: 10px;">\n          <div>\n            <span style="font-size: 10.5px; font-family: var(--font-mono); color: var(--luz); font-weight: 700; text-transform: uppercase; display: block;">⏳ Pago Nequi en verificación manual</span>\n            <b style="font-family: var(--font-display); font-size: 15px; color: var(--papel); display: block; margin: 2px 0;">Referencia: ${escapeHtml(user.paymentReference || '')}</b>\n            <span style="font-size: 11px; color: var(--humo); font-family: var(--font-mono);">Tu cupo queda reservado mientras validamos tu transferencia.</span>\n          </div>\n          <div style="display:flex;gap:8px;">\n            <button id="btn-feed-resubmit-nequi" class="btn ambar" style="font-size: 11.5px; padding: 8px 14px; font-weight: 700; border-radius: 999px;">Reenviar comprobante</button>\n            <button id="btn-feed-wa-nequi" class="btn" style="font-size: 11.5px; padding: 8px 14px; font-weight: 700; border-radius: 999px;">Soporte WhatsApp</button>\n          </div>\n        </div>\n      `;
+    }
 
     if (hasActiveBooking) {
       const r = user!.activeReservation!;
@@ -1099,18 +1105,105 @@ class ClientAppService {
     }
 
     if (btn) {
-      btn.textContent = 'Procesando checkout...';
+      btn.textContent = 'Preparando pago...';
       btn.disabled = true;
     }
 
     try {
-      // Si el usuario no tiene ticket, procesar el pago vía enlace de Nequi
+      // Si el usuario no tiene ticket ni pago pendiente, iniciar flujo de pago Wompi
       if (!user.hasTicket && !user.paymentPending) {
+        if (!isWompiEnabled()) {
+          // FLUJO NEQUI MANUAL (Wompi desactivado temporalmente; reversible con VITE_PAYMENT_MODE='wompi')
+          const nequiResult = await Payment.openNequiProofCheckout({
+            eventId: evt.id,
+            venueName: evt.venueName,
+            amountInCents: Math.max(1, Number((evt as any).price ?? 0)),
+            user,
+            reference: generateNequiReference()
+          });
+          if (!nequiResult?.confirmed) {
+            if (btn) {
+              btn.textContent = `🎟️ Reservar y Elegir Trago`;
+              btn.disabled = false;
+            }
+            return;
+          }
+          user.activeEventId = evt.id;
+          delete user.activeWaitlist;
+          user.paymentPending = true;
+          user.paymentMethod = 'nequi';
+          user.paymentReference = nequiResult.reference;
+          user.paymentSubmittedAt = nequiResult.submittedAt;
+          user.activeReservation = {
+            eventId: evt.id,
+            venueName: evt.venueName,
+            venueAddress: evt.venueAddress,
+            mapsUrl: evt.mapsUrl,
+            dayDate: evt.dayDate,
+            tableNumber: evt.tableNumber,
+            cocktailName: drink.name,
+            cocktailDesc: drink.desc,
+            cocktailImg: drink.img,
+            bookingCode: evt.bookingCode,
+            priceFormatted: evt.priceFormatted,
+            hostTips: evt.hostTips,
+            status: 'confirmed' as const
+          };
+          const review = await DB.submitNequiPaymentReview({
+            uid: user.uid,
+            userName: user.name || '',
+            userEmail: user.email || '',
+            userPhone: user.phoneNumber || '',
+            eventId: evt.id,
+            venueName: evt.venueName,
+            amountCop: Math.max(1, Number((evt as any).price ?? 0)),
+            reference: nequiResult.reference,
+            proofImage: nequiResult.proofImageBase64,
+            activeReservation: user.activeReservation
+          });
+          await DB.updateUserProfile(user.uid, {
+            activeEventId: user.activeEventId,
+            activeWaitlist: null,
+            activeReservation: user.activeReservation,
+            paymentPending: true,
+            paymentMethod: 'nequi',
+            paymentReviewId: review.reviewId,
+            paymentReference: nequiResult.reference,
+            paymentSubmittedAt: nequiResult.submittedAt
+          });
+          this.closeEventModal();
+          this.showToast(`Comprobante Nequi enviado. Tu cupo queda reservado mientras validamos tu transferencia.`);
+          window.dispatchEvent(new CustomEvent('view:switch', { detail: 'view-client' }));
+          this.renderClientView();
+          this.renderDiscoveryFeed();
+          return;
+        }
+        // 1. Pedir al backend que cree la intención de pago (monto y referencia desde el servidor)
+        const intent = await Payment.createPaymentIntent(evt.id, evt.venueName, user);
+
+        if (!intent.checkoutReady || intent.status === 'ERROR') {
+          throw new Error(intent.error || 'No se pudo iniciar el proceso de pago.');
+        }
+
+        // 2. Abrir el checkout de Wompi con los datos del backend
         const paymentSuccess = await Payment.openCheckout({
           eventId: evt.id,
           venueName: evt.venueName,
-          amountInCents: (evt.price || 65000) * 100,
-          user: user
+          amountInCents: intent.amountInCents,
+          reference: intent.reference,
+          publicKey: intent.publicKey || '',
+          signature: intent.signature || { integrity: '' },
+          user: user,
+          onStatusChange: (status) => {
+            if (btn) btn.textContent = `Pago en proceso: ${status}`;
+          },
+          onError: (err) => {
+            if (btn) {
+              btn.textContent = `🎟️ Reservar y Elegir Trago`;
+              btn.disabled = false;
+            }
+            throw err;
+          }
         });
 
         if (!paymentSuccess) {
@@ -1120,41 +1213,121 @@ class ClientAppService {
           }
           return;
         }
+
+        // 3. Consultar el estado real desde el backend (no confiar en el callback del widget)
+        const status = await Payment.checkPaymentStatus(intent.reference);
+
+        if (status.status === 'APPROVED' || status.status === 'COMPLETED') {
+          // Pago aprobado por el servidor: confirmar la reserva
+          user.activeEventId = evt.id;
+          delete user.activeWaitlist;
+          user.activeReservation = {
+            eventId: evt.id,
+            venueName: evt.venueName,
+            venueAddress: evt.venueAddress,
+            mapsUrl: evt.mapsUrl,
+            dayDate: evt.dayDate,
+            tableNumber: evt.tableNumber,
+            cocktailName: drink.name,
+            cocktailDesc: drink.desc,
+            cocktailImg: drink.img,
+            bookingCode: evt.bookingCode,
+            priceFormatted: evt.priceFormatted,
+            hostTips: evt.hostTips,
+            status: 'confirmed' as const
+          };
+
+          await DB.updateUserProfile(user.uid, {
+            activeEventId: user.activeEventId,
+            activeWaitlist: null,
+            activeReservation: user.activeReservation,
+            hasTicket: true,
+            paymentPending: false,
+            paymentMethod: 'wompi'
+          });
+          this.closeEventModal();
+
+          this.showToast(`¡Pago aprobado! Reserva confirmada en ${evt.venueName} con ${drink.name}.`);
+
+          window.dispatchEvent(new CustomEvent('view:switch', { detail: 'view-client' }));
+          this.renderClientView();
+          this.renderDiscoveryFeed();
+        } else if (status.status === 'PENDING') {
+          // Pago pendiente: mostrar pantalla de espera, el webhook lo confirmará después
+          user.activeEventId = evt.id;
+          delete user.activeWaitlist;
+          user.paymentPending = true;
+          user.paymentMethod = 'wompi';
+
+          await DB.updateUserProfile(user.uid, {
+            activeEventId: user.activeEventId,
+            activeWaitlist: null,
+            paymentPending: true,
+            paymentMethod: 'wompi'
+          });
+          this.closeEventModal();
+
+          this.showToast(`Pago en proceso para ${evt.venueName}. Te notificaremos cuando se confirme.`);
+
+          window.dispatchEvent(new CustomEvent('view:switch', { detail: 'view-client' }));
+          this.renderClientView();
+          this.renderDiscoveryFeed();
+        } else {
+          // Pago rechazado, error o voided: no confirmar reserva
+          if (btn) {
+            btn.textContent = `🎟️ Reservar y Elegir Trago`;
+            btn.disabled = false;
+          }
+          await RondaDialog.alert({
+            title: 'Pago no completado',
+            message: `El pago no pudo completarse (estado: ${status.status}). Puedes intentarlo nuevamente.`,
+            icon: '⚠️',
+            type: 'danger'
+          });
+          return;
+        }
+      } else {
+        // Ya tiene ticket o pago pendiente: crear reserva sin nuevo pago
+        user.activeEventId = evt.id;
+        delete user.activeWaitlist;
+        user.activeReservation = {
+          eventId: evt.id,
+          venueName: evt.venueName,
+          venueAddress: evt.venueAddress,
+          mapsUrl: evt.mapsUrl,
+          dayDate: evt.dayDate,
+          tableNumber: evt.tableNumber,
+          cocktailName: drink.name,
+          cocktailDesc: drink.desc,
+          cocktailImg: drink.img,
+          bookingCode: evt.bookingCode,
+          priceFormatted: evt.priceFormatted,
+          hostTips: evt.hostTips,
+          status: 'confirmed'
+        };
+
+        await DB.updateUserProfile(user.uid, {
+          activeEventId: user.activeEventId,
+          activeWaitlist: null,
+          activeReservation: user.activeReservation,
+          ...(user.paymentPending ? { paymentPending: true, paymentMethod: user.paymentMethod || 'nequi' } : {})
+        });
+        this.closeEventModal();
+
+        this.showToast(user.paymentPending
+          ? `Reserva pendiente de pago en ${evt.venueName}.`
+          : `¡Reserva confirmada en ${evt.venueName} con ${drink.name}!`);
+
+        window.dispatchEvent(new CustomEvent('view:switch', { detail: 'view-client' }));
+        this.renderClientView();
+        this.renderDiscoveryFeed();
       }
-
-      user.activeEventId = evt.id;
-      delete user.activeWaitlist;
-      user.activeReservation = {
-        eventId: evt.id,
-        venueName: evt.venueName,
-        venueAddress: evt.venueAddress,
-        mapsUrl: evt.mapsUrl,
-        dayDate: evt.dayDate,
-        tableNumber: evt.tableNumber,
-        cocktailName: drink.name,
-        cocktailDesc: drink.desc,
-        cocktailImg: drink.img,
-        bookingCode: evt.bookingCode,
-        priceFormatted: evt.priceFormatted,
-        hostTips: evt.hostTips,
-        status: 'confirmed'
-      };
-
-      await DB.updateUserProfile(user.uid, {
-        activeEventId: user.activeEventId,
-        activeWaitlist: null,
-        activeReservation: user.activeReservation,
-        ...(user.paymentPending ? { paymentPending: true, paymentMethod: user.paymentMethod || 'nequi' } : {})
-      });
-      this.closeEventModal();
-      
-      this.showToast(`¡Reserva confirmada en ${evt.venueName} con ${drink.name}!`);
-
-      window.dispatchEvent(new CustomEvent('view:switch', { detail: 'view-client' }));
-      this.renderClientView();
-      this.renderDiscoveryFeed();
     } catch (err: any) {
       console.error('Error al confirmar reserva:', err);
+      if (btn) {
+        btn.textContent = `🎟️ Reservar y Elegir Trago`;
+        btn.disabled = false;
+      }
       await RondaDialog.alert({
         title: 'Error en Reserva',
         message: 'Hubo un error al procesar tu reserva: ' + err.message,

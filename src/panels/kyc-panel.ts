@@ -111,21 +111,30 @@ export class KycPanel implements SuperAdminPanel {
         </section>
 
         <!-- Política de verificación configurable por el operador -->
-        <section class="sa-panel-card" id="sa-verif-policy" style="display:flex; flex-direction:column; gap:12px;">
-          <h4 style="font-family:var(--font-display); font-size:15px; color:var(--papel); margin:0;">⚙️ Política de verificación (operador)</h4>
-          <p style="font-size:11.5px; color:var(--humo); margin:0;">Regla por defecto para eventos sin política propia. El catálogo nunca se bloquea.</p>
-          <label style="font-size:11px; color:var(--humo);">Requisito por defecto
-            <select id="sa-verif-requirement" style="width:100%; margin-top:4px;">
+        <section class="sa-panel-card" id="sa-verif-policy" style="display:flex; flex-direction:column; gap:14px;">
+          <div>
+            <h4 style="font-family:var(--font-display); font-size:16px; color:var(--papel); margin:0;">⚙️ Política de verificación (operador)</h4>
+            <p style="font-size:12px; color:var(--humo); margin:4px 0 0; line-height:1.5;">Regla por defecto para eventos sin política propia. El catálogo nunca se bloquea.</p>
+          </div>
+          <div class="sa-verif-field">
+            <label class="sa-verif-label" for="sa-verif-requirement">Requisito por defecto</label>
+            <select id="sa-verif-requirement" class="ronda-input-premium">
               <option value="not_required">No requerida</option>
               <option value="at_door">Validación en puerta</option>
               <option value="required_before_booking">Requerida antes de reservar</option>
             </select>
-          </label>
-          <div id="sa-verif-methods" style="display:flex; flex-direction:column; gap:6px; font-size:12px; color:var(--papel);">
-            ${ALL_VERIFICATION_METHODS.map((m) => `<label style="display:flex; gap:8px; align-items:center;"><input type="checkbox" value="${m}" class="sa-verif-method"/> ${VERIFICATION_METHOD_CATALOG[m].icon} ${escapeHtml(VERIFICATION_METHOD_CATALOG[m].label)}</label>`).join('')}
           </div>
-          <textarea id="sa-verif-instructions" rows="2" maxlength="400" placeholder="Instrucciones visibles al cliente" style="width:100%; font-size:12px;"></textarea>
-          <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
+          <div class="sa-verif-field">
+            <span class="sa-verif-label">Métodos permitidos</span>
+            <div id="sa-verif-methods" style="display:flex; flex-direction:column; gap:6px;">
+              ${ALL_VERIFICATION_METHODS.map((m) => `<label class="sa-verif-method-item"><input type="checkbox" value="${m}" class="sa-verif-method"/><span class="sa-verif-method-icon">${VERIFICATION_METHOD_CATALOG[m].icon}</span><span>${escapeHtml(VERIFICATION_METHOD_CATALOG[m].label)}</span></label>`).join('')}
+            </div>
+          </div>
+          <div class="sa-verif-field">
+            <label class="sa-verif-label" for="sa-verif-instructions">Instrucciones visibles al cliente</label>
+            <textarea id="sa-verif-instructions" class="ronda-input-premium" rows="3" maxlength="400" placeholder="Instrucciones visibles al cliente"></textarea>
+          </div>
+          <div class="sa-verif-footer">
             <span id="sa-verif-meta" style="font-size:10.5px; color:var(--humo); font-family:var(--font-mono);">Cargando…</span>
             <button class="btn ambar" id="sa-verif-save" style="font-size:11px; padding:8px 14px; flex:0 0 auto; width:auto;">Guardar política</button>
           </div>

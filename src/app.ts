@@ -245,22 +245,14 @@ function initApp() {
         }
       });
     } else {
-      // Visitante anónimo: acceso directo a Iniciar Sesión o Crear Cuenta sin bloquear el catálogo
+      // Visitante anónimo: acceso directo a Iniciar Sesión sin bloquear el catálogo
       userMenu.innerHTML = `
-        <div style="display: flex; align-items: center; gap: 6px;">
-          <button type="button" id="btn-nav-login" class="btn" style="font-size: 11px; padding: 6px 11px; border-radius: 999px; width: auto; background: rgba(243,237,226,0.06); border-color: var(--linea); color: var(--papel);">
-            Ingresar
-          </button>
-          <button type="button" id="btn-nav-register" class="btn ambar" style="font-size: 11px; padding: 6px 11px; border-radius: 999px; width: auto; font-weight: 700;">
-            Crear cuenta
-          </button>
-        </div>
+        <button type="button" id="btn-nav-login" class="btn" style="font-size: 11px; padding: 6px 14px; border-radius: 999px; width: auto; flex: 0 0 auto; white-space: nowrap; background: rgba(243,237,226,0.06); border-color: var(--linea); color: var(--papel);">
+          Ingresar
+        </button>
       `;
       document.getElementById('btn-nav-login')?.addEventListener('click', () => {
         openAuthWithContext({ type: 'explore', mode: 'login' });
-      });
-      document.getElementById('btn-nav-register')?.addEventListener('click', () => {
-        openAuthWithContext({ type: 'explore', mode: 'register' });
       });
     }
   }
