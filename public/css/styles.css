@@ -151,7 +151,135 @@ body::before{
 .btn.pri:hover, .btn.amber:hover, .btn.ambar:hover, .btn.luz:hover{filter:brightness(1.12)}
 .btn:focus-visible{outline:2px solid var(--luz);outline-offset:2px}
 
-/* === Fase 1: Utility classes for inline styles extraction === */
+/* === CLINE LOOP: Status Feed Banners === */
+
+/* Estructura base de la tarjeta de estado */
+.feed-status-card {
+  background: rgba(240,168,48,0.1);
+  border: 1px solid rgba(240,168,48,0.4);
+  border-radius: 16px;
+  padding: 14px 16px;
+  margin-bottom: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+/* Variante estado pending (ámbar) */
+.feed-status-card.is-pending {
+  background: rgba(240,168,48,0.12);
+}
+
+/* Variante estado confirmado (verde/ámbar sutil) */
+.feed-status-card.is-confirmed {
+  background: rgba(240,168,48,0.1);
+}
+
+/* Cabecera: kicker mono, título en una línea, subtítulo full-width */
+.feed-status-header {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.feed-status-header .kicker {
+  font-size: 10.5px;
+  font-family: var(--font-mono, "JetBrains Mono", monospace);
+  color: var(--luz);
+  font-weight: 700;
+  text-transform: uppercase;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  width: 100%;
+}
+
+.feed-status-header .title {
+  font-family: var(--font-display, "Bodoni Moda", Georgia, serif);
+  font-size: clamp(15px, 3vw, 18px);
+  color: var(--papel);
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  width: 100%;
+}
+
+.feed-status-header .subtitle {
+  font-size: 11px;
+  color: var(--humo);
+  font-family: var(--font-mono, "JetBrains Mono", monospace);
+  width: 100%;
+}
+
+/* Acciones: fila inferior ordenada */
+.feed-status-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  width: 100%;
+  justify-content: flex-end;
+}
+
+.feed-status-actions .btn {
+  flex: 1 1 140px;
+  min-height: 38px;
+  padding: 9px 14px;
+  border-radius: 10px;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  background: transparent;
+  border: 1px solid var(--linea);
+  color: var(--papel);
+  font-family: "Space Grotesk", sans-serif;
+  transition: .16s;
+}
+
+.feed-status-actions .btn:hover {
+  background: rgba(243,237,226,0.06);
+}
+
+.feed-status-actions .btn.amber,
+.feed-status-actions .btn.ambar {
+  background: var(--luz);
+  border-color: var(--luz);
+  color: var(--tinta);
+  font-weight: 700;
+}
+
+.feed-status-actions .btn.amber:hover,
+.feed-status-actions .btn.ambar:hover {
+  filter: brightness(1.12);
+}
+
+/* Modo escritorio: compact layout para tarjetas con un solo botón */
+@media (min-width: 640px) {
+  .feed-status-card--compact {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .feed-status-card--compact .feed-status-header {
+    min-width: 0;
+    flex: 1;
+  }
+
+  .feed-status-card--compact .feed-status-actions {
+    width: auto;
+    flex-shrink: 0;
+    justify-content: flex-end;
+  }
+
+  .feed-status-card--compact .feed-status-actions .btn {
+    flex: 0 0 auto;
+  }
+}
 .text-decoration-none{text-decoration:none;color:inherit}
 .text-xs{font-size:10px}
 .text-sm{font-size:12.5px}

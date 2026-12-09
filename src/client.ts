@@ -2,9 +2,10 @@ import { DB } from './db.js';
 import { Auth } from './auth.js';
 
 import { downloadICSFile, escapeHtml } from './utils.js';
+import { sanitizeCocktailPhotoUrl } from './night-menu.js';
 import { RondaDialog } from './dialog.js';
 import { Payment } from './payment.js';
-import { isWompiEnabled, generateNequiReference } from './config/payment.js';
+import { isWompiEnabled, generateNequiReference, CONCIERGE_WHATSAPP } from './config/payment.js';
 import { PrivacyPolicy } from './privacy-policy.js';
 import notifications from './notifications.js';
 import QRCode from 'qrcode';
@@ -26,6 +27,7 @@ export interface DrinkOption {
   type: 'cocktail' | 'wine' | 'mocktail';
   tag: string;
   img: string;
+  emoji?: string;
 }
 
 export interface RondaEvent {
@@ -488,7 +490,8 @@ class ClientAppService {
                 desc: String(c.ingredients || 'Bebida de cortesía confirmada para la sala.'),
                 type: /sin alcohol|mocktail|cero/i.test(`${c.name || ''} ${c.ingredients || ''}`) ? 'mocktail' : 'cocktail',
                 tag: 'Cortesía',
-                img: '/assets/coctel-negroni.svg'
+                emoji: c.emoji || '🍸',
+                img: sanitizeCocktailPhotoUrl(c.photoUrl) || '/assets/coctel-negroni.svg'
               }))
             : null;
 
@@ -673,21 +676,33 @@ class ClientAppService {
     const paymentPending = Boolean(user?.paymentPending && !user?.hasTicket);
 
     if (paymentPending && user?.paymentReference) {
-      html += `\n        <div style="background: rgba(240,168,48,0.12); border: 1px solid rgba(240,168,48,0.4); border-radius: 16px; padding: 14px 16px; margin-bottom: 16px; display: flex; justify-content: space-between; align-items: center; gap: 10px;">\n          <div>\n            <span style="font-size: 10.5px; font-family: var(--font-mono); color: var(--luz); font-weight: 700; text-transform: uppercase; display: block;">⏳ Pago Nequi en verificación manual</span>\n            <b style="font-family: var(--font-display); font-size: 15px; color: var(--papel); display: block; margin: 2px 0;">Referencia: ${escapeHtml(user.paymentReference || '')}</b>\n            <span style="font-size: 11px; color: var(--humo); font-family: var(--font-mono);">Tu cupo queda reservado mientras validamos tu transferencia.</span>\n          </div>\n          <div style="display:flex;gap:8px;">\n            <button id="btn-feed-resubmit-nequi" class="btn ambar" style="font-size: 11.5px; padding: 8px 14px; font-weight: 700; border-radius: 999px;">Reenviar comprobante</button>\n            <button id="btn-feed-wa-nequi" class="btn" style="font-size: 11.5px; padding: 8px 14px; font-weight: 700; border-radius: 999px;">Soporte WhatsApp</button>\n          </div>\n        </div>\n      `;
+      html += `
+        <div class="feed-status-card is-pending">
+          <div class="feed-status-header">
+            <span class="kicker">⏳ Pago Nequi en verificación manual</span>
+            <b class="title">Referencia: ${escapeHtml(user.paymentReference || '')}</b>
+            <span class="subtitle">Tu cupo queda reservado mientras validamos tu transferencia.</span>
+          </div>
+          <div class="feed-status-actions">
+            <button id="btn-feed-resubmit-nequi" class="btn ambar">Reenviar comprobante</button>
+            <button id="btn-feed-wa-nequi" class="btn">Soporte WhatsApp</button>
+          </div>
+        </div>
+      `;
     }
 
     if (hasActiveBooking) {
       const r = user!.activeReservation!;
       html += `
-        <div style="background: rgba(240,168,48,0.1); border: 1px solid rgba(240,168,48,0.35); border-radius: 16px; padding: 14px 16px; margin-bottom: 16px; display: flex; justify-content: space-between; align-items: center; gap: 10px;">
-          <div>
-            <span style="font-size: 10.5px; font-family: var(--font-mono); color: var(--luz); font-weight: 700; text-transform: uppercase; display: block;">🎟️ RESERVA CONFIRMADA</span>
-            <b style="font-family: var(--font-display); font-size: 16px; color: var(--papel); display: block; margin: 2px 0;">${r.venueName}</b>
-            <span style="font-size: 11px; color: var(--humo); font-family: var(--font-mono);">${r.dayDate.split('·')[0].trim()} · Mesa ${r.tableNumber}</span>
+        <div class="feed-status-card is-confirmed feed-status-card--compact">
+          <div class="feed-status-header">
+            <span class="kicker">🎟️ RESERVA CONFIRMADA</span>
+            <b class="title">${escapeHtml(r.venueName)}</b>
+            <span class="subtitle">${escapeHtml(r.dayDate.split('·')[0].trim())} · Mesa ${escapeHtml(r.tableNumber)}</span>
           </div>
-          <button id="btn-feed-manage-res" class="btn ambar" style="font-size: 11.5px; padding: 8px 14px; font-weight: 700; white-space: nowrap; border-radius: 999px;">
-            Gestionar
-          </button>
+          <div class="feed-status-actions">
+            <button id="btn-feed-manage-res" class="btn ambar">Gestionar</button>
+          </div>
         </div>
       `;
     }
@@ -814,6 +829,57 @@ class ClientAppService {
     document.getElementById('btn-feed-manage-res')?.addEventListener('click', (e) => {
       e.stopPropagation();
       this.openManageReservationsModal();
+    });
+
+    document.getElementById('btn-feed-wa-nequi')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const ref = user?.paymentReference || '';
+      const venue = user?.activeReservation?.venueName || 'evento RONDA';
+      const msg = encodeURIComponent(`Hola equipo RONDA, envié mi comprobante Nequi (Ref: ${ref}) para ${venue} y deseo confirmar el estado de mi reserva.`);
+      window.open(`https://wa.me/${CONCIERGE_WHATSAPP}?text=${msg}`, '_blank', 'noopener,noreferrer');
+    });
+
+    document.getElementById('btn-feed-resubmit-nequi')?.addEventListener('click', async (e) => {
+      e.stopPropagation();
+      if (!user) return;
+      const evtId = user.activeEventId || user.activeReservation?.eventId || '';
+      const evtMatch = RONDA_EVENTS.find((ev) => ev.id === evtId);
+      const venueName = user.activeReservation?.venueName || evtMatch?.venueName || 'RONDA';
+      const amountCop = Math.max(1, Number(evtMatch?.price ?? 55000));
+      const res = await Payment.openNequiProofCheckout({
+        eventId: evtId || 'ronda-event',
+        venueName,
+        amountInCents: Math.round(amountCop * 100),
+        user,
+        reference: user.paymentReference || generateNequiReference()
+      });
+      if (!res?.confirmed) return;
+      try {
+        const review = await DB.submitNequiPaymentReview({
+          uid: user.uid,
+          userName: user.name || '',
+          userEmail: user.email || '',
+          userPhone: user.phoneNumber || '',
+          eventId: evtId || 'ronda-event',
+          venueName,
+          amountCop,
+          reference: res.reference,
+          proofImage: res.proofImageBase64,
+          activeReservation: user.activeReservation ?? null
+        });
+        user.paymentReviewId = review.reviewId;
+        user.paymentReference = res.reference;
+        user.paymentSubmittedAt = res.submittedAt;
+        this.showToast('Nuevo comprobante Nequi enviado para verificación.');
+        this.renderDiscoveryFeed();
+      } catch (err: any) {
+        await RondaDialog.alert({
+          title: 'Error al reenviar comprobante',
+          message: err?.message || 'No se pudo actualizar el comprobante.',
+          icon: '⚠️',
+          type: 'danger'
+        });
+      }
     });
 
     document.getElementById('btn-empty-feed-profile')?.addEventListener('click', () => {
@@ -1114,10 +1180,11 @@ class ClientAppService {
       if (!user.hasTicket && !user.paymentPending) {
         if (!isWompiEnabled()) {
           // FLUJO NEQUI MANUAL (Wompi desactivado temporalmente; reversible con VITE_PAYMENT_MODE='wompi')
+          const amountCop = Math.max(1, Number((evt as any).price ?? 55000));
           const nequiResult = await Payment.openNequiProofCheckout({
             eventId: evt.id,
             venueName: evt.venueName,
-            amountInCents: Math.max(1, Number((evt as any).price ?? 0)),
+            amountInCents: Math.round(amountCop * 100),
             user,
             reference: generateNequiReference()
           });
@@ -1156,21 +1223,12 @@ class ClientAppService {
             userPhone: user.phoneNumber || '',
             eventId: evt.id,
             venueName: evt.venueName,
-            amountCop: Math.max(1, Number((evt as any).price ?? 0)),
+            amountCop,
             reference: nequiResult.reference,
             proofImage: nequiResult.proofImageBase64,
             activeReservation: user.activeReservation
           });
-          await DB.updateUserProfile(user.uid, {
-            activeEventId: user.activeEventId,
-            activeWaitlist: null,
-            activeReservation: user.activeReservation,
-            paymentPending: true,
-            paymentMethod: 'nequi',
-            paymentReviewId: review.reviewId,
-            paymentReference: nequiResult.reference,
-            paymentSubmittedAt: nequiResult.submittedAt
-          });
+          user.paymentReviewId = review.reviewId;
           this.closeEventModal();
           this.showToast(`Comprobante Nequi enviado. Tu cupo queda reservado mientras validamos tu transferencia.`);
           window.dispatchEvent(new CustomEvent('view:switch', { detail: 'view-client' }));

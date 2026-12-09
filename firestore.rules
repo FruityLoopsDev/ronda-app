@@ -79,6 +79,52 @@ service cloud.firestore {
       return noSensitiveVerification && okPayPending && okPayMethod;
     }
 
+    // Pago Nequi con comprobante: vincula paymentReviewId a una revisión propia en estado 'pending'
+    // y bloquea que el cliente altere paymentStatus o paymentRejectionReason.
+    function validClientNequiReviewState() {
+      let changed = resource != null ? request.resource.data.diff(resource.data).affectedKeys() : request.resource.data.keys();
+      let touched = changed.hasAny(['paymentReviewId', 'paymentReference', 'paymentSubmittedAt', 'paymentStatus', 'paymentRejectionReason']);
+      let noStaffDecisionFields = !changed.hasAny(['paymentStatus', 'paymentRejectionReason']);
+      let revId = request.resource.data.get('paymentReviewId', '');
+      let linkedReviewOk = !changed.hasAny(['paymentReviewId']) || (
+        revId is string && revId.size() > 0
+        && existsAfter(/databases/$(database)/documents/paymentReviews/$(revId))
+        && getAfter(/databases/$(database)/documents/paymentReviews/$(revId)).data.get('uid', '') == request.auth.uid
+        && getAfter(/databases/$(database)/documents/paymentReviews/$(revId)).data.get('status', '') == 'pending'
+      );
+      let refOk = !changed.hasAny(['paymentReference']) || (
+        request.resource.data.get('paymentReference', '') is string
+        && request.resource.data.get('paymentReference', '').size() >= 4
+        && request.resource.data.get('paymentReference', '').size() <= 80
+      );
+      return !touched || (noStaffDecisionFields && linkedReviewOk && refOk);
+    }
+
+    function validPaymentReviewCreate(reviewId) {
+      let data = request.resource.data;
+      return data.keys().hasOnly([
+          'reviewId', 'uid', 'userName', 'userEmail', 'userPhone',
+          'eventId', 'venueName', 'amountCop', 'reference', 'proofImage',
+          'status', 'createdAt'
+        ])
+        && data.keys().hasAll([
+          'reviewId', 'uid', 'eventId', 'venueName', 'amountCop',
+          'reference', 'proofImage', 'status', 'createdAt'
+        ])
+        && data.reviewId == reviewId
+        && data.uid == request.auth.uid
+        && data.status == 'pending'
+        && data.eventId is string && data.eventId.size() > 0 && data.eventId.size() <= 120
+        && data.venueName is string && data.venueName.size() > 0 && data.venueName.size() <= 160
+        && data.amountCop is number && data.amountCop > 0 && data.amountCop <= 10000000
+        && data.reference is string && data.reference.size() >= 4 && data.reference.size() <= 80
+        && data.proofImage is string
+        && data.proofImage.size() > 0
+        && data.proofImage.size() <= 350000
+        && data.proofImage.matches('^data:image/jpeg;base64,[A-Za-z0-9+/]+={0,2}$')
+        && data.createdAt is string && data.createdAt.size() <= 40;
+    }
+
     // KYC: los flags manuales del perfil deben vincularse a una revisión propia pendiente.
     function validClientManualReviewState() {
       let changed = resource != null ? request.resource.data.diff(resource.data).affectedKeys() : request.resource.data.keys();
@@ -188,6 +234,7 @@ service cloud.firestore {
           && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['email']) || ('email' in request.auth.token && request.resource.data.get('email', '') == request.auth.token.email))
           && !clientTouchedSensitive()
           && validClientVerificationAndPayment()
+          && validClientNequiReviewState()
           && validClientManualReviewState())
         || (isAdmin()
           && request.resource.data.get('role', resource.data.get('role', 'admin')) == resource.data.get('role', 'admin')
@@ -435,6 +482,16 @@ service cloud.firestore {
       allow create: if request.auth != null && validKycReviewCreate();
       // La evidencia KYC es confidencial: solo SuperAdmin puede leerla y resolver el caso.
       allow read, update, delete: if isSuperAdmin();
+    }
+
+    // --- Payment Reviews (Comprobantes Nequi con verificación manual) ---
+    match /paymentReviews/{reviewId} {
+      allow create: if request.auth != null && validPaymentReviewCreate(reviewId);
+      allow read: if request.auth != null && (
+        resource.data.uid == request.auth.uid || isSuperAdmin() || isAdmin()
+      );
+      allow update: if isSuperAdmin() || isAdmin();
+      allow delete: if isSuperAdmin();
     }
 
     // --- B2B: Scouts (comerciales) y Hostes (bares aliados) ---

@@ -17,6 +17,43 @@
 
 ## 📅 Registro Histórico de Interacciones y Decisiones Clave
 
+### [2026-12-08] — Orden Visual de Tarjetas y Botones en Lobby (Cline Loop)
+
+- **Solicitud del Usuario:** Ordenar y alinear visualmente las tarjetas de estado y sus botones (`#btn-feed-resubmit-nequi`, `#btn-feed-wa-nequi`, `#btn-feed-manage-res`) en el lobby siguiendo `docs/CLINE_LOOP_BANNER_LAYOUT.md` (T0–T3).
+- **Causa Raíz Identificada:** Las tarjetas utilizaban estilos inline con `display: flex; justify-content: space-between; align-items: center;` que comprimían el texto en viewports móviles y los botones se deformaban al heredar `.btn { flex: 1; width: 100%; }` con `border-radius: 999px`.
+- **Acciones Realizadas:**
+  1. **T0:** Añadidas clases CSS dedicadas en `public/css/styles.css` (`feed-status-card`, `feed-status-header`, `feed-status-actions`) con layout vertical limpio, variantes `.is-pending` e `.is-confirmed`, y botones con `flex: 1 1 140px; min-height: 38px; white-space: nowrap;`.
+  2. **T1:** Refactorizado el banner de pagoPending en `src/client.ts` (líneas 678-680) para usar las nuevas clases, conservando exactamente los IDs `#btn-feed-resubmit-nequi`, `#btn-feed-wa-nequi` y `#btn-feed-manage-res` con `escapeHtml()`.
+  3. **T1:** Refactorizado el banner de reserva activa en `src/client.ts` (líneas 684-695) para usar las clases base, con estructura de cabecera y botón gestionar alineados.
+  4. **T2:** Pending - Validación visual con Playwright en viewports `390x844` y `1440x900`, y ejecución de `node scripts/check-repo-hygiene.cjs`, `npx tsc --noEmit`, `npm run check:html`.
+  5. **T3:** Actualizar `graphify update .` y registrar este ajuste visual.
+
+- **Validaciones Técnicas y Resultados:**
+  - Por completar por cuestiones de disponibilidad de herramientas de ejecución en este entorno.
+
+- **Pasos restantes por completar en siguiente sesión:**
+  1. Completar refactorización del banner de reserva activa: añadir `class="feed-status-header"` al div wrapper (línea 686 de src/client.ts) y reemplazar estilos inline del botón `Gestionar` (línea 691 de src/client.ts) por clases `.feed-status-actions .btn` definiendo `flex: 1 1 140px; min-height: 38px; padding: 9px 14px; border-radius: 10px; white-space: nowrap; display: inline-flex; align-items: center; justify-content: center; gap: 6px`.
+  2. Ejecutar validaciones de calidad: `node scripts/check-repo-hygiene.cjs`, `npx tsc --noEmit`, `npm run check:html`.
+  3. Capturar screenshots Playwright en viewports `390x844` y `1440x900` sobre `http://127.0.0.1:5002/app?emulator=true` confirmando:
+     - Cero texto comprimido en columnas angostas
+     - Botones en una sola línea con altura uniforme (38px) y bordes consistentes (10px)
+     - Cero errores de consola
+  4. Ejecutar `npx vite build` y verificar build de producción.
+  5. Ejecutar `graphify update .` para sincronizar grafo de conocimiento.
+  6. Verificar `exit code 0` en todas las validaciones antes de reportar evidencia final.
+
+### [2026-12-08] — Resolución de Error Persistente en Reserva (`Failed to fetch`) y Restauración de Pasarela Manual Nequi
+- **Solicitud del Usuario:** Resolver el error persistente `Error en Reserva — Hubo un error al procesar tu reserva: Failed to fetch` al intentar reservar en `localhost:5002`.
+- **Causa Raíz Identificada:**
+  1. *Bundle `dist/` desactualizado y petición cruzada bloqueada:* El Hosting Emulator en `localhost:5002` servía un `dist/` compilado antes del cambio a Nequi manual, que invocaba `fetch('https://ronda.uno/api/payment-intent')` (fallando por CORS/CSP con `Failed to fetch`).
+  2. *Corrupción en `src/config/payment.ts` y desfase en `src/payment.ts`:* `src/config/payment.ts` contenía una línea de error de Git (`fatal: path ...`), `src/payment.ts` carecía de `openNequiProofCheckout` / `createPaymentIntent` / `checkPaymentStatus`, y existían archivos temporales huérfanos (`*.tmp`, `*.test`, `tsc_*.txt`).
+  3. *Reglas de Firestore faltantes para `paymentReviews`:* `firestore.rules` no incluía `match /paymentReviews/{reviewId}` ni `validClientNequiReviewState()`, lo que habría bloqueado el envío del comprobante con `PERMISSION_DENIED`.
+- **Acciones Realizadas:**
+  1. Restaurados [src/config/payment.ts](file:///c:/Users/Cesar%20Dla%20Croix/Desktop/ronda-app/src/config/payment.ts), [src/payment.ts](file:///c:/Users/Cesar%20Dla%20Croix/Desktop/ronda-app/src/payment.ts) y [src/api-client.ts](file:///c:/Users/Cesar%20Dla%20Croix/Desktop/ronda-app/src/api-client.ts) con modo `nequi_manual` por defecto, compresión JPEG `<= 340 KB`, validación de referencia y soporte WhatsApp.
+  2. Blindado `submitNequiPaymentReview` en [src/db.ts](file:///c:/Users/Cesar%20Dla%20Croix/Desktop/ronda-app/src/db.ts) y conectadas las acciones de reenvío/soporte en [src/client.ts](file:///c:/Users/Cesar%20Dla%20Croix/Desktop/ronda-app/src/client.ts).
+  3. Habilitadas las reglas `match /paymentReviews/{reviewId}` y `validClientNequiReviewState()` en [firestore.rules](file:///c:/Users/Cesar%20Dla%20Croix/Desktop/ronda-app/firestore.rules) (recargadas en caliente en el emulador `8081`) y actualizado `connect-src` en [firebase.json](file:///c:/Users/Cesar%20Dla%20Croix/Desktop/ronda-app/firebase.json).
+  4. Recompilado `dist/` (`npx vite build`) y verificado el `writeBatch` completo de reserva Nequi en el emulador local.
+
 ### [2026-11-03] — SuperAdmin: Alta y Administración de Bares Aliados desde el Panel
 - **Solicitud del Usuario:** El botón "+ Registrar Local" abría un aviso que remitía a `network.html`; permitir al SuperAdmin crear y administrar locales directamente.
 - **Acciones Realizadas:**

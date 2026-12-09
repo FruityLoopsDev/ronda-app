@@ -201,6 +201,8 @@ export interface Match {
 export interface NightMenuCocktail {
   name: string;
   ingredients?: string;
+  emoji?: string;
+  photoUrl?: string;
 }
 
 /** Propuesta de modificación de carta enviada por el bar para autorización del Superadmin. */
@@ -686,6 +688,27 @@ export interface NequiPaymentReviewInput {
 
 export type NequiPaymentDecision = 'approved' | 'rejected';
 
+export interface NequiPaymentReview {
+  reviewId: string;
+  uid: string;
+  userName: string;
+  userEmail: string;
+  userPhone: string;
+  eventId: string;
+  venueName: string;
+  amountCop: number;
+  reference: string;
+  proofImage: string;
+  status: 'pending' | 'approved' | 'rejected';
+  createdAt: string;
+  resolvedAt?: string;
+  resolvedBy?: string;
+  rejectionReason?: string;
+  ocrSummary?: string;
+}
+
+export type NequiPaymentReviewStatus = 'pending' | 'approved' | 'rejected';
+
 export class DatabaseInterface {
   memoryDb?: any;
 
@@ -784,15 +807,21 @@ export class DatabaseInterface {
     if (!db) throw new Error('Firestore no disponible');
     const reviewId = `nequi_${input.uid}_${Date.now()}`;
     const now = new Date().toISOString();
+    const userRef = doc(db, 'users', input.uid);
+    const existingUser = await getDoc(userRef).catch(() => null);
+    if (existingUser && !existingUser.exists()) {
+      await this.updateUserProfile(input.uid, { name: input.userName || 'Miembro RONDA' });
+    }
+
     const batch = writeBatch(db);
 
     const reviewRef = doc(db, 'paymentReviews', reviewId);
-    batch.set(reviewRef, {
+    batch.set(reviewRef, cleanFirestoreData({
       reviewId,
       uid: input.uid,
-      userName: input.userName,
-      userEmail: input.userEmail,
-      userPhone: input.userPhone,
+      userName: input.userName || '',
+      userEmail: input.userEmail || '',
+      userPhone: input.userPhone || '',
       eventId: input.eventId,
       venueName: input.venueName,
       amountCop: input.amountCop,
@@ -800,9 +829,8 @@ export class DatabaseInterface {
       proofImage: input.proofImage,
       status: 'pending',
       createdAt: now
-    });
+    }));
 
-    const userRef = doc(db, 'users', input.uid);
     batch.update(userRef, {
       paymentPending: true,
       paymentMethod: 'nequi',
@@ -810,8 +838,8 @@ export class DatabaseInterface {
       paymentReference: input.reference,
       paymentSubmittedAt: now,
       activeEventId: input.eventId,
-      activeWaitlist: null,
-      activeReservation: input.activeReservation ?? null
+      activeWaitlist: deleteField(),
+      activeReservation: input.activeReservation ? cleanFirestoreData(input.activeReservation) : null
     });
 
     await batch.commit();
@@ -870,6 +898,49 @@ export class DatabaseInterface {
 
     await batch.commit();
     console.log(`[DB] Revisión de pago Nequi ${decision}:`, reviewId);
+  }
+
+  // --- Lectura y suscripción de revisiones de pago Nequi ---
+
+  async getPaymentReviews(statusFilter: 'pending' | 'approved' | 'rejected' = 'pending'): Promise<NequiPaymentReview[]> {
+    const db = this._getFirestore();
+    if (!db) throw new Error('Firestore no disponible');
+    const colRef = collection(db, 'paymentReviews');
+    const q = query(colRef, where('status', '==', statusFilter));
+    const snap = await getDocs(q);
+    return snap.docs.map(doc => ({
+      reviewId: doc.id,
+      ...doc.data()
+    } as NequiPaymentReview)).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  }
+
+  async getPaymentReviewById(reviewId: string): Promise<NequiPaymentReview | null> {
+    const db = this._getFirestore();
+    if (!db) throw new Error('Firestore no disponible');
+    const docRef = doc(db, 'paymentReviews', reviewId);
+    const docSnap = await getDoc(docRef);
+    if (!docSnap.exists()) return null;
+    return { reviewId: docSnap.id, ...docSnap.data() } as NequiPaymentReview;
+  }
+
+  subscribeToPaymentReviews(callback: (reviews: NequiPaymentReview[]) => void, onError?: (err: Error) => void): Unsubscribe {
+    const db = this._getFirestore();
+    if (!db) {
+      if (onError) onError(new Error('Firestore no disponible'));
+      return () => {};
+    }
+    const colRef = collection(db, 'paymentReviews');
+    const q = query(colRef, orderBy('createdAt', 'desc'));
+    return onSnapshot(q, {
+      next: (snap) => {
+        const reviews = snap.docs.map(doc => ({
+          reviewId: doc.id,
+          ...doc.data()
+        } as NequiPaymentReview));
+        callback(reviews);
+      },
+      error: onError
+    });
   }
 
   async countUsers(): Promise<number> {

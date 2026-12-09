@@ -553,7 +553,6 @@ export class SuperAdminController {
         <div style="background:rgba(20,15,26,0.8); border:1px solid var(--linea); border-radius:16px; padding:22px;">
           <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px; flex-wrap:wrap; gap:10px;">
             <h4 style="font-family:var(--font-display); font-size:16px; color:var(--papel); margin:0;">Calendario de Noches Programadas (${events.length})</h4>
-            <button id="sa-btn-new-event" class="btn ambar" style="font-size:11px; font-weight:700; padding:6px 14px;">+ Nueva Noche</button>
           </div>
 
           ${events.length > 0 ? `
@@ -589,12 +588,9 @@ export class SuperAdminController {
   }
 
   private bindEventsListActions(stage: HTMLElement, rerender: () => Promise<void>): void {
+    const self = this;
     document.getElementById('sa-btn-new-event')?.addEventListener('click', async () => {
-      await RondaDialog.alert({
-        title: 'Nueva Noche Speed Dating',
-        message: 'Para habilitar una nueva noche, selecciona el venue aliado y confirma la disponibilidad de las 12 mesas.',
-        icon: '🍸'
-      });
+      await self.openCreateNightForm(stage, rerender);
     });
 
     stage.querySelectorAll('.sa-btn-cancel-event').forEach((btn) => {
@@ -690,6 +686,235 @@ export class SuperAdminController {
     saBulkDeleteBtn?.addEventListener('click', () => {
       void runSaDeleteIds(getSaSelectedIds());
     });
+  }
+
+  private async openCreateNightForm(stage: HTMLElement, rerender: () => Promise<void>): Promise<void> {
+    // Cargar venues activos para el selector
+    const venues = await DB.getVenues() || [];
+    const activeVenues = venues.filter((v: any) => v.status === 'active');
+
+    if (activeVenues.length === 0) {
+      await RondaDialog.alert({
+        title: 'Sin locales disponibles',
+        message: 'No hay locales activos en la red. Registra un local aliado primero usando el botón "+ Registrar Local" en la sección "Bares y Anfitriones".',
+        icon: '🏢'
+      });
+      return;
+    }
+
+    // Inyectar formulario simple con selector de venue
+    const venueOptions = activeVenues.map((v: any) => `<option value="${escapeHtml(v.id)}">${escapeHtml(v.name || v.id)}</option>`).join('');
+    stage.innerHTML = `
+      <div style="background:rgba(243,237,226,0.04); border:1px solid var(--linea); border-radius:14px; padding:20px;">
+        <h4 style="font-family:var(--font-display); font-size:16px; color:var(--papel); margin:0 0 12px;">🌟 Nueva Noche Speed Dating</h4>
+        <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(200px, 1fr)); gap:12px; margin-bottom:16px;">
+          <div>
+            <label style="display:flex; flex-direction:column; gap:5px; font-size:11px; color:var(--humo); font-family:var(--font-mono); text-transform:uppercase;">Nombre del evento *</label>
+            <input type="text" id="sa-night-name" class="ronda-input" style="margin-bottom:0; padding:8px; width:100%; box-sizing:border-box; background:#0e0a12; color:#f3ede2; border:1px solid var(--linea); border-radius:8; font-size:13px;" placeholder="Noche Speed Dating - Noviembre 2026">
+          </div>
+          <div>
+            <label style="display:flex; flex-direction:column; gap:5px; font-size:11px; color:var(--humo); font-family:var(--font-mono); text-transform:uppercase;">Venue *</label>
+            <select id="sa-night-venue" class="ronda-input" style="margin-bottom:0; padding:8px; width:100%; box-sizing:border-box; background:#0e0a12; color:#f3ede2; border:1px solid var(--linea); border-radius:8; font-size:13px;">
+              <option value="" disabled selected>-- Seleccionar venue --</option>
+              ${venueOptions}
+            </select>
+          </div>
+        </div>
+        <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(200px, 1fr)); gap:12px;">
+          <div>
+            <label style="display:flex; flex-direction:column; gap:5px; font-size:11px; color:var(--humo); font-family:var(--font-mono); text-transform:uppercase;">Fecha (YYYY-MM-DD) *</label>
+            <input type="date" id="sa-night-date" class="ronda-input" style="margin-bottom:0; padding:8px; width:100%; box-sizing:border-box; background:#0e0a12; color:#f3ede2; border:1px solid var(--linea); border-radius:8; font-size:13px;" required>
+          </div>
+          <div>
+            <label style="display:flex; flex-direction:column; gap:5px; font-size:11px; color:var(--humo); font-family:var(--font-mono); text-transform:uppercase;">Hora inicio *</label>
+            <input type="time" id="sa-night-start" class="ronda-input" style="margin-bottom:0; padding:8px; width:100%; box-sizing:border-box; background:#0e0a12; color:#f3ede2; border:1px solid var(--linea); border-radius:8; font-size:13px;" required>
+          </div>
+          <div>
+            <label style="display:flex; flex-direction:column; gap:5px; font-size:11px; color:var(--humo); font-family:var(--font-mono); text-transform:uppercase;">Hora fin *</label>
+            <input type="time" id="sa-night-end" class="ronda-input" style="margin-bottom:0; padding:8px; width:100%; box-sizing:border-box; background:#0e0a12; color:#f3ede2; border:1px solid var(--linea); border-radius:8; font-size:13px;" required>
+          </div>
+        </div>
+        <div style="margin-top:16px; padding-top:16px; border-top:1px solid var(--linea);">
+          <label style="display:flex; flex-direction:column; gap:5px; font-size:11px; color:var(--humo); font-family:var(--font-mono); text-transform:uppercase;">Estado inicial *</label>
+          <select id="sa-night-status" class="ronda-input" style="margin-bottom:0; padding:8px; width:100%; box-sizing:border-box; background:#0e0a12; color:#f3ede2; border:1px solid var(--linea); border-radius:8; font-size:13px;">
+            <option value="waiting">Waiting</option>
+            <option value="in_progress">In Progress</option>
+            <option value="completed">Completed</option>
+            <option value="cancelled">Cancelled</option>
+          </select>
+        </div>
+        <div style="display:flex; gap:12px; margin-top:24px; justify-content:flex-end;">
+          <button id="sa-night-cancel" class="btn" style="flex:1; padding:10px; font-size:12px; background:rgba(243,237,226,0.05); border-color:var(--linea); color:var(--humo);">Cancelar</button>
+          <button id="sa-night-save" class="btn ambar" style="flex:2; padding:10px; font-size:12px; font-weight:700;">Crear Noche</button>
+        </div>
+      </div>
+    `;
+
+    // Attach listeners
+    const self = this;
+    document.getElementById('sa-night-cancel')?.addEventListener('click', () => void this.openEventsSection(rerender));
+    document.getElementById('sa-night-save')?.addEventListener('click', async () => await self.saveNewEvent(stage, rerender));
+  }
+
+  private async saveNewEvent(stage: HTMLElement, rerender: () => Promise<void>): Promise<void> {
+    // Read form values
+    const name = (document.getElementById('sa-night-name') as HTMLInputElement).value.trim();
+    const venueId = (document.getElementById('sa-night-venue') as HTMLSelectElement).value;
+    const dayDate = (document.getElementById('sa-night-date') as HTMLInputElement).value.trim();
+    const startTime = (document.getElementById('sa-night-start') as HTMLInputElement).value.trim();
+    const endTime = (document.getElementById('sa-night-end') as HTMLInputElement).value.trim();
+    const tables = (document.getElementById('sa-night-tables') as HTMLInputElement).value.trim();
+    const price = (document.getElementById('sa-night-price') as HTMLInputElement).value.trim();
+    const zone = (document.getElementById('sa-night-zone') as HTMLInputElement).value.trim();
+    const status = (document.getElementById('sa-night-status') as HTMLSelectElement).value;
+
+    // Validate required fields
+    if (!name) {
+      await RondaDialog.alert({
+        title: 'Validación requerida',
+        message: 'El nombre del evento es obligatorio.',
+        icon: '⚠️'
+      });
+      return;
+    }
+
+    if (!venueId) {
+      await RondaDialog.alert({
+        title: 'Validación requerida',
+        message: 'Debes seleccionar un venue aliado.',
+        icon: '⚠️'
+      });
+      return;
+    }
+
+    if (!dayDate) {
+      await RondaDialog.alert({
+        title: 'Validación requerida',
+        message: 'La fecha es obligatoria.',
+        icon: '⚠️'
+      });
+      return;
+    }
+
+    if (!startTime || !endTime) {
+      await RondaDialog.alert({
+        title: 'Validación requerida',
+        message: 'Las horas de inicio y fin son obligatorias.',
+        icon: '⚠️'
+      });
+      return;
+    }
+
+    if (!tables || Number(tables) < 1) {
+      await RondaDialog.alert({
+        title: 'Validación requerida',
+        message: 'Debes especificar al menos 1 mesa.',
+        icon: '⚠️'
+      });
+      return;
+    }
+
+    // Get venue info
+    const venues = await DB.getVenues() || [];
+    const venue = venues.find((v: any) => v.id === venueId);
+    const venueName = venue ? venue.name : 'Venue ' + venueId;
+
+    // Build the RondaEvent object
+    const event: RondaEvent = {
+      id: `evt_${Date.now()}`,
+      venueId: venueId,
+      venueName: venueName,
+      name: name,
+      dayDate: dayDate,
+      timeRange: `${startTime} - ${endTime}`,
+      tables: Number(tables) || 12,
+      tablesCount: Number(tables) || 12,
+      capacity: (Number(tables) || 12) * 2,
+      price: price ? Number(price) : undefined,
+      priceFormatted: price ? '$' + Number(price).toLocaleString('es-CO') : undefined,
+      zone: zone || (venue ? venue.zone || '' : ''),
+      status: status || 'waiting',
+      participants: [],
+      currentRound: 0,
+      activeMatches: [],
+      playedPairs: [],
+      verificationPolicy: {
+        requirement: 'not_required',
+        allowedMethods: []
+      },
+      roundEndsAt: undefined,
+      menu: undefined,
+      cancelledAt: undefined,
+      cancelledBy: undefined,
+      cancelledByRole: undefined,
+      cancellationReason: undefined,
+      scheduledAt: undefined,
+      proposedBy: undefined,
+      proposedByName: undefined,
+      proposedAt: undefined,
+      proposalNotes: undefined,
+      approvedAt: undefined,
+      approvedBy: undefined,
+      rejectedReason: undefined,
+      reviewedAt: undefined,
+      reviewedBy: undefined
+    };
+
+    // Show saving indicator
+    const saveBtn = document.getElementById('sa-night-save') as HTMLButtonElement | null;
+    if (saveBtn) {
+      saveBtn.disabled = true;
+      saveBtn.textContent = 'Guardando…';
+    }
+
+    try {
+      // Save the event to Firestore
+      const savedEvent = await DB.saveEvent(event);
+
+      // Register audit log
+      const actorUid = this.currentUser?.uid || 'superadmin';
+      await DB.logAudit({
+        action: 'event_created',
+        actor_uid: actorUid,
+        actor_type: 'superadmin',
+        entity_type: 'event',
+        entity_id: savedEvent.id,
+        new_state: {
+          id: savedEvent.id,
+          name: savedEvent.name,
+          venueName: savedEvent.venueName,
+          dayDate: savedEvent.dayDate,
+          status: savedEvent.status,
+          tables: savedEvent.tables
+        },
+        reason: 'Nueva noche creada desde panel SuperAdmin',
+        timestamp: new Date().toISOString()
+      });
+
+      // Show success alert
+      await RondaDialog.alert({
+        title: 'Noche creada 🍸',
+        message: `<b>${escapeHtml(savedEvent.name)}</b> fue programada exitosamente.<br/>Fecha: ${escapeHtml(savedEvent.dayDate)} · Venue: ${escapeHtml(savedEvent.venueName)} · Mesas: ${savedEvent.tables} · Estado: <b>${savedEvent.status}</b>`,
+        icon: '✅',
+        html: true
+      });
+
+      // Re-render the events section
+      void this.renderEventsSection(stage);
+    } catch (err: any) {
+      console.error('[SuperAdmin] Error creating event:', err);
+      await RondaDialog.alert({
+        title: 'Error al crear noche',
+        message: err?.message || 'No se pudo crear la noche en Firestore. Revisa las reglas y los datos.',
+        icon: '⚠️',
+        type: 'danger'
+      });
+    } finally {
+      if (saveBtn) {
+        saveBtn.disabled = false;
+        saveBtn.textContent = 'Crear Noche';
+      }
+    }
   }
 
   private formatEventDateBadge(e: RondaEvent): { top: string; day: string; month: string } {

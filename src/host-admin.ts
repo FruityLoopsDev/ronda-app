@@ -490,6 +490,209 @@ export class HostAdminController {
           transform: translateX(0) !important;
         }
         #host-btn-close-drawer { display: block !important; }
+        .st-receipt-shell {
+          margin: 4px auto 0;
+          width: 100%;
+          max-width: 356px;
+        }
+      }
+      .st-layout {
+        display: flex;
+        gap: 26px;
+        align-items: flex-start;
+        flex-wrap: wrap;
+      }
+      #settlements-form {
+        flex: 1 1 360px;
+        min-width: 0;
+        box-sizing: border-box;
+      }
+      #settlements-form input {
+        box-sizing: border-box;
+      }
+      .st-form-actions {
+        display: flex;
+        gap: 12px;
+        margin-top: 10px;
+        flex-wrap: wrap;
+      }
+      .st-form-actions .btn {
+        flex: 1 1 160px;
+      }
+      .st-receipt-shell {
+        width: 344px;
+        max-width: 100%;
+        flex-shrink: 0;
+        position: relative;
+        padding: 7px 0;
+        filter: drop-shadow(0 18px 34px rgba(0, 0, 0, 0.55));
+        box-sizing: border-box;
+      }
+      .st-receipt {
+        background-color: #F4F1E8;
+        background-image:
+          linear-gradient(174deg, rgba(255, 255, 255, 0.42) 0%, rgba(244, 241, 232, 0) 48%, rgba(214, 206, 192, 0.16) 100%),
+          linear-gradient(180deg, transparent 0%, transparent 40%, rgba(27, 21, 32, 0.018) 49%, rgba(255, 255, 255, 0.18) 51%, transparent 60%, transparent 100%),
+          repeating-linear-gradient(0deg, rgba(27, 21, 32, 0.008) 0px, rgba(27, 21, 32, 0.008) 1px, transparent 1px, transparent 3px);
+        color: #151318;
+        font-family: var(--font-mono, 'JetBrains Mono', ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace);
+        font-variant-numeric: tabular-nums;
+        padding: 28px 24px 26px;
+        position: relative;
+        border-radius: 0;
+        box-shadow:
+          inset 0 1px 0 rgba(255, 255, 255, 0.55),
+          inset 1px 0 4px rgba(27, 21, 32, 0.04),
+          inset -1px 0 4px rgba(27, 21, 32, 0.04);
+        box-sizing: border-box;
+      }
+      .st-receipt::before,
+      .st-receipt::after {
+        content: "";
+        position: absolute;
+        left: 0;
+        right: 0;
+        height: 5px;
+        pointer-events: none;
+        background-size: 6px 5px;
+        background-repeat: repeat-x;
+      }
+      .st-receipt::before {
+        top: -4px;
+        background-image:
+          linear-gradient(45deg, #F6F4EC 50%, transparent 50%),
+          linear-gradient(315deg, #F6F4EC 50%, transparent 50%);
+      }
+      .st-receipt::after {
+        bottom: -4px;
+        background-image:
+          linear-gradient(135deg, #F1EDE2 50%, transparent 50%),
+          linear-gradient(225deg, #F1EDE2 50%, transparent 50%);
+      }
+      .st-receipt-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: baseline;
+        gap: 12px;
+        margin-bottom: 6px;
+      }
+      .st-receipt-brand {
+        font-size: 13.5px;
+        font-weight: 400;
+        letter-spacing: 0.02em;
+        color: #161419;
+        text-transform: uppercase;
+        white-space: nowrap;
+        flex-shrink: 0;
+      }
+      .st-receipt-venue {
+        font-size: 13.5px;
+        font-weight: 400;
+        color: #161419;
+        text-align: right;
+        overflow-wrap: anywhere;
+        line-height: 1.35;
+      }
+      .st-receipt-date {
+        font-size: 13.5px;
+        font-weight: 400;
+        color: #161419;
+        line-height: 1.45;
+        margin: 4px 0 22px;
+        overflow-wrap: break-word;
+      }
+      .st-receipt-date::first-letter {
+        text-transform: uppercase;
+      }
+      .st-receipt-items {
+        display: flex;
+        flex-direction: column;
+        gap: 5px;
+      }
+      .st-receipt-row {
+        display: flex;
+        justify-content: space-between;
+        align-items: baseline;
+        gap: 12px;
+        font-size: 13px;
+        font-weight: 400;
+        line-height: 1.45;
+        color: #1B191E;
+      }
+      .st-receipt-val {
+        text-align: right;
+        white-space: nowrap;
+        flex-shrink: 0;
+        font-variant-numeric: tabular-nums;
+      }
+      .st-receipt-dashed {
+        border: 0;
+        border-top: 1.5px dashed rgba(22, 20, 25, 0.72);
+        margin: 14px 0;
+      }
+      .st-receipt-subtotal {
+        display: flex;
+        justify-content: space-between;
+        align-items: baseline;
+        gap: 12px;
+        font-size: 15.5px;
+        font-weight: 700;
+        line-height: 1.35;
+        color: #111014;
+        letter-spacing: -0.01em;
+        margin-bottom: 5px;
+      }
+      .st-receipt-solid {
+        border: 0;
+        border-top: 1.5px solid #161419;
+        margin: 16px 0;
+      }
+      .st-receipt-net {
+        display: flex;
+        justify-content: space-between;
+        align-items: baseline;
+        gap: 12px;
+        font-size: 17px;
+        font-weight: 700;
+        line-height: 1.3;
+        color: #111014;
+        letter-spacing: -0.01em;
+        margin-bottom: 16px;
+      }
+      .st-receipt-margin {
+        display: flex;
+        justify-content: space-between;
+        align-items: baseline;
+        gap: 12px;
+        font-size: 12.5px;
+        font-weight: 400;
+        line-height: 1.4;
+        color: #242129;
+      }
+      @media (max-width: 600px) {
+        #host-stage {
+          padding: 18px 14px !important;
+        }
+        .st-receipt {
+          padding: 22px 18px 20px;
+        }
+        .st-receipt-brand,
+        .st-receipt-venue,
+        .st-receipt-date {
+          font-size: 12.5px;
+        }
+        .st-receipt-row {
+          font-size: 12.5px;
+        }
+        .st-receipt-subtotal {
+          font-size: 14.5px;
+        }
+        .st-receipt-net {
+          font-size: 16px;
+        }
+        .st-receipt-margin {
+          font-size: 12px;
+        }
       }
     `;
     document.head.appendChild(style);
@@ -2081,8 +2284,8 @@ export class HostAdminController {
           </div>
         </div>
 
-        <div style="display:flex; gap:22px; align-items:flex-start;">
-          <form id="settlements-form" style="display:flex; flex-direction:column; gap:16px; background:#160F1D; border:1px solid var(--linea); border-radius:16px; padding:24px; flex:1;">
+        <div class="st-layout">
+          <form id="settlements-form" style="display:flex; flex-direction:column; gap:16px; background:#160F1D; border:1px solid var(--linea); border-radius:16px; padding:24px;">
             <div style="font-family:var(--font-mono); font-size:10px; letter-spacing:0.12em; color:var(--luz); text-transform:uppercase; font-weight:700;">Líquido de Barra</div>
 
             <div class="st-field">
@@ -2115,37 +2318,39 @@ export class HostAdminController {
               <span style="display:block; font-size:11px; color:var(--humo); margin-top:4px; font-family:var(--font-mono);">COP ($0 si no aplica)</span>
             </div>
 
-            <div style="display:flex; gap:12px; margin-top:10px;">
-              <button type="button" id="st-save-draft" class="btn" style="flex:1; font-size:12.5px; font-weight:700; padding:12px; border-radius:10px;">💾 Guardar Borrador</button>
-              <button type="button" id="st-submit-closing" class="btn ambar" style="flex:1; font-size:12.5px; font-weight:700; padding:12px; border-radius:10px;">🧾 Enviar Cierre</button>
+            <div class="st-form-actions">
+              <button type="button" id="st-save-draft" class="btn" style="font-size:12.5px; font-weight:700; padding:12px; border-radius:10px;">💾 Guardar Borrador</button>
+              <button type="button" id="st-submit-closing" class="btn ambar" style="font-size:12.5px; font-weight:700; padding:12px; border-radius:10px;">🧾 Enviar Cierre</button>
             </div>
           </form>
 
-          <div class="st-receipt" style="width:320px; flex-shrink:0; background:#160F1D; border:1px solid var(--linea); border-radius:14px; padding:0; box-shadow: inset 0 0 24px rgba(240,168,48,0.04); position:relative; overflow:hidden;">
-            <div class="st-receipt-edge" style="position:absolute; left:0; right:0; top:-10px; text-align:center; font-size:12px; color:var(--luz); letter-spacing:6px; z-index:2;">✂ ✂ ✂ ✂ ✂ ✂ ✂ ✂ ✂ ✂</div>
-            <div style="padding:20px 18px;">
-              <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
-                <span style="font-family:var(--font-mono); font-size:9px; color:var(--humo); text-transform:uppercase; letter-spacing:0.08em;">ronda · caja</span>
-                <span style="font-family:var(--font-mono); font-size:9px; color:var(--luz);">${escapeHtml(venue?.name || 'CARONTE Cocktail Bar')}</span>
+          <div class="st-receipt-shell">
+            <aside class="st-receipt" aria-label="Recibo de caja RONDA">
+              <div class="st-receipt-header">
+                <span class="st-receipt-brand">RONDA - CAJA</span>
+                <span class="st-receipt-venue">${escapeHtml(venue?.name || 'Local Aliado')}</span>
               </div>
-              <div style="font-family:var(--font-mono); font-size:11px; color:var(--papel); margin:2px 0 14px;">${escapeHtml(event?.dayDate || 'Sin noche programada')}</div>
+              <div class="st-receipt-date">${escapeHtml(event?.dayDate || 'Sin noche programada')}</div>
 
-              <div style="border-bottom:1px dashed var(--linea); padding-bottom:10px; margin-bottom:12px;">
-                <div style="display:flex; justify-content:space-between; font-size:11.5px; color:var(--humo); font-family:var(--font-mono); margin-bottom:2px;"><span>Bebidas incluidas</span><span id="st-disp-drinks">0</span></div>
-                <div style="display:flex; justify-content:space-between; font-size:11.5px; color:var(--humo); font-family:var(--font-mono); margin-bottom:2px;"><span>Segundas rondas</span><span id="st-disp-extra">$0 COP</span></div>
-                <div style="display:flex; justify-content:space-between; font-size:11.5px; color:var(--humo); font-family:var(--font-mono); margin-bottom:2px;"><span>Picoteo / tapeo</span><span id="st-disp-food">$0 COP</span></div>
-              </div>
-
-              <div style="border-bottom:1px solid var(--linea); padding-bottom:12px; margin-bottom:14px;">
-                <div style="display:flex; justify-content:space-between; font-size:13px; color:var(--papel); font-family:var(--font-mono); font-weight:700; margin-bottom:2px;"><span>TOTAL DE BARRA</span><span id="st-disp-total">$0 COP</span></div>
-                <div style="display:flex; justify-content:space-between; font-size:12px; color:var(--humo); font-family:var(--font-mono); margin-bottom:2px;"><span>Comisión RONDA</span><span id="st-disp-comm">$0 COP</span></div>
+              <div class="st-receipt-items">
+                <div class="st-receipt-row"><span>Bebidas incluidas</span><span id="st-disp-drinks" class="st-receipt-val">0</span></div>
+                <div class="st-receipt-row"><span>Segundas rondas</span><span id="st-disp-extra" class="st-receipt-val">$0 COP</span></div>
+                <div class="st-receipt-row"><span>Picoteo / tapeo</span><span id="st-disp-food" class="st-receipt-val">$0 COP</span></div>
               </div>
 
-              <div style="display:flex; justify-content:space-between; font-size:15px; color:#79D3AC; font-family:var(--font-mono); font-weight:800; margin-bottom:18px;"><span>Neto al Local</span><span id="st-disp-net">$0 COP</span></div>
+              <hr class="st-receipt-dashed" />
 
-              <div style="display:flex; justify-content:space-between; font-size:11px; color:var(--humo); font-family:var(--font-mono); margin-bottom:2px;"><span>Margen bruto estimado</span><span id="st-disp-margin">0 %</span></div>
-            </div>
-            <div class="st-receipt-edge" style="position:absolute; left:0; right:0; bottom:-10px; text-align:center; font-size:12px; color:var(--luz); letter-spacing:6px; z-index:2; transform:rotate(180deg);">✂ ✂ ✂ ✂ ✂ ✂ ✂ ✂ ✂ ✂</div>
+              <div class="st-receipt-items">
+                <div class="st-receipt-subtotal"><span>TOTAL DE BARRA</span><span id="st-disp-total" class="st-receipt-val">$0 COP</span></div>
+                <div class="st-receipt-row"><span>Comisión RONDA</span><span id="st-disp-comm" class="st-receipt-val">$0 COP</span></div>
+              </div>
+
+              <hr class="st-receipt-solid" />
+
+              <div class="st-receipt-net"><span>Neto al Local</span><span id="st-disp-net" class="st-receipt-val">$0 COP</span></div>
+
+              <div class="st-receipt-margin"><span>Margen bruto estimado</span><span id="st-disp-margin" class="st-receipt-val">0 %</span></div>
+            </aside>
           </div>
         </div>
 
