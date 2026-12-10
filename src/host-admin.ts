@@ -3,7 +3,7 @@ import { Auth } from './auth.js';
 import { RondaDialog, promptCancelEventReason } from './dialog.js';
 import notifications from './notifications.js';
 import { renderRondaFooter } from './footer.js';
-import { escapeHtml } from './utils.js';
+import { escapeHtml, formatDateTime } from './utils.js';
 import { buildNightMenuHtml, buildNightMenuStatusBadgeHtml, normalizeNightMenu, openNightMenuEditorModal, DEFAULT_DRINK_PRICE_COP } from './night-menu.js';
 import { db } from './firebase-config.js';
 import {
@@ -3188,7 +3188,7 @@ export class HostAdminController {
       const notes = notesInput.value.trim();
       const slug = this.makeSlug(name);
       const now = new Date().toISOString();
-      const dayDateReadable = dateParsed.toLocaleString('es-CO', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+      const dayDateReadable = formatDateTime(dateParsed);
 
       const eventDoc: RondaEvent = {
         id: `rnd-${slug}-${Date.now().toString(36)}`,

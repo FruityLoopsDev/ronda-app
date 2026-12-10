@@ -792,12 +792,8 @@ export class SuperAdminController {
         </div>
         <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(200px, 1fr)); gap:12px;">
           <div>
-            <label style="display:flex; flex-direction:column; gap:5px; font-size:11px; color:var(--humo); font-family:var(--font-mono); text-transform:uppercase;">Fecha (YYYY-MM-DD) *</label>
-            <input type="date" id="sa-night-date" class="ronda-input" style="margin-bottom:0; padding:8px; width:100%; box-sizing:border-box; background:#0e0a12; color:#f3ede2; border:1px solid var(--linea); border-radius:8; font-size:13px;" required>
-          </div>
-          <div>
-            <label style="display:flex; flex-direction:column; gap:5px; font-size:11px; color:var(--humo); font-family:var(--font-mono); text-transform:uppercase;">Hora inicio *</label>
-            <input type="time" id="sa-night-start" class="ronda-input" style="margin-bottom:0; padding:8px; width:100%; box-sizing:border-box; background:#0e0a12; color:#f3ede2; border:1px solid var(--linea); border-radius:8; font-size:13px;" required>
+            <label style="display:flex; flex-direction:column; gap:5px; font-size:11px; color:var(--humo); font-family:var(--font-mono); text-transform:uppercase;">Fecha y Hora *</label>
+            <input type="datetime-local" id="sa-night-datetime" class="ronda-input" style="margin-bottom:0; padding:8px; width:100%; box-sizing:border-box; background:#0e0a12; color:#f3ede2; border:1px solid var(--linea); border-radius:8; font-size:13px;" required>
           </div>
           <div>
             <label style="display:flex; flex-direction:column; gap:5px; font-size:11px; color:var(--humo); font-family:var(--font-mono); text-transform:uppercase;">Hora fin *</label>
@@ -844,8 +840,7 @@ export class SuperAdminController {
     // Read form values safely
     const name = (document.getElementById('sa-night-name') as HTMLInputElement | null)?.value?.trim() || '';
     const venueId = (document.getElementById('sa-night-venue') as HTMLSelectElement | null)?.value || '';
-    const dayDate = (document.getElementById('sa-night-date') as HTMLInputElement | null)?.value?.trim() || '';
-    const startTime = (document.getElementById('sa-night-start') as HTMLInputElement | null)?.value?.trim() || '';
+    const dateTime = (document.getElementById('sa-night-datetime') as HTMLInputElement | null)?.value?.trim() || '';
     const endTime = (document.getElementById('sa-night-end') as HTMLInputElement | null)?.value?.trim() || '';
     const tables = (document.getElementById('sa-night-tables') as HTMLInputElement | null)?.value?.trim() || '12';
     const price = (document.getElementById('sa-night-price') as HTMLInputElement | null)?.value?.trim() || '';
@@ -871,19 +866,19 @@ export class SuperAdminController {
       return;
     }
 
-    if (!dayDate) {
+    if (!dateTime) {
       await RondaDialog.alert({
         title: 'Validación requerida',
-        message: 'La fecha es obligatoria.',
+        message: 'La fecha y hora son obligatorias.',
         icon: '⚠️'
       });
       return;
     }
 
-    if (!startTime || !endTime) {
+    if (!endTime) {
       await RondaDialog.alert({
         title: 'Validación requerida',
-        message: 'Las horas de inicio y fin son obligatorias.',
+        message: 'La hora de fin es obligatoria.',
         icon: '⚠️'
       });
       return;
@@ -909,8 +904,8 @@ export class SuperAdminController {
       venueId: venueId,
       venueName: venueName,
       name: name,
-      dayDate: formatDateTime(`${dayDate}T${startTime}:00`),
-      timeRange: `${startTime} - ${endTime}`,
+      dayDate: formatDateTime(dateTime),
+      timeRange: `${dateTime ? dateTime.split('T')[1] : ''} - ${endTime}`,
       tables: Number(tables) || 12,
       tablesCount: Number(tables) || 12,
       capacity: (Number(tables) || 12) * 2,
