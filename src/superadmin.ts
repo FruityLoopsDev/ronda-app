@@ -2,7 +2,7 @@ import { DB, User, Scout, Host, Reservation, RondaEvent } from './db.js';
 import { normalizeNightMenu, buildNightMenuStatusBadgeHtml, DEFAULT_DRINK_PRICE_COP } from './night-menu.js';
 import { RondaDialog, promptCancelEventReason } from './dialog.js';
 import { Auth } from './auth.js';
-import { escapeHtml } from './utils.js';
+import { escapeHtml, formatDateTime } from './utils.js';
 import { collection, query, where, getDocs, doc, setDoc, updateDoc, deleteDoc, limit, getCountFromServer } from 'firebase/firestore';
 import { RondaServices } from './firebase-config.js';
 import { renderRondaFooter } from './footer.js';
@@ -841,16 +841,16 @@ export class SuperAdminController {
   }
 
   private async saveNewEvent(stage: HTMLElement, rerender: () => Promise<void>): Promise<void> {
-    // Read form values
-    const name = (document.getElementById('sa-night-name') as HTMLInputElement).value.trim();
-    const venueId = (document.getElementById('sa-night-venue') as HTMLSelectElement).value;
-    const dayDate = (document.getElementById('sa-night-date') as HTMLInputElement).value.trim();
-    const startTime = (document.getElementById('sa-night-start') as HTMLInputElement).value.trim();
-    const endTime = (document.getElementById('sa-night-end') as HTMLInputElement).value.trim();
-    const tables = (document.getElementById('sa-night-tables') as HTMLInputElement).value.trim();
-    const price = (document.getElementById('sa-night-price') as HTMLInputElement).value.trim();
-    const zone = (document.getElementById('sa-night-zone') as HTMLInputElement).value.trim();
-    const status = (document.getElementById('sa-night-status') as HTMLSelectElement).value;
+    // Read form values safely
+    const name = (document.getElementById('sa-night-name') as HTMLInputElement | null)?.value?.trim() || '';
+    const venueId = (document.getElementById('sa-night-venue') as HTMLSelectElement | null)?.value || '';
+    const dayDate = (document.getElementById('sa-night-date') as HTMLInputElement | null)?.value?.trim() || '';
+    const startTime = (document.getElementById('sa-night-start') as HTMLInputElement | null)?.value?.trim() || '';
+    const endTime = (document.getElementById('sa-night-end') as HTMLInputElement | null)?.value?.trim() || '';
+    const tables = (document.getElementById('sa-night-tables') as HTMLInputElement | null)?.value?.trim() || '12';
+    const price = (document.getElementById('sa-night-price') as HTMLInputElement | null)?.value?.trim() || '';
+    const zone = (document.getElementById('sa-night-zone') as HTMLInputElement | null)?.value?.trim() || '';
+    const status = (document.getElementById('sa-night-status') as HTMLSelectElement | null)?.value || 'waiting';
 
     // Validate required fields
     if (!name) {
@@ -909,7 +909,7 @@ export class SuperAdminController {
       venueId: venueId,
       venueName: venueName,
       name: name,
-      dayDate: dayDate,
+      dayDate: formatDateTime(`${dayDate}T${startTime}:00`),
       timeRange: `${startTime} - ${endTime}`,
       tables: Number(tables) || 12,
       tablesCount: Number(tables) || 12,

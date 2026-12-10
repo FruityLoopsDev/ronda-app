@@ -14,28 +14,13 @@
 import { DB, type NequiPaymentReview } from '../db.js';
 import { RondaDialog } from '../dialog.js';
 import { Auth } from '../auth.js';
-import { escapeHtml } from '../utils.js';
+import { escapeHtml, formatDateTime } from '../utils.js';
 import type { SuperAdminPanel } from './context.js';
 
 export type PaymentsStatusFilter = 'all' | 'pending' | 'approved' | 'rejected';
 
 function formatCop(amount: number): string {
   return `$${Number(amount || 0).toLocaleString('es-CO')}`;
-}
-
-function formatDate(iso?: string): string {
-  if (!iso) return '—';
-  try {
-    return new Date(iso).toLocaleString('es-CO', {
-      day: '2-digit',
-      month: 'short',
-      year: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit',
-    });
-  } catch {
-    return iso;
-  }
 }
 
 function isSafeImageDataUrl(url?: string): boolean {
@@ -313,8 +298,8 @@ export class NequiPaymentsPanel implements SuperAdminPanel {
               ${reasonHtml}
             </td>
             <td style="padding:13px 14px; font-size:11px; color:var(--humo); font-family:var(--font-mono); white-space:nowrap;">
-              <div>Envío: ${escapeHtml(formatDate(r.createdAt))}</div>
-              ${r.resolvedAt ? `<div style="color:#79D3AC;">Resuelto: ${escapeHtml(formatDate(r.resolvedAt))}</div>` : ''}
+              <div>Envío: ${escapeHtml(formatDateTime(r.createdAt))}</div>
+              ${r.resolvedAt ? `<div style="color:#79D3AC;">Resuelto: ${escapeHtml(formatDateTime(r.resolvedAt))}</div>` : ''}
             </td>
             <td style="padding:13px 14px; text-align:right; white-space:nowrap;">
               <div style="display:inline-flex; gap:6px; align-items:center;">

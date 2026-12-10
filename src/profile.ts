@@ -5,7 +5,7 @@ import notifications from './notifications.js';
 import { RondaDialog } from './dialog.js';
 import { Verification } from './verification.js';
 import { PrivacyPolicy } from './privacy-policy.js';
-import { escapeHtml, calculateAge, getZodiacSign } from './utils.js';
+import { escapeHtml, calculateAge, getZodiacSign, formatDateOnly } from './utils.js';
 import { Satisfaction } from './satisfaction.js';
 import { getCanonicalVerificationState } from './verification-config.js';
 
@@ -112,7 +112,7 @@ export class ProfileService {
       if (verifState.methodLabel) traceParts.push(`Método: ${verifState.methodLabel}`);
       if (verifState.reviewedAt) {
         const dt = new Date(verifState.reviewedAt);
-        if (!isNaN(dt.getTime())) traceParts.push(`Fecha: ${dt.toLocaleDateString('es-CO')}`);
+        if (!isNaN(dt.getTime())) traceParts.push(`Fecha: ${formatDateOnly(dt)}`);
       }
       if (traceParts.length > 0) {
         profileVerifTrace.style.display = 'block';

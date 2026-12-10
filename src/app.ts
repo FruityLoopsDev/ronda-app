@@ -4,7 +4,7 @@ import { ClientApp } from './client.js';
 import { Verification } from './verification.js';
 import { RondaConfig } from './firebase-config.js';
 import { Profile } from './profile.js';
-import { calculateAge, getZodiacSign, escapeHtml } from './utils.js';
+import { calculateAge, getZodiacSign, escapeHtml, formatDateTime } from './utils.js';
 import { RondaDialog } from './dialog.js';
 import { Icebreakers } from './icebreakers.js';
 import { Satisfaction } from './satisfaction.js';
@@ -487,7 +487,7 @@ function initApp() {
       if (verifState.methodLabel) lines.push(`<b>Método:</b> ${escapeHtml(verifState.methodLabel)}`);
       if (verifState.reviewedAt) {
         const d = new Date(verifState.reviewedAt);
-        if (!isNaN(d.getTime())) lines.push(`<b>Fecha de revisión:</b> ${escapeHtml(d.toLocaleString('es-CO'))}`);
+        if (!isNaN(d.getTime())) lines.push(`<b>Fecha de revisión:</b> ${escapeHtml(formatDateTime(d))}`);
       }
       if (verifState.reviewedBy) lines.push(`<b>Responsable:</b> Operador autorizado (${escapeHtml(verifState.reviewedBy.slice(0, 8))})`);
       if (verifState.operatorNotes) lines.push(`<b>Observación:</b> ${escapeHtml(verifState.operatorNotes)}`);
