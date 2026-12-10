@@ -1243,8 +1243,7 @@ export class HostAdminController {
       btn.addEventListener('click', async (e) => {
         const uid = (e.currentTarget as HTMLElement).getAttribute('data-uid') || '';
         const name = (e.currentTarget as HTMLElement).getAttribute('data-name') || '';
-        const payStatus = (e.currentTarget as HTMLElement).getAttribute('data-payment') || '';
-        await this.processCheckinFlow(uid, name, payStatus);
+        await this.processCheckinFlow(uid, name);
       });
     });
 
