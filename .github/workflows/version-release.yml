@@ -1,0 +1,219 @@
+name: Automated Version & Release
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: "Tipo de incremento (auto analiza Conventional Commits)"
+        required: true
+        default: auto
+        type: choice
+        options:
+          - auto
+          - patch
+          - minor
+          - major
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ronda-version-release-main
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Validate, version and release
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout full history and tags
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+          fetch-tags: true
+
+      - name: Configure Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      # package-lock.json in the repository is versioned independently from
+      # pnpm-lock.yaml. Do not rewrite either lockfile just to install CI deps.
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run project tests
+        run: npm test
+
+      - name: Verify production build
+        run: npm run build
+        env:
+          VITE_IS_DEMO: "false"
+
+      - name: Determine semantic version
+        id: plan
+        env:
+          BUMP: ${{ inputs.bump || 'auto' }}
+        run: |
+          node <<'NODE'
+          const fs = require('node:fs');
+          const { execFileSync } = require('node:child_process');
+
+          const current = require('./package.json').version;
+          const parse = (v) => {
+            const m = /^(\d+)\.(\d+)\.(\d+)$/.exec(v);
+            if (!m) throw new Error(`Invalid SemVer version: ${v}`);
+            return m.slice(1).map(Number);
+          };
+          const compare = (a, b) => {
+            const x = parse(a), y = parse(b);
+            for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] - y[i];
+            return 0;
+          };
+          const tags = execFileSync('git', ['tag', '--list'], { encoding: 'utf8' })
+            .split('\n')
+            .filter(t => /^v\d+\.\d+\.\d+$/.test(t))
+            .sort((a, b) => compare(b.slice(1), a.slice(1)));
+          const latestTag = tags[0] || '';
+          const out = (k, v) => fs.appendFileSync(process.env.GITHUB_OUTPUT, `${k}=${v}\n`);
+
+          if (!latestTag) {
+            out('baseline', 'true');
+            out('release', 'false');
+            out('tag', `v${current}`);
+            console.log(`No hay tags SemVer: se establecerá v${current} como línea base, sin publicar release.`);
+            process.exit(0);
+          }
+
+          const taggedVersion = latestTag.slice(1);
+          const requested = process.env.BUMP || 'auto';
+          if (compare(current, taggedVersion) < 0) {
+            throw new Error(`package.json (${current}) está por detrás del último tag (${latestTag}). Reconciliar versiones antes de publicar.`);
+          }
+
+          // If package.json was already bumped manually, publish that exact
+          // version instead of incrementing it a second time.
+          if (compare(current, taggedVersion) > 0 && requested === 'auto') {
+            out('baseline', 'false');
+            out('release', 'true');
+            out('tag', `v${current}`);
+            out('next_version', current);
+            out('last_tag', latestTag);
+            out('bump_type', 'prebumped');
+            console.log(`Se detectó versión ya incrementada manualmente: v${current}.`);
+            process.exit(0);
+          }
+
+          const messages = execFileSync('git', ['log', `${latestTag}..HEAD`, '--format=%B'], { encoding: 'utf8' });
+          let bump = requested;
+          if (bump === 'auto') {
+            if (/(^|\n)[a-z][a-z0-9-]*(\([^\n)]*\))?!:/m.test(messages) || /BREAKING CHANGE:/m.test(messages)) bump = 'major';
+            else if (/(^|\n)feat(\([^\n)]*\))?:/m.test(messages)) bump = 'minor';
+            else if (/(^|\n)(fix|perf|revert|security)(\([^\n)]*\))?:/m.test(messages)) bump = 'patch';
+            else bump = 'none';
+          }
+
+          if (bump === 'none') {
+            out('baseline', 'false');
+            out('release', 'false');
+            console.log('No hay commits feat/fix/perf/revert/security ni breaking changes; no se incrementa la versión.');
+            process.exit(0);
+          }
+
+          const [major, minor, patch] = parse(current);
+          const next = bump === 'major' ? `${major + 1}.0.0`
+            : bump === 'minor' ? `${major}.${minor + 1}.0`
+            : bump === 'patch' ? `${major}.${minor}.${patch + 1}`
+            : (() => { throw new Error(`Tipo de bump no válido: ${bump}`); })();
+
+          out('baseline', 'false');
+          out('release', 'true');
+          out('tag', `v${next}`);
+          out('next_version', next);
+          out('last_tag', latestTag);
+          out('bump_type', bump);
+          console.log(`Versión: ${current} → ${next} (${bump})`);
+          NODE
+
+      - name: Create initial version baseline tag
+        if: steps.plan.outputs.baseline == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git tag "${{ steps.plan.outputs.tag }}"
+          git push origin "${{ steps.plan.outputs.tag }}"
+
+      - name: Prepare version files and changelog
+        if: steps.plan.outputs.release == 'true'
+        env:
+          NEXT_VERSION: ${{ steps.plan.outputs.next_version }}
+          LAST_TAG: ${{ steps.plan.outputs.last_tag }}
+        run: |
+          node <<'NODE'
+          const fs = require('node:fs');
+          const version = process.env.NEXT_VERSION;
+
+          const pkg = JSON.parse(fs.readFileSync('package.json', 'utf8'));
+          pkg.version = version;
+          fs.writeFileSync('package.json', JSON.stringify(pkg, null, 2) + '\n');
+
+          const lock = JSON.parse(fs.readFileSync('package-lock.json', 'utf8'));
+          lock.version = version;
+          if (lock.packages && lock.packages['']) lock.packages[''].version = version;
+          fs.writeFileSync('package-lock.json', JSON.stringify(lock, null, 2) + '\n');
+          NODE
+
+          npm run sync-version
+
+          git log "${LAST_TAG}..HEAD" --no-merges --pretty=format:'- %s (%h)' > release-notes.md
+          if [ ! -s release-notes.md ]; then
+            echo "- Incremento manual de versión." > release-notes.md
+          fi
+
+          {
+            echo "# Changelog"
+            echo ""
+            echo "## [${NEXT_VERSION}] - $(date -u +%Y-%m-%d)"
+            echo ""
+            cat release-notes.md
+            echo ""
+            echo ""
+            if [ -f CHANGELOG.md ]; then
+              tail -n +2 CHANGELOG.md
+            fi
+          } > CHANGELOG.next.md
+          mv CHANGELOG.next.md CHANGELOG.md
+
+      - name: Commit version and changelog
+        if: steps.plan.outputs.release == 'true'
+        env:
+          NEXT_VERSION: ${{ steps.plan.outputs.next_version }}
+          TAG: ${{ steps.plan.outputs.tag }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add package.json package-lock.json src/version.ts CHANGELOG.md
+          git commit -m "chore(release): ${TAG}"
+          git tag "${TAG}"
+          # Fast-forward only; no force push. If main moved, this safely fails.
+          git push --atomic origin HEAD:main "refs/tags/${TAG}"
+
+      - name: Publish GitHub Release
+        if: steps.plan.outputs.release == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.plan.outputs.tag }}
+        run: |
+          if gh release view "${TAG}" >/dev/null 2>&1; then
+            echo "Release ${TAG} ya existe."
+          else
+            gh release create "${TAG}" --title "RONDA ${TAG}" --notes-file release-notes.md
+          fi
