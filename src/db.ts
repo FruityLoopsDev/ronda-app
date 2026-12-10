@@ -303,7 +303,7 @@ export interface BenefitRedemption {
   id: string;
   venueId: string;
   userId: string;
-  benefitType: 'welcome_cocktail' | 'second_date_discount' | 'special_perk';
+  benefitType: 'welcome_cocktail' | 'second_date_discount' | 'passport_discount' | 'special_perk';
   redeemedAt: string;
   operatorUid: string;
   status: 'valid' | 'used' | 'rejected';
@@ -406,7 +406,7 @@ export interface Payout {
   createdAt: string;
 }
 
-/** Entrada de lista de espera. */
+/** Entrada de lista de espera de eventos (panel SuperAdmin). */
 export interface WaitlistEntry {
   id: string;
   name: string;
@@ -415,6 +415,29 @@ export interface WaitlistEntry {
   email: string;
   interestZone?: string;
   source?: string;
+  consentAcceptedAt?: string;
+  consentVersion?: string;
+  createdAt: string;
+  status?: 'waiting' | 'notified' | 'converted' | 'archived';
+  notifiedAt?: string;
+  notes?: string;
+}
+
+/** Entrada de lista de espera de la Landing Page (independiente de eventos). */
+export interface LandingWaitlistEntry {
+  id: string;
+  name: string;
+  linkedin?: string;
+  whatsapp: string;
+  email: string;
+  interestZone?: string;
+  source?: string;
+  utmSource?: string;
+  utmMedium?: string;
+  utmCampaign?: string;
+  utmContent?: string;
+  utmTerm?: string;
+  referredBy?: string;
   consentAcceptedAt?: string;
   consentVersion?: string;
   createdAt: string;
@@ -1810,6 +1833,78 @@ export class DatabaseInterface {
 
   async deleteWaitlistEntry(id: string): Promise<void> {
     await deleteDoc(doc(this._getFirestore(), 'waitlist', id));
+  }
+
+  // =========================================================================
+  // Landing Waitlist — Colección independiente `landing_waitlist`
+  // =========================================================================
+
+  async getLandingWaitlistEntries(): Promise<LandingWaitlistEntry[]> {
+    try {
+      const colRef = collection(this._getFirestore(), 'landing_waitlist');
+      const q = query(colRef, orderBy('createdAt', 'desc'));
+      const snap = await getDocs(q);
+      return snap.docs.map(d => ({
+        id: d.id,
+        ...(d.data() as any)
+      }) as LandingWaitlistEntry[]);
+    } catch (err) {
+      console.error('[DB] Error obteniendo landing_waitlist entries:', err);
+      return [];
+    }
+  }
+
+  subscribeToLandingWaitlistEntries(
+    callback: (entries: LandingWaitlistEntry[]) => void,
+    onError?: (err: Error) => void
+  ): Unsubscribe {
+    const colRef = collection(this._getFirestore(), 'landing_waitlist');
+    return onSnapshot(
+      colRef,
+      (snap) => {
+        const list = snap.docs
+          .map((d) => ({ id: d.id, ...(d.data() as any) }) as LandingWaitlistEntry)
+          .sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
+        callback(list);
+      },
+      (err) => {
+        console.error('[DB] Error en suscripción a landing_waitlist:', err);
+        onError?.(err);
+      }
+    );
+  }
+
+  async createLandingWaitlistEntry(entry: Omit<LandingWaitlistEntry, 'id'>): Promise<string> {
+    const db = this._getFirestore();
+    const colRef = collection(db, 'landing_waitlist');
+    const docRef = doc(colRef);
+    const now = new Date().toISOString();
+    const payload = cleanFirestoreData({
+      ...entry,
+      createdAt: entry.createdAt || now,
+      updatedAt: now,
+    });
+    await setDoc(docRef, payload);
+    return docRef.id;
+  }
+
+  async updateLandingWaitlistEntryStatus(
+    id: string,
+    status: NonNullable<LandingWaitlistEntry['status']>,
+    extra?: { notifiedAt?: string; notes?: string }
+  ): Promise<void> {
+    const docRef = doc(this._getFirestore(), 'landing_waitlist', id);
+    const payload = cleanFirestoreData({
+      status,
+      ...(status === 'notified' ? { notifiedAt: extra?.notifiedAt || new Date().toISOString() } : {}),
+      ...(extra?.notes !== undefined ? { notes: extra.notes } : {}),
+      updatedAt: new Date().toISOString(),
+    });
+    await setDoc(docRef, payload, { merge: true });
+  }
+
+  async deleteLandingWaitlistEntry(id: string): Promise<void> {
+    await deleteDoc(doc(this._getFirestore(), 'landing_waitlist', id));
   }
 
   // --- B2B Scouts & Hosters (Módulo Operativo) ---

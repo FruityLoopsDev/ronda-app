@@ -23,6 +23,7 @@ import {
 import { buildNightPlan } from './mem-rr-v2/engine.ts';
 import type { Participant as RRParticipant } from './mem-rr-v2/types.ts';
 import { pairKey } from './mem-rr-v2/weights.ts';
+import { evaluatePassportStatus, getPassportCode, parsePassportQrPayload } from './passport.js';
 import { RRHistory } from './mem-rr-history.js';
 
 export type HostSection =
@@ -1688,12 +1689,105 @@ export class HostAdminController {
   }
 
   private async handleQrDecode(rawText: string) {
-    let uid = rawText.trim();
+    const trimmed = rawText.trim();
+    const parsedPassport = parsePassportQrPayload(trimmed);
+    if (parsedPassport?.kind === 'passport' && parsedPassport.uid) {
+      await this.stopQrScan();
+      await this.handlePassportQrScan(parsedPassport.uid, parsedPassport.code);
+      return;
+    }
+
+    let uid = trimmed;
     if (uid.startsWith('CHECKIN:')) {
       uid = uid.replace('CHECKIN:', '');
     }
     await this.stopQrScan();
     await this.processCheckinFlow(uid, 'Asistente', 'paid');
+  }
+
+  private async handlePassportQrScan(uid: string, scannedCode: string) {
+    const venue = this.activeVenue;
+    const user = await DB.getUser(uid);
+    if (!user) {
+      await RondaDialog.alert({
+        title: 'Pasaporte No Encontrado',
+        message: `No se encontró un miembro RONDA asociado al código <b>${escapeHtml(scannedCode)}</b>.`,
+        icon: '🚫',
+        type: 'danger',
+        html: true
+      });
+      return;
+    }
+
+    const evalRes = evaluatePassportStatus(user);
+    const expectedCode = getPassportCode(user.uid);
+    if (evalRes.status !== 'active') {
+      await RondaDialog.alert({
+        title: 'Pasaporte Inactivo',
+        message: `<b>${escapeHtml(user.name || uid)}</b> (${escapeHtml(expectedCode)}) tiene estatus <b>${escapeHtml(evalRes.badgeText)}</b>.<br><br>${escapeHtml(evalRes.benefitDetail)}`,
+        icon: '🔒',
+        type: 'alert',
+        html: true
+      });
+      return;
+    }
+
+    if (!venue || !this.currentUser) {
+      await RondaDialog.alert({
+        title: 'Pasaporte RONDA Válido',
+        message: `✓ <b>${escapeHtml(user.name || uid)}</b> · Código <b>${escapeHtml(expectedCode)}</b><br>${escapeHtml(evalRes.benefitTitle)}`,
+        icon: '🎫',
+        html: true
+      });
+      return;
+    }
+
+    const benefitType: BenefitRedemption['benefitType'] = evalRes.hasSecondDate ? 'second_date_discount' : 'passport_discount';
+    const nightKey = new Date().toISOString().slice(0, 10);
+    const redemptionId = `${venue.id}_${user.uid}_${benefitType}_${nightKey}`;
+
+    try {
+      const existingSnap = await getDoc(doc(db, 'benefit_redemptions', redemptionId));
+      if (existingSnap.exists() && (existingSnap.data() as BenefitRedemption).status === 'used') {
+        await RondaDialog.alert({
+          title: 'Descuento Ya Aplicado Hoy',
+          message: `<b>${escapeHtml(user.name || uid)}</b> (${escapeHtml(expectedCode)}) ya utilizó su beneficio <b>${escapeHtml(evalRes.benefitTitle)}</b> hoy en ${escapeHtml(venue.name)}.`,
+          icon: '🚫',
+          html: true
+        });
+        return;
+      }
+    } catch (err) {
+      console.warn('[PassportScan] Error consultando canje previo:', err);
+    }
+
+    const confirmRedeem = await RondaDialog.confirm({
+      title: '🎫 Pasaporte RONDA Válido (-25%)',
+      message: `<b>Miembro:</b> ${escapeHtml(user.name || 'Asistente')}<br><b>Código:</b> ${escapeHtml(expectedCode)}<br><b>Beneficio:</b> ${escapeHtml(evalRes.benefitTitle)}<br><br>¿Confirmas aplicar y registrar el descuento -25% en ${escapeHtml(venue.name)}?`,
+      icon: '🎫',
+      html: true,
+      confirmText: '✓ Aplicar -25% y Registrar',
+      cancelText: 'Solo Validar'
+    });
+    if (!confirmRedeem) return;
+
+    const payload: BenefitRedemption = {
+      id: redemptionId,
+      venueId: venue.id,
+      userId: user.uid,
+      benefitType,
+      redeemedAt: new Date().toISOString(),
+      operatorUid: this.currentUser.uid,
+      status: 'used',
+      details: `${evalRes.benefitTitle} (${expectedCode})`
+    };
+    try {
+      await setDoc(doc(db, 'benefit_redemptions', redemptionId), payload);
+      notifications.showLegacyToast(`✓ -25% aplicado a ${user.name || expectedCode}`);
+    } catch (err) {
+      console.error('[PassportScan] Error registrando canje:', err);
+      notifications.showLegacyToast('❌ No se pudo registrar el canje del pasaporte.');
+    }
   }
 
   private async processCheckinFlow(uid: string, name: string, payStatus: string) {
@@ -2516,8 +2610,9 @@ export class HostAdminController {
             <div style="min-width:200px; display:flex; flex-direction:column; gap:8px;">
               <label style="font-size:12px; color:var(--humo); font-family:var(--font-mono);">Tipo de beneficio</label>
               <select id="perks-type" style="width:100%; background:#0e0a12; border:1px solid var(--linea); color:var(--papel); padding:10px 12px; border-radius:10px; font-size:14px; font-family:var(--font-mono);">
+                <option value="passport_discount">🎫 Pasaporte RONDA (-25% en Bares)</option>
                 <option value="welcome_cocktail">🍸 Cóctel de Bienvenida (canje único)</option>
-                <option value="second_date_discount">💎 Bono 10% 2ª Cita</option>
+                <option value="second_date_discount">💎 Bono -25% 2ª Cita</option>
               </select>
             </div>
             <button id="perks-redeem" class="btn ambar" style="font-size:13px; font-weight:700; padding:12px 22px; border-radius:10px;">Canjear Beneficio</button>
@@ -2556,7 +2651,12 @@ export class HostAdminController {
             const u = await DB.getUser(r.userId);
             if (u?.name) name = u.name;
           } catch {}
-          const typeLabel = r.benefitType === 'welcome_cocktail' ? 'Cóctel de Bienvenida' : 'Bono 10% 2ª Cita';
+          const typeLabel =
+            r.benefitType === 'welcome_cocktail'
+              ? 'Cóctel de Bienvenida'
+              : r.benefitType === 'passport_discount'
+                ? 'Pasaporte -25%'
+                : 'Bono -25% 2ª Cita';
           const time = r.redeemedAt ? new Date(r.redeemedAt).toLocaleTimeString('es-CO', { hour: '2-digit', minute: '2-digit' }) : '—';
           return `<div style="display:flex; justify-content:space-between; align-items:center; padding:8px 12px; background:#0e0a12; border:1px solid var(--linea); border-radius:10px; font-size:12.5px; font-family:var(--font-mono);">
             <span style="color:var(--papel);">${escapeHtml(name)}</span>
@@ -2574,13 +2674,22 @@ export class HostAdminController {
     document.getElementById('perks-redeem')!.addEventListener('click', async () => {
       const codeInput = document.getElementById('perks-code') as HTMLInputElement;
       const typeInput = document.getElementById('perks-type') as HTMLSelectElement;
-      const userId = codeInput.value.trim();
+      const rawCode = codeInput.value.trim();
+      const parsedPassport = parsePassportQrPayload(rawCode);
+      const userId = parsedPassport?.kind === 'passport' && parsedPassport.uid ? parsedPassport.uid : rawCode;
       const benefitType = typeInput.value as BenefitRedemption['benefitType'];
       if (!userId) {
         await RondaDialog.alert({ title: 'Código requerido', message: 'Ingresa el nombre, email o código del asistente (ej. RND-1234).', icon: '🍸' });
         return;
       }
       if (!this.currentUser) return;
+
+      const benefitLabel =
+        benefitType === 'welcome_cocktail'
+          ? 'Cóctel de Bienvenida'
+          : benefitType === 'passport_discount'
+            ? 'Pasaporte RONDA (-25%)'
+            : 'Bono -25% 2ª Cita';
 
       // Validación atómica: bloquear canje doble del mismo beneficio para el mismo asistente
       try {
@@ -2593,7 +2702,7 @@ export class HostAdminController {
         if (already) {
           await RondaDialog.alert({
             title: 'Beneficio ya canjeado',
-            message: `El asistente <b>${escapeHtml(userId)}</b> ya canjeó el beneficio <b>${benefitType === 'welcome_cocktail' ? 'Cóctel de Bienvenida' : 'Bono 10% 2ª Cita'}</b> esta noche. No se permite canje doble.`,
+            message: `El asistente <b>${escapeHtml(userId)}</b> ya canjeó el beneficio <b>${benefitLabel}</b> esta noche. No se permite canje doble.`,
             icon: '🚫',
             html: true
           });
@@ -2615,7 +2724,12 @@ export class HostAdminController {
         redeemedAt: new Date().toISOString(),
         operatorUid: this.currentUser.uid,
         status: 'used',
-        details: benefitType === 'welcome_cocktail' ? 'Cóctel de bienvenida incluido con la entrada' : '10% de descuento para segunda cita en el bar'
+        details:
+          benefitType === 'welcome_cocktail'
+            ? 'Cóctel de bienvenida incluido con la entrada'
+            : benefitType === 'passport_discount'
+              ? 'Descuento -25% Pasaporte RONDA en bares aliados'
+              : '25% de descuento para segunda cita en el bar'
       };
       try {
         await setDoc(doc(db, 'benefit_redemptions', redemptionId), payload);

@@ -1094,21 +1094,35 @@
   </div>
 
   <!-- Modal: Pase QR Pantalla Completa (Badge) -->
-  <div id="modal-full-qr" class="modal-overlay" style="z-index: 10000; background: #000;">
-    <div style="width: 100%; height: 100%; display: flex; flex-direction: column; justify-content: center; align-items: center; padding: 20px;">
+  <div id="modal-full-qr" class="modal-overlay" style="z-index: 10000; background: radial-gradient(circle at top, #1f1328 0%, #07050a 72%);">
+    <div style="width: 100%; height: 100%; display: flex; flex-direction: column; justify-content: center; align-items: center; padding: 20px; position: relative;">
       <button id="btn-close-qr" class="modal-icon-btn" style="position: absolute; top: 20px; right: 20px; background: rgba(255,255,255,0.15); font-size: 24px; width: 44px; height: 44px; color: #fff;">✕</button>
-      
-      <h3 style="font-family: var(--font-display); font-size: 28px; color: var(--luz); margin-bottom: 6px; letter-spacing: 0.1em; text-align: center;">RONDA PASSPORT</h3>
-      <p style="color: var(--humo); font-size: 14px; font-family: var(--font-mono); margin-bottom: 40px; text-transform: uppercase;">Beneficio: -25% en Bares</p>
 
-      <div style="background: #fff; padding: 24px; border-radius: 20px; box-shadow: 0 0 40px rgba(240,168,48,0.3);">
-        <!-- Simulación de código QR grande -->
-        <div style="display: grid; grid-template-columns: repeat(12, 1fr); gap: 2px; width: 220px; height: 220px;">
-          <div style="grid-column: span 12; display: flex; flex-wrap: wrap; gap: 2px;" id="big-qr-grid"></div>
+      <span id="passport-modal-status-pill" style="font-family: var(--font-mono); font-size: 10.5px; letter-spacing: 0.14em; text-transform: uppercase; padding: 5px 12px; border-radius: 999px; background: rgba(46,107,84,0.2); border: 1px solid rgba(121,211,172,0.4); color: #79D3AC; margin-bottom: 12px;">PASAPORTE ACTIVO</span>
+
+      <h3 style="font-family: var(--font-display); font-size: 28px; color: var(--luz); margin: 0 0 6px; letter-spacing: 0.1em; text-align: center;">RONDA PASSPORT</h3>
+      <p id="passport-modal-benefit" style="color: var(--humo); font-size: 13px; font-family: var(--font-mono); margin: 0 0 24px; text-transform: uppercase; text-align: center; max-width: 320px;">Beneficio: -25% en Bares</p>
+
+      <div id="passport-modal-qr-card" style="background: #fff; padding: 18px; border-radius: 20px; box-shadow: 0 0 42px rgba(240,168,48,0.28); display: flex; flex-direction: column; align-items: center; justify-content: center; min-width: 244px; min-height: 244px;">
+        <div id="big-qr-grid" style="display: flex; align-items: center; justify-content: center; width: 212px; height: 212px;"></div>
+        <div id="passport-modal-locked-box" style="display: none; flex-direction: column; align-items: center; justify-content: center; text-align: center; width: 224px; padding: 12px 8px; gap: 10px;">
+          <div style="font-size: 36px;">🔒</div>
+          <b id="passport-locked-title" style="color: #180f20; font-size: 14px; font-family: var(--font-display);">Pasaporte Bloqueado</b>
+          <span id="passport-locked-desc" style="color: #55485f; font-size: 11.5px; line-height: 1.4;">Verifica tu identidad para activar tu código QR.</span>
+          <button type="button" id="btn-passport-modal-cta" class="btn ambar" style="font-size: 12px; padding: 9px 14px; border-radius: 999px; font-weight: 700; width: 100%;">Activar Pasaporte</button>
         </div>
       </div>
-      
-      <p style="color: rgba(255,255,255,0.7); font-size: 12px; margin-top: 30px; text-align: center; max-width: 280px; line-height: 1.5;">
+
+      <div style="margin-top: 18px; display: flex; flex-direction: column; align-items: center; gap: 4px;">
+        <div id="passport-modal-holder" style="font-size: 13px; font-weight: 700; color: var(--papel); letter-spacing: 0.02em;">Miembro RONDA</div>
+        <div style="display: flex; align-items: center; gap: 10px; font-family: var(--font-mono); font-size: 11.5px; color: var(--luz);">
+          <span id="passport-modal-code">RND-0000</span>
+          <span style="color: rgba(255,255,255,0.25);">·</span>
+          <span id="passport-modal-clock" style="color: #79D3AC;">--:--:--</span>
+        </div>
+      </div>
+
+      <p id="passport-modal-instructions" style="color: rgba(255,255,255,0.72); font-size: 12px; margin-top: 16px; text-align: center; max-width: 290px; line-height: 1.5;">
         Presenta este código al mesero para validar tu estatus RONDA y aplicar el descuento de la comunidad.
       </p>
     </div>

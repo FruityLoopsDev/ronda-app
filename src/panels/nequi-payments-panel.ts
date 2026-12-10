@@ -376,7 +376,7 @@ export class NequiPaymentsPanel implements SuperAdminPanel {
           <div><span style="color:var(--humo); display:block; font-size:10px;">ASISTENTE</span><b style="color:var(--papel);">${escapeHtml(review.userName || '—')}</b></div>
           <div><span style="color:var(--humo); display:block; font-size:10px;">EVENTO / BAR</span><b style="color:var(--papel);">${escapeHtml(review.venueName || '—')}</b></div>
           <div><span style="color:var(--humo); display:block; font-size:10px;">MONTO</span><b style="color:#79D3AC; font-family:var(--font-mono);">${formatCop(review.amountCop)} COP</b></div>
-          <div><span style="color:var(--humo); display:block; font-size:10px;">FECHA ENVÍO</span><b style="color:var(--papel); font-family:var(--font-mono);">${escapeHtml(formatDate(review.createdAt))}</b></div>
+          <div><span style="color:var(--humo); display:block; font-size:10px;">FECHA ENVÍO</span><b style="color:var(--papel); font-family:var(--font-mono);">${escapeHtml(formatDateTime(review.createdAt))}</b></div>
         </div>
 
         <div style="background:#0d0912; border:1px solid rgba(243,237,226,0.1); border-radius:12px; padding:12px; text-align:center;">

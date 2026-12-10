@@ -1,3 +1,4 @@
+import QRCode from 'qrcode';
 import { DB, User } from './db.js';
 import { Auth } from './auth.js';
 import { ClientApp } from './client.js';
@@ -8,9 +9,11 @@ import { PrivacyPolicy } from './privacy-policy.js';
 import { escapeHtml, calculateAge, getZodiacSign, formatDateOnly } from './utils.js';
 import { Satisfaction } from './satisfaction.js';
 import { getCanonicalVerificationState } from './verification-config.js';
+import { buildPassportQrPayload, evaluatePassportStatus } from './passport.js';
 
 export class ProfileService {
   private currentUser: User | null = null;
+  private passportClockTimer: number | null = null;
 
   init() {
     this.setupEventListeners();
@@ -312,6 +315,8 @@ export class ProfileService {
     if (inputEmergency) inputEmergency.value = user.emergencyContact || '';
     if (chkDrinkStats) chkDrinkStats.checked = user.privacySettings?.shareDrinkStats === true;
     if (chkMarketing) chkMarketing.checked = user.privacySettings?.marketingConsent === true;
+
+    this.renderPassportTab(user);
   }
 
   setupEventListeners() {
@@ -549,7 +554,7 @@ export class ProfileService {
       document.getElementById('modal-select-zone')?.classList.remove('active');
     });
     document.getElementById('btn-close-qr')?.addEventListener('click', () => {
-      document.getElementById('modal-full-qr')?.classList.remove('active');
+      this.closeQRModal();
     });
 
     document.getElementById('btn-save-badge-cocktail')?.addEventListener('click', async () => {
@@ -965,25 +970,209 @@ export class ProfileService {
     modal.classList.add('active');
   }
 
-  openQRModal() {
+  private stopPassportClock() {
+    if (this.passportClockTimer !== null) {
+      window.clearInterval(this.passportClockTimer);
+      this.passportClockTimer = null;
+    }
+  }
+
+  closeQRModal() {
+    this.stopPassportClock();
+    document.getElementById('modal-full-qr')?.classList.remove('active');
+  }
+
+  private renderPassportTab(user: User) {
+    const tab = document.getElementById('tab-content-passport');
+    if (!tab) return;
+
+    const evalRes = evaluatePassportStatus(user);
+    const isActive = evalRes.status === 'active';
+    const statusChip = isActive
+      ? `<span class="chip verde" style="font-size: 9.5px; padding: 3px 8px;">✓ ${escapeHtml(evalRes.badgeText)}</span>`
+      : `<span class="chip ambar" style="font-size: 9.5px; padding: 3px 8px;">${escapeHtml(evalRes.badgeText)}</span>`;
+
+    const secondDate = user.postEventState?.secondDateBooking;
+    const activeRes = user.activeReservation;
+    const history = Array.isArray(user.reservationsHistory) ? user.reservationsHistory : [];
+
+    tab.innerHTML = `
+      <div style="display: flex; flex-direction: column; gap: 12px;">
+        <div style="background: linear-gradient(150deg, rgba(34,21,44,0.95), rgba(18,11,24,0.98)); border: 1px solid ${isActive ? 'rgba(240,168,48,0.45)' : 'var(--linea)'}; border-radius: 16px; padding: 16px;">
+          <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; margin-bottom: 10px;">
+            <div>
+              <div style="font-family: var(--font-mono); font-size: 10px; letter-spacing: 0.12em; color: var(--luz); text-transform: uppercase;">RONDA PASSPORT</div>
+              <b style="font-family: var(--font-display); font-size: 18px; color: var(--papel); display: block; margin-top: 2px;">${escapeHtml(evalRes.benefitTitle)}</b>
+            </div>
+            ${statusChip}
+          </div>
+          <p style="font-size: 12px; color: var(--humo); line-height: 1.45; margin: 0 0 12px;">
+            ${escapeHtml(evalRes.benefitDetail)}
+          </p>
+          <div style="display: flex; justify-content: space-between; align-items: center; padding: 10px 12px; background: rgba(243,237,226,0.04); border: 1px solid var(--linea); border-radius: 10px; margin-bottom: 12px;">
+            <div>
+              <span style="font-size: 10px; color: var(--humo); font-family: var(--font-mono); display: block;">CÓDIGO DE MIEMBRO</span>
+              <b style="font-size: 13.5px; color: var(--luz); font-family: var(--font-mono); letter-spacing: 0.08em;">${escapeHtml(evalRes.code)}</b>
+            </div>
+            <div style="text-align: right;">
+              <span style="font-size: 10px; color: var(--humo); font-family: var(--font-mono); display: block;">PROGRESO</span>
+              <b style="font-size: 13px; color: var(--papel); font-family: var(--font-mono);">${evalRes.unlockProgress.percentage}%</b>
+            </div>
+          </div>
+          ${!isActive ? `
+            <div style="display: flex; flex-direction: column; gap: 6px; font-size: 11.5px; margin-bottom: 12px;">
+              <div style="color: ${evalRes.unlockProgress.verified ? '#79D3AC' : 'var(--humo)'};">
+                ${evalRes.unlockProgress.verified ? '✓' : '○'} 1. Verificación de identidad biométrica
+              </div>
+              <div style="color: ${evalRes.unlockProgress.firstEventOrTicket ? '#79D3AC' : 'var(--humo)'};">
+                ${evalRes.unlockProgress.firstEventOrTicket ? '✓' : '○'} 2. Reserva o asistencia a tu 1ª Ronda
+              </div>
+            </div>
+          ` : ''}
+          <button type="button" id="btn-tab-open-passport-qr" class="btn ambar" style="width: 100%; font-size: 12.5px; font-weight: 700; padding: 11px; border-radius: 12px;">
+            ${isActive ? '🎫 Mostrar QR al Mesero (-25%)' : '🔒 Ver Requisitos de Activación'}
+          </button>
+        </div>
+
+        ${secondDate ? `
+          <div style="background: rgba(46,107,84,0.14); border: 1px solid rgba(121,211,172,0.4); border-radius: 14px; padding: 13px 15px;">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px;">
+              <b style="font-size: 12.5px; color: #79D3AC;">🥂 Bono 2ª Cita (-25%)</b>
+              <span style="font-family: var(--font-mono); font-size: 10.5px; color: var(--luz);">${escapeHtml(secondDate.discountCode)}</span>
+            </div>
+            <span style="font-size: 11.5px; color: var(--papel); display: block;">${escapeHtml(secondDate.venueName)} · ${escapeHtml(secondDate.date)} ${escapeHtml(secondDate.time)}</span>
+          </div>
+        ` : ''}
+
+        ${activeRes ? `
+          <div style="background: rgba(28, 19, 36, 0.72); border: 1px solid var(--linea); border-radius: 14px; padding: 13px 15px;">
+            <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px;">
+              <div>
+                <span style="font-size: 10px; font-family: var(--font-mono); color: var(--luz); text-transform: uppercase;">Pase Activo</span>
+                <b style="font-size: 13px; color: var(--papel); display: block;">${escapeHtml(activeRes.venueName)}</b>
+                <span style="font-size: 11px; color: var(--humo);">${escapeHtml(activeRes.dayDate)} · ${escapeHtml(activeRes.cocktailName)}</span>
+              </div>
+              <button type="button" id="btn-tab-open-ticket" class="btn" style="font-size: 11px; padding: 7px 11px; border-radius: 999px; width: auto; border-color: var(--linea);">Ver Ticket</button>
+            </div>
+          </div>
+        ` : history.length === 0 ? `
+          <div class="aviso" style="font-size: 11.5px; padding: 12px 14px; border-radius: 14px;">
+            🎟️ Tu historial de pases y beneficios en bares aliados se irá acumulando aquí con cada RONDA.
+          </div>
+        ` : ''}
+      </div>
+    `;
+
+    document.getElementById('btn-tab-open-passport-qr')?.addEventListener('click', () => {
+      this.openQRModal();
+    });
+    document.getElementById('btn-tab-open-ticket')?.addEventListener('click', () => {
+      ClientApp.openManageReservationsModal();
+    });
+  }
+
+  async openQRModal() {
     const modal = document.getElementById('modal-full-qr');
     if (!modal) return;
-    
+
+    const evalRes = evaluatePassportStatus(this.currentUser);
+    const pillEl = document.getElementById('passport-modal-status-pill');
+    const benefitEl = document.getElementById('passport-modal-benefit');
     const qrGrid = document.getElementById('big-qr-grid');
-    if (qrGrid && qrGrid.children.length === 0) {
-      let s=99;
-      const rnd=()=>(s=(s*1103515245+12345)&0x7fffffff)/0x7fffffff;
-      for(let i=0;i<144;i++){
-        const c=document.createElement('i');
-        const r=Math.floor(i/12),co=i%12;
-        const esquina=(r<3&&co<3)||(r<3&&co>8)||(r>8&&co<3);
-        c.style.background = (esquina||rnd()>.48) ? 'var(--papel)' : 'transparent';
-        c.style.width = '16.66px';
-        c.style.height = '16.66px';
-        qrGrid.appendChild(c);
+    const lockedBox = document.getElementById('passport-modal-locked-box');
+    const lockedTitle = document.getElementById('passport-locked-title');
+    const lockedDesc = document.getElementById('passport-locked-desc');
+    const ctaBtn = document.getElementById('btn-passport-modal-cta');
+    const holderEl = document.getElementById('passport-modal-holder');
+    const codeEl = document.getElementById('passport-modal-code');
+    const clockEl = document.getElementById('passport-modal-clock');
+    const instrEl = document.getElementById('passport-modal-instructions');
+
+    if (pillEl) {
+      pillEl.textContent = evalRes.badgeText;
+      if (evalRes.status === 'active') {
+        pillEl.style.background = 'rgba(46,107,84,0.22)';
+        pillEl.style.borderColor = 'rgba(121,211,172,0.45)';
+        pillEl.style.color = '#79D3AC';
+      } else {
+        pillEl.style.background = 'rgba(240,168,48,0.16)';
+        pillEl.style.borderColor = 'rgba(240,168,48,0.45)';
+        pillEl.style.color = '#f0a830';
       }
     }
-    
+    if (benefitEl) benefitEl.textContent = evalRes.benefitTitle;
+    if (holderEl) holderEl.textContent = this.currentUser?.name || 'Miembro RONDA';
+    if (codeEl) codeEl.textContent = evalRes.code;
+    if (instrEl) instrEl.textContent = evalRes.benefitDetail;
+
+    const updateClock = () => {
+      if (!clockEl) return;
+      clockEl.textContent = new Date().toLocaleTimeString('es-CO', {
+        timeZone: 'America/Bogota',
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+        hour12: false
+      });
+    };
+    this.stopPassportClock();
+    updateClock();
+    this.passportClockTimer = window.setInterval(updateClock, 1000);
+
+    if (evalRes.status === 'active' && this.currentUser) {
+      if (lockedBox) lockedBox.style.display = 'none';
+      if (qrGrid) {
+        qrGrid.style.display = 'flex';
+        qrGrid.innerHTML = '';
+        try {
+          const canvas = document.createElement('canvas');
+          const payload = buildPassportQrPayload(this.currentUser);
+          await QRCode.toCanvas(canvas, payload, {
+            width: 212,
+            margin: 1,
+            errorCorrectionLevel: 'M',
+            color: {
+              dark: '#140c1c',
+              light: '#ffffff'
+            }
+          });
+          canvas.style.borderRadius = '8px';
+          canvas.style.display = 'block';
+          qrGrid.appendChild(canvas);
+        } catch (err) {
+          console.error('Error generando QR de RONDA Passport:', err);
+          qrGrid.textContent = evalRes.code;
+        }
+      }
+    } else {
+      if (qrGrid) {
+        qrGrid.innerHTML = '';
+        qrGrid.style.display = 'none';
+      }
+      if (lockedBox) lockedBox.style.display = 'flex';
+      if (evalRes.status === 'locked') {
+        if (lockedTitle) lockedTitle.textContent = 'Verificación Requerida';
+        if (lockedDesc) lockedDesc.textContent = 'Completa tu Face-ID para emitir tu Pasaporte Digital RONDA.';
+        if (ctaBtn) {
+          ctaBtn.textContent = '🛡️ Verificar Identidad';
+          ctaBtn.onclick = () => {
+            this.closeQRModal();
+            window.dispatchEvent(new CustomEvent('open-verification'));
+          };
+        }
+      } else {
+        if (lockedTitle) lockedTitle.textContent = 'Aún sin 1ª Ronda';
+        if (lockedDesc) lockedDesc.textContent = 'Reserva tu primera mesa RONDA para activar el -25% en bares aliados.';
+        if (ctaBtn) {
+          ctaBtn.textContent = '🍸 Explorar Eventos';
+          ctaBtn.onclick = () => {
+            this.closeQRModal();
+            document.querySelector<HTMLElement>('.nav-btn[data-view="lobby"]')?.click();
+          };
+        }
+      }
+    }
+
     modal.classList.add('active');
   }
 

@@ -446,7 +446,7 @@ service cloud.firestore {
       allow write: if false;
     }
 
-    // --- Lista de espera: alta pública desde la landing; solo lectura staff. ---
+    // --- Lista de espera de eventos: alta pública desde la landing; solo lectura staff. ---
     match /waitlist/{entryId} {
       // Alta pública: únicamente se permiten campos whitelist y con tipos correctos
       // (evita spam de campos arbitrarios). Sin rate-limit a nivel de reglas; mitigar
@@ -469,6 +469,32 @@ service cloud.firestore {
           && (!request.resource.data.keys().hasAny(['utm_content']) || (request.resource.data.utm_content is string && request.resource.data.utm_content.size() <= 150))
           && (!request.resource.data.keys().hasAny(['utm_term']) || (request.resource.data.utm_term is string && request.resource.data.utm_term.size() <= 150))
           && (!request.resource.data.keys().hasAny(['referred_by']) || (request.resource.data.referred_by is string && request.resource.data.referred_by.size() <= 150))
+          && (!request.resource.data.keys().hasAny(['consentAcceptedAt']) || (request.resource.data.consentAcceptedAt is string && request.resource.data.consentAcceptedAt.size() <= 40))
+          && (!request.resource.data.keys().hasAny(['consentVersion']) || (request.resource.data.consentVersion is string && request.resource.data.consentVersion.size() <= 40));
+      allow read, update, delete: if isSuperAdmin();
+    }
+
+    // --- Lista de espera de la Landing Page (independiente de eventos).
+    // Alta pública desde landing.html; solo lectura/escritura staff.
+    match /landing_waitlist/{entryId} {
+      allow create: if request.resource.data.keys().hasOnly([
+            'name', 'linkedin', 'whatsapp', 'email', 'interestZone', 'source', 'createdAt',
+            'utmSource', 'utmMedium', 'utmCampaign', 'utmContent', 'utmTerm', 'referredBy',
+            'consentAcceptedAt', 'consentVersion'
+          ])
+          && request.resource.data.keys().size() <= 16
+          && request.resource.data.name is string && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 120
+          && request.resource.data.linkedin is string && request.resource.data.linkedin.size() <= 300
+          && request.resource.data.email is string && request.resource.data.email.size() > 0 && request.resource.data.email.size() <= 150
+          && request.resource.data.whatsapp is string && request.resource.data.whatsapp.size() <= 40
+          && request.resource.data.source is string && request.resource.data.source.size() <= 80
+          && request.resource.data.createdAt is string
+          && (!request.resource.data.keys().hasAny(['utmSource']) || (request.resource.data.utmSource is string && request.resource.data.utmSource.size() <= 100))
+          && (!request.resource.data.keys().hasAny(['utmMedium']) || (request.resource.data.utmMedium is string && request.resource.data.utmMedium.size() <= 100))
+          && (!request.resource.data.keys().hasAny(['utmCampaign']) || (request.resource.data.utmCampaign is string && request.resource.data.utmCampaign.size() <= 150))
+          && (!request.resource.data.keys().hasAny(['utmContent']) || (request.resource.data.utmContent is string && request.resource.data.utmContent.size() <= 150))
+          && (!request.resource.data.keys().hasAny(['utmTerm']) || (request.resource.data.utmTerm is string && request.resource.data.utmTerm.size() <= 150))
+          && (!request.resource.data.keys().hasAny(['referredBy']) || (request.resource.data.referredBy is string && request.resource.data.referredBy.size() <= 150))
           && (!request.resource.data.keys().hasAny(['consentAcceptedAt']) || (request.resource.data.consentAcceptedAt is string && request.resource.data.consentAcceptedAt.size() <= 40))
           && (!request.resource.data.keys().hasAny(['consentVersion']) || (request.resource.data.consentVersion is string && request.resource.data.consentVersion.size() <= 40));
       allow read, update, delete: if isSuperAdmin();
