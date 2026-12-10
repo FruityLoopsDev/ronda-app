@@ -804,6 +804,20 @@ export class SuperAdminController {
             <input type="time" id="sa-night-end" class="ronda-input" style="margin-bottom:0; padding:8px; width:100%; box-sizing:border-box; background:#0e0a12; color:#f3ede2; border:1px solid var(--linea); border-radius:8; font-size:13px;" required>
           </div>
         </div>
+        <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(200px, 1fr)); gap:12px; margin-top:12px;">
+          <div>
+            <label style="display:flex; flex-direction:column; gap:5px; font-size:11px; color:var(--humo); font-family:var(--font-mono); text-transform:uppercase;">Mesas *</label>
+            <input type="number" id="sa-night-tables" class="ronda-input" style="margin-bottom:0; padding:8px; width:100%; box-sizing:border-box; background:#0e0a12; color:#f3ede2; border:1px solid var(--linea); border-radius:8; font-size:13px;" value="12" min="1" required>
+          </div>
+          <div>
+            <label style="display:flex; flex-direction:column; gap:5px; font-size:11px; color:var(--humo); font-family:var(--font-mono); text-transform:uppercase;">Precio (COP)</label>
+            <input type="number" id="sa-night-price" class="ronda-input" style="margin-bottom:0; padding:8px; width:100%; box-sizing:border-box; background:#0e0a12; color:#f3ede2; border:1px solid var(--linea); border-radius:8; font-size:13px;" min="0" placeholder="0">
+          </div>
+          <div>
+            <label style="display:flex; flex-direction:column; gap:5px; font-size:11px; color:var(--humo); font-family:var(--font-mono); text-transform:uppercase;">Zona</label>
+            <input type="text" id="sa-night-zone" class="ronda-input" style="margin-bottom:0; padding:8px; width:100%; box-sizing:border-box; background:#0e0a12; color:#f3ede2; border:1px solid var(--linea); border-radius:8; font-size:13px;" placeholder="Ej. Zona Norte">
+          </div>
+        </div>
         <div style="margin-top:16px; padding-top:16px; border-top:1px solid var(--linea);">
           <label style="display:flex; flex-direction:column; gap:5px; font-size:11px; color:var(--humo); font-family:var(--font-mono); text-transform:uppercase;">Estado inicial *</label>
           <select id="sa-night-status" class="ronda-input" style="margin-bottom:0; padding:8px; width:100%; box-sizing:border-box; background:#0e0a12; color:#f3ede2; border:1px solid var(--linea); border-radius:8; font-size:13px;">
