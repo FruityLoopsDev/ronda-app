@@ -836,7 +836,7 @@ export class SuperAdminController {
 
     // Attach listeners
     const self = this;
-    document.getElementById('sa-night-cancel')?.addEventListener('click', () => void this.openEventsSection(rerender));
+    document.getElementById('sa-night-cancel')?.addEventListener('click', () => void rerender());
     document.getElementById('sa-night-save')?.addEventListener('click', async () => await self.saveNewEvent(stage, rerender));
   }
 
