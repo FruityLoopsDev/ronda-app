@@ -1,5 +1,6 @@
 import { DB, User, RondaEvent, Venue, Reservation, NightClosing, BenefitRedemption } from './db.js';
 import { Auth } from './auth.js';
+import { API } from './api-client.js';
 import { RondaDialog } from './dialog.js';
 import notifications from './notifications.js';
 import { renderRondaFooter } from './footer.js';
@@ -1022,7 +1023,7 @@ export class HostAdminController {
           table: res.tableNumber || '1',
           trustTier: u.trustTier ?? (u.isVerified ? 2 : 0),
           verifiedLinkedIn: !!(u.linkedinVerified || u.linkedinUrl),
-          paymentStatus: u.paymentPending ? 'pending_door' : 'paid',
+          paymentStatus: u.paymentPending ? 'pending_door' : u.hasTicket ? 'paid' : 'unconfirmed',
           paymentMethod: u.paymentMethod || (u.paymentPending ? 'Nequi / Efectivo en Puerta' : 'Wompi Web Checkout'),
           checkedIn: isChecked
         };
@@ -1043,8 +1044,8 @@ export class HostAdminController {
                 table: '1',
                 trustTier: partUser.trustTier ?? (partUser.isVerified ? 2 : 0),
                 verifiedLinkedIn: !!partUser.linkedinVerified,
-                paymentStatus: 'paid',
-                paymentMethod: 'Wompi Web Checkout',
+                paymentStatus: partUser.paymentPending ? 'pending_door' : partUser.hasTicket ? 'paid' : 'unconfirmed',
+                paymentMethod: partUser.paymentMethod || 'Pago no confirmado',
                 checkedIn: true
               });
             }
@@ -1173,8 +1174,10 @@ export class HostAdminController {
                   <td style="padding:14px 14px;">
                     ${a.paymentStatus === 'paid' ? `
                       <span style="color:#79D3AC; font-family:var(--font-mono); font-size:11px; font-weight:700;">● PAGADO</span>
-                    ` : `
+                    ` : a.paymentStatus === 'pending_door' ? `
                       <span style="color:var(--luz); font-family:var(--font-mono); font-size:11px; font-weight:700;">⚠️ COBRAR EN PUERTA</span>
+                    ` : `
+                      <span style="color:#ff8ca8; font-family:var(--font-mono); font-size:11px; font-weight:700;">⛔ PAGO NO CONFIRMADO</span>
                     `}
                     <div style="font-size:9.5px; color:var(--humo);">${escapeHtml(a.paymentMethod)}</div>
                   </td>
@@ -1184,8 +1187,8 @@ export class HostAdminController {
                         ✓ EN SALA
                       </span>
                     ` : `
-                      <button class="btn ambar btn-manual-checkin-row" data-uid="${escapeHtml(a.uid)}" data-name="${escapeHtml(a.name)}" data-payment="${escapeHtml(a.paymentStatus)}" style="font-size:11px; font-weight:700; padding:6px 12px;">
-                        Registrar Entrada
+                      <button class="btn ambar btn-manual-checkin-row" data-uid="${escapeHtml(a.uid)}" data-name="${escapeHtml(a.name)}" data-payment="${escapeHtml(a.paymentStatus)}" ${a.paymentStatus === 'unconfirmed' ? 'disabled title="El pago no está confirmado"' : ''} style="font-size:11px; font-weight:700; padding:6px 12px;">
+                        ${a.paymentStatus === 'unconfirmed' ? 'Pago sin confirmar' : 'Registrar Entrada'}
                       </button>
                     `}
                   </td>
@@ -1300,67 +1303,60 @@ export class HostAdminController {
   }
 
   private async handleQrDecode(rawText: string) {
-    let uid = rawText.trim();
-    if (uid.startsWith('CHECKIN:')) {
-      uid = uid.replace('CHECKIN:', '');
-    }
+    const code = rawText.trim().replace(/^CHECKIN:/, '');
     await this.stopQrScan();
-    await this.processCheckinFlow(uid, 'Asistente', 'paid');
+    await this.processCheckinFlow(code, 'Asistente');
   }
 
-  private async processCheckinFlow(uid: string, name: string, payStatus: string) {
-    // 1. Validar cobro en puerta si tiene pago pendiente
-    if (payStatus === 'pending_door') {
-      const confirmedPay = await RondaDialog.confirm({
-        title: '💵 Cobro Pendiente en Puerta',
-        message: `El asistente <b>${escapeHtml(name)}</b> tiene pago pendiente.<br><br>¿Confirmas que recibiste el valor de la boleta ($45.000 COP) vía Nequi o Efectivo?`,
-        icon: '💵',
-        html: true,
-        confirmText: '✓ Pago Recibido y Permitir Ingreso',
-        cancelText: '✕ Denegar Ingreso'
+  private async processCheckinFlow(code: string, fallbackName: string) {
+    if (!this.currentEvent?.id) {
+      notifications.showLegacyToast('⚠️ No hay una noche activa para validar esta reserva.');
+      return;
+    }
+
+    try {
+      const inspection = await API.post<{ attendeeName: string; paymentStatus: 'paid' | 'pending_door' | 'unconfirmed'; alreadyCheckedIn: boolean }>('/api/check-in', {
+        action: 'inspect', eventId: this.currentEvent.id, code
       });
-      if (!confirmedPay) {
-        notifications.showLegacyToast(`❌ Ingreso cancelado para ${name}`);
+      const attendeeName = inspection.attendeeName || fallbackName;
+      if (inspection.alreadyCheckedIn) {
+        notifications.showLegacyToast('ℹ️ ' + attendeeName + ' ya tenía el ingreso registrado.');
         return;
       }
-    }
-
-    // 2. Registro idempotente del check-in en evento y perfil.
-    // La escritura en lote sincroniza el estado operativo entre /admin y /superadmin.
-    if (this.currentEvent) {
-      const eventRef = doc(db, 'events', this.currentEvent.id);
-      const batch = writeBatch(db);
-      batch.update(eventRef, {
-        participants: arrayUnion(uid),
-        updatedAt: serverTimestamp()
-      });
-
-      const attendee = await DB.getUser(uid);
-      if (attendee) {
-        const userRef = doc(db, 'users', uid);
-        const attendeePatch: Record<string, any> = {
-          checkedIn: true,
-          'activeReservation.status': 'checked_in',
-          updatedAt: serverTimestamp()
-        };
-        if (payStatus === 'pending_door') {
-          attendeePatch.paymentPending = false;
-          attendeePatch.paymentMethod = 'Nequi / Efectivo en Puerta';
-        }
-        batch.update(userRef, attendeePatch);
+      if (inspection.paymentStatus === 'unconfirmed') {
+        notifications.showLegacyToast('⛔ No se permite el ingreso: el pago no está confirmado.');
+        return;
       }
 
-      await batch.commit();
-      this.currentEvent.participants = Array.from(new Set([...(this.currentEvent.participants || []), uid]));
+      let confirmDoorPayment = false;
+      if (inspection.paymentStatus === 'pending_door') {
+        confirmDoorPayment = await RondaDialog.confirm({
+          title: '💵 Cobro Pendiente en Puerta',
+          message: 'El asistente <b>' + escapeHtml(attendeeName) + '</b> tiene pago pendiente. Confirma únicamente si recibiste el valor de la boleta vía Nequi o efectivo.',
+          icon: '💵', html: true,
+          confirmText: '✓ Pago Recibido y Permitir Ingreso',
+          cancelText: '✕ Denegar Ingreso'
+        });
+        if (!confirmDoorPayment) {
+          notifications.showLegacyToast('❌ Ingreso cancelado para ' + attendeeName);
+          return;
+        }
+      }
+
+      const result = await API.post<{ success: boolean; alreadyCheckedIn?: boolean; attendeeName?: string }>('/api/check-in', {
+        action: 'checkin', eventId: this.currentEvent.id, code, confirmDoorPayment
+      });
+      if (result.alreadyCheckedIn) {
+        notifications.showLegacyToast('ℹ️ Esta reserva ya había registrado su ingreso.');
+        return;
+      }
+      notifications.showLegacyToast('✅ Ingreso validado y registrado: ' + (result.attendeeName || attendeeName));
+      this.renderSectionContent(this.currentSection);
+    } catch (err: any) {
+      console.error('[HostAdmin] Check-in rechazado:', err);
+      notifications.showLegacyToast('⛔ No se pudo registrar el ingreso: ' + (err?.message || 'validación fallida'));
     }
-
-    // 3. Notificación de éxito
-    notifications.showLegacyToast(`✅ Ingreso registrado exitosamente: ${name}`);
-
-    // 4. Refrescar la vista actual
-    this.renderSectionContent(this.currentSection);
   }
-
   /* =====================================================================
    * PASO 7: OPERACIÓN EN VIVO (MOTOR MEM-RR V2 & ROTACIÓN DE MESAS)
    * ===================================================================== */
