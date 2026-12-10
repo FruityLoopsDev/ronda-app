@@ -1,5 +1,6 @@
-import { DB, User, RondaEvent, Venue, NightClosing, BenefitRedemption } from './db.js';
+import { DB, User, RondaEvent, Venue, Reservation, NightClosing, BenefitRedemption } from './db.js';
 import { Auth } from './auth.js';
+import { API } from './api-client.js';
 import { RondaDialog } from './dialog.js';
 import notifications from './notifications.js';
 import { renderRondaFooter } from './footer.js';
@@ -18,7 +19,8 @@ import {
   where,
   Timestamp,
   arrayUnion,
-  increment
+  increment,
+  writeBatch
 } from 'firebase/firestore';
 import { buildNightPlan } from './mem-rr-v2/engine.ts';
 import type { Participant as RRParticipant } from './mem-rr-v2/types.ts';
@@ -69,6 +71,8 @@ export class HostAdminController {
   private qrScanner: any = null;
   private qrScanning: boolean = false;
   private bookingsUnsubscribe: any = null;
+  private liveBookings: { user: User; reservation: Reservation }[] = [];
+  private bookingsEventId: string = '';
 
   // --- FASE 21: Caja / Cierre de Noche ---
   private readonly DRINK_UNIT_PRICE_COP = 25000; // precio unitario por copa incluida (COP)
@@ -562,6 +566,12 @@ export class HostAdminController {
    * Cambia la sección activa y actualiza cabecera y escenario.
    */
   public switchSection(section: HostSection) {
+    if (section !== 'bookings' && this.bookingsUnsubscribe) {
+      this.bookingsUnsubscribe();
+      this.bookingsUnsubscribe = null;
+      this.bookingsEventId = '';
+      this.liveBookings = [];
+    }
     this.currentSection = section;
 
     // Actualizar clases activas en sidebar
@@ -972,14 +982,33 @@ export class HostAdminController {
    * PASO 6: MÓDULO RESERVAS & RECEPCIÓN CON QR IDEMPOTENTE
    * ===================================================================== */
 
-  private async renderBookingsSection(stage: HTMLElement) {
+  private async renderBookingsSection(
+    stage: HTMLElement,
+    liveBookings?: { user: User; reservation: Reservation }[]
+  ) {
     const venue = this.activeVenue;
     const event = this.currentEvent;
 
-    // Obtener asistentes reales de Firestore para la noche activa
+    // Si cambia la noche activa, liberar la suscripción anterior antes de cargar la nueva.
+    if (event?.id && this.bookingsEventId && this.bookingsEventId !== event.id && this.bookingsUnsubscribe) {
+      this.bookingsUnsubscribe();
+      this.bookingsUnsubscribe = null;
+      this.liveBookings = [];
+    }
+
+    // Primera carga puntual; después Firestore mantiene la lista sincronizada en vivo.
+    if (liveBookings) {
+      this.liveBookings = liveBookings;
+    } else if (event?.id && this.bookingsEventId !== event.id) {
+      this.bookingsEventId = event.id;
+      this.liveBookings = await DB.getBookingsForEvent(event.id);
+    }
+
+    if (this.currentSection !== 'bookings' || !stage.isConnected) return;
+
     let attendees: any[] = [];
     if (event?.id) {
-      const bookings = await DB.getBookingsForEvent(event.id);
+      const bookings = this.liveBookings;
       attendees = bookings.map(b => {
         const u = b.user;
         const res = b.reservation;
@@ -992,9 +1021,9 @@ export class HostAdminController {
           code: res.bookingCode || `RND-${u.uid.slice(-4).toUpperCase()}`,
           cocktail: res.cocktailName || u.favoriteCocktail || 'Caronte Sour',
           table: res.tableNumber || '1',
-          trustTier: u.trustTier || (u.isVerified ? 2 : 1),
+          trustTier: u.trustTier ?? (u.isVerified ? 2 : 0),
           verifiedLinkedIn: !!(u.linkedinVerified || u.linkedinUrl),
-          paymentStatus: u.paymentPending ? 'pending_door' : 'paid',
+          paymentStatus: u.paymentPending ? 'pending_door' : u.hasTicket ? 'paid' : 'unconfirmed',
           paymentMethod: u.paymentMethod || (u.paymentPending ? 'Nequi / Efectivo en Puerta' : 'Wompi Web Checkout'),
           checkedIn: isChecked
         };
@@ -1013,10 +1042,10 @@ export class HostAdminController {
                 code: `RND-${partUser.uid.slice(-4).toUpperCase()}`,
                 cocktail: partUser.favoriteCocktail || 'Caronte Sour',
                 table: '1',
-                trustTier: partUser.trustTier || 1,
+                trustTier: partUser.trustTier ?? (partUser.isVerified ? 2 : 0),
                 verifiedLinkedIn: !!partUser.linkedinVerified,
-                paymentStatus: 'paid',
-                paymentMethod: 'Wompi Web Checkout',
+                paymentStatus: partUser.paymentPending ? 'pending_door' : partUser.hasTicket ? 'paid' : 'unconfirmed',
+                paymentMethod: partUser.paymentMethod || 'Pago no confirmado',
                 checkedIn: true
               });
             }
@@ -1126,9 +1155,13 @@ export class HostAdminController {
                       <span style="background:rgba(121,211,172,0.12); color:#79D3AC; border:1px solid rgba(121,211,172,0.3); padding:3px 8px; border-radius:6px; font-family:var(--font-mono); font-size:9.5px; font-weight:700;">
                         🛡️ TIER 2 VERIFICADO
                       </span>
-                    ` : `
+                    ` : a.trustTier >= 1 ? `
                       <span style="background:rgba(240,168,48,0.12); color:var(--luz); border:1px solid rgba(240,168,48,0.3); padding:3px 8px; border-radius:6px; font-family:var(--font-mono); font-size:9.5px;">
                         ⚠️ TIER 1 BÁSICO
+                      </span>
+                    ` : `
+                      <span style="background:rgba(240,168,48,0.08); color:var(--luz); border:1px solid rgba(240,168,48,0.2); padding:3px 8px; border-radius:6px; font-family:var(--font-mono); font-size:9.5px;">
+                        ⏸ IDENTIDAD PENDIENTE · PILOTO
                       </span>
                     `}
                   </td>
@@ -1141,8 +1174,10 @@ export class HostAdminController {
                   <td style="padding:14px 14px;">
                     ${a.paymentStatus === 'paid' ? `
                       <span style="color:#79D3AC; font-family:var(--font-mono); font-size:11px; font-weight:700;">● PAGADO</span>
-                    ` : `
+                    ` : a.paymentStatus === 'pending_door' ? `
                       <span style="color:var(--luz); font-family:var(--font-mono); font-size:11px; font-weight:700;">⚠️ COBRAR EN PUERTA</span>
+                    ` : `
+                      <span style="color:#ff8ca8; font-family:var(--font-mono); font-size:11px; font-weight:700;">⛔ PAGO NO CONFIRMADO</span>
                     `}
                     <div style="font-size:9.5px; color:var(--humo);">${escapeHtml(a.paymentMethod)}</div>
                   </td>
@@ -1152,8 +1187,8 @@ export class HostAdminController {
                         ✓ EN SALA
                       </span>
                     ` : `
-                      <button class="btn ambar btn-manual-checkin-row" data-uid="${escapeHtml(a.uid)}" data-name="${escapeHtml(a.name)}" data-payment="${escapeHtml(a.paymentStatus)}" style="font-size:11px; font-weight:700; padding:6px 12px;">
-                        Registrar Entrada
+                      <button class="btn ambar btn-manual-checkin-row" data-uid="${escapeHtml(a.uid)}" data-name="${escapeHtml(a.name)}" data-payment="${escapeHtml(a.paymentStatus)}" ${a.paymentStatus === 'unconfirmed' ? 'disabled title="El pago no está confirmado"' : ''} style="font-size:11px; font-weight:700; padding:6px 12px;">
+                        ${a.paymentStatus === 'unconfirmed' ? 'Pago sin confirmar' : 'Registrar Entrada'}
                       </button>
                     `}
                   </td>
@@ -1208,10 +1243,17 @@ export class HostAdminController {
       btn.addEventListener('click', async (e) => {
         const uid = (e.currentTarget as HTMLElement).getAttribute('data-uid') || '';
         const name = (e.currentTarget as HTMLElement).getAttribute('data-name') || '';
-        const payStatus = (e.currentTarget as HTMLElement).getAttribute('data-payment') || '';
-        await this.processCheckinFlow(uid, name, payStatus);
+        await this.processCheckinFlow(uid, name);
       });
     });
+
+    if (event?.id && !this.bookingsUnsubscribe) {
+      const subscribedEventId = event.id;
+      this.bookingsUnsubscribe = DB.subscribeToBookings(subscribedEventId, (updatedBookings) => {
+        if (this.currentSection !== 'bookings' || this.currentEvent?.id !== subscribedEventId) return;
+        void this.renderBookingsSection(stage, updatedBookings);
+      });
+    }
   }
 
   /* =====================================================================
@@ -1260,48 +1302,60 @@ export class HostAdminController {
   }
 
   private async handleQrDecode(rawText: string) {
-    let uid = rawText.trim();
-    if (uid.startsWith('CHECKIN:')) {
-      uid = uid.replace('CHECKIN:', '');
-    }
+    const code = rawText.trim().replace(/^CHECKIN:/, '');
     await this.stopQrScan();
-    await this.processCheckinFlow(uid, 'Asistente', 'paid');
+    await this.processCheckinFlow(code, 'Asistente');
   }
 
-  private async processCheckinFlow(uid: string, name: string, payStatus: string) {
-    // 1. Validar cobro en puerta si tiene pago pendiente
-    if (payStatus === 'pending_door') {
-      const confirmedPay = await RondaDialog.confirm({
-        title: '💵 Cobro Pendiente en Puerta',
-        message: `El asistente <b>${escapeHtml(name)}</b> tiene pago pendiente.<br><br>¿Confirmas que recibiste el valor de la boleta ($45.000 COP) vía Nequi o Efectivo?`,
-        icon: '💵',
-        html: true,
-        confirmText: '✓ Pago Recibido y Permitir Ingreso',
-        cancelText: '✕ Denegar Ingreso'
+  private async processCheckinFlow(code: string, fallbackName: string) {
+    if (!this.currentEvent?.id) {
+      notifications.showLegacyToast('⚠️ No hay una noche activa para validar esta reserva.');
+      return;
+    }
+
+    try {
+      const inspection = await API.post<{ attendeeName: string; paymentStatus: 'paid' | 'pending_door' | 'unconfirmed'; alreadyCheckedIn: boolean }>('/api/check-in', {
+        action: 'inspect', eventId: this.currentEvent.id, code
       });
-      if (!confirmedPay) {
-        notifications.showLegacyToast(`❌ Ingreso cancelado para ${name}`);
+      const attendeeName = inspection.attendeeName || fallbackName;
+      if (inspection.alreadyCheckedIn) {
+        notifications.showLegacyToast('ℹ️ ' + attendeeName + ' ya tenía el ingreso registrado.');
         return;
       }
-    }
+      if (inspection.paymentStatus === 'unconfirmed') {
+        notifications.showLegacyToast('⛔ No se permite el ingreso: el pago no está confirmado.');
+        return;
+      }
 
-    // 2. Registro idempotente en el evento (mutación transacional con arrayUnion)
-    if (this.currentEvent) {
-      const eventRef = doc(db, 'events', this.currentEvent.id);
-      await updateDoc(eventRef, {
-        participants: arrayUnion(uid),
-        updatedAt: serverTimestamp()
+      let confirmDoorPayment = false;
+      if (inspection.paymentStatus === 'pending_door') {
+        confirmDoorPayment = await RondaDialog.confirm({
+          title: '💵 Cobro Pendiente en Puerta',
+          message: 'El asistente <b>' + escapeHtml(attendeeName) + '</b> tiene pago pendiente. Confirma únicamente si recibiste el valor de la boleta vía Nequi o efectivo.',
+          icon: '💵', html: true,
+          confirmText: '✓ Pago Recibido y Permitir Ingreso',
+          cancelText: '✕ Denegar Ingreso'
+        });
+        if (!confirmDoorPayment) {
+          notifications.showLegacyToast('❌ Ingreso cancelado para ' + attendeeName);
+          return;
+        }
+      }
+
+      const result = await API.post<{ success: boolean; alreadyCheckedIn?: boolean; attendeeName?: string }>('/api/check-in', {
+        action: 'checkin', eventId: this.currentEvent.id, code, confirmDoorPayment
       });
-      this.currentEvent.participants = Array.from(new Set([...(this.currentEvent.participants || []), uid]));
+      if (result.alreadyCheckedIn) {
+        notifications.showLegacyToast('ℹ️ Esta reserva ya había registrado su ingreso.');
+        return;
+      }
+      notifications.showLegacyToast('✅ Ingreso validado y registrado: ' + (result.attendeeName || attendeeName));
+      this.renderSectionContent(this.currentSection);
+    } catch (err: any) {
+      console.error('[HostAdmin] Check-in rechazado:', err);
+      notifications.showLegacyToast('⛔ No se pudo registrar el ingreso: ' + (err?.message || 'validación fallida'));
     }
-
-    // 3. Notificación de éxito
-    notifications.showLegacyToast(`✅ Ingreso registrado exitosamente: ${name}`);
-
-    // 4. Refrescar la vista actual
-    this.renderSectionContent(this.currentSection);
   }
-
   /* =====================================================================
    * PASO 7: OPERACIÓN EN VIVO (MOTOR MEM-RR V2 & ROTACIÓN DE MESAS)
    * ===================================================================== */
