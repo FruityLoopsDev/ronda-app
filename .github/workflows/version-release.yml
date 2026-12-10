@@ -46,7 +46,7 @@ jobs:
       # package-lock.json in the repository is versioned independently from
       # pnpm-lock.yaml. Do not rewrite either lockfile just to install CI deps.
       - name: Install dependencies
-        run: npm install --ignore-scripts --no-save --package-lock=false --no-audit --no-fund
+        run: npm ci
 
       - name: Run project tests
         run: npm test
