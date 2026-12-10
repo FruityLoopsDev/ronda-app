@@ -943,6 +943,23 @@ export class DatabaseInterface {
     });
   }
 
+  subscribeToUser(uid: string, callback: (user: User) => void, onError?: (err: Error) => void): Unsubscribe {
+    const db = this._getFirestore();
+    if (!db || !uid) {
+      if (onError) onError(new Error('Firestore o UID no disponible'));
+      return () => {};
+    }
+    const userRef = doc(db, 'users', uid);
+    return onSnapshot(userRef, {
+      next: (snap) => {
+        if (snap.exists()) {
+          callback({ uid: snap.id, ...snap.data() } as User);
+        }
+      },
+      error: onError
+    });
+  }
+
   async countUsers(): Promise<number> {
     try {
       const colRef = collection(this._getFirestore(), 'users');
@@ -1588,6 +1605,18 @@ export class DatabaseInterface {
   async deleteLead(leadId: string): Promise<void> {
     const docRef = doc(this._getFirestore(), 'leads', leadId);
     await deleteDoc(docRef);
+  }
+
+  // --- Acquisition Metrics ---
+  async getLeadsForAcquisition(): Promise<any> {
+    try {
+      const colRef = collection(this._getFirestore(), 'leads');
+      const q = query(colRef);
+      return await getDocs(q);
+    } catch (e) {
+      console.error("[DB] Error obteniendo leads para adquisición:", e);
+      return { docs: [] };
+    }
   }
 
   async updateLeadStatus(

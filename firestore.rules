@@ -8,16 +8,14 @@ service cloud.firestore {
     }
 
     // SuperAdmin de Emergencia: Exclusivo UID maestro o cesar@ronda.uno verificado
+    // Ya no usamos UIDs hardcodeados ni validación de email para privilegios.
+// El servidor emite custom claims con el rol verificado ('superadmin', 'admin', 'network', 'sales', 'client').
+// El frontend consume el rol del token; las reglas de Firestore validan request.auth.token.role.
     function isMasterAdmin() {
-      return isSignedIn() && (
-        request.auth.uid == 'hVX2RL2xJhRFurJJsAgdyVIaDT53' ||
-        (
-          'email_verified' in request.auth.token &&
-          request.auth.token.email_verified == true &&
-          'email' in request.auth.token &&
-          request.auth.token.email == 'cesar@ronda.uno'
-        )
-      );
+      // Fallback legacy: si el token tiene role='superadmin', Considerarlo como master admin.
+      // Esto permite migración gradual sin romper cuentas existentes que ya tienen claims en producción.
+      return isSignedIn() && 'role' in request.auth.token &&
+        request.auth.token.role == 'superadmin';
     }
 
     function userRole(uid) {

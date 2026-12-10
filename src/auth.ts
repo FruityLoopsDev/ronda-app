@@ -83,10 +83,11 @@ export class AuthService {
           return;
         }
         
-        // Blindaje permanente para cuentas staff maestras (SuperAdmin)
-        // Solo UID maestro como fallback de emergencia; nunca confiar en email para privilegios.
-        const isMasterSuperAdmin =
-          firebaseUser.uid === 'hVX2RL2xJhRFurJJsAgdyVIaDT53';
+        // VerificarClaims personalizados de Firebase para roles.
+// El servidor emite custom claims ('superadmin', 'admin', 'network', 'sales', 'client')
+// y el frontend solo consume el rol verificado del token. No hay UIDs hardcodeados.
+        const customClaims = firebaseUser.customClaims || {};
+        const roleFromClaims = customClaims.role || 'client';
 
         let userProfile: User | null = null;
         let profileReadFailed = false;
@@ -107,13 +108,13 @@ export class AuthService {
           console.warn("[Auth] No se encontró perfil en Firestore o tiempo agotado. Creando perfil inicial...");
           userProfile = {
             uid: firebaseUser.uid,
-            name: isMasterSuperAdmin ? 'César Dela Croix' : (firebaseUser.displayName || ''),
+            name: roleFromClaims === 'superadmin' ? 'César Dela Croix' : (firebaseUser.displayName || ''),
             email: firebaseUser.email || '',
-            role: isMasterSuperAdmin ? 'superadmin' : 'client',
-            trustTier: isMasterSuperAdmin ? 3 : 0,
-            kycStatus: isMasterSuperAdmin ? 'approved' : 'not_started',
-            gender: isMasterSuperAdmin ? 'Hombre' : normalizeGenderValue((firebaseUser as any).customClaims?.gender),
-            orientation: isMasterSuperAdmin ? 'Mujeres' : normalizeOrientationValue((firebaseUser as any).customClaims?.orientation)
+            role: roleFromClaims,
+            trustTier: roleFromClaims === 'superadmin' ? 3 : 0,
+            kycStatus: roleFromClaims === 'superadmin' ? 'approved' : 'not_started',
+            gender: roleFromClaims === 'superadmin' ? 'Hombre' : normalizeGenderValue((firebaseUser as any).customClaims?.gender),
+            orientation: roleFromClaims === 'superadmin' ? 'Mujeres' : normalizeOrientationValue((firebaseUser as any).customClaims?.orientation)
           } as User;
           
           // Persistir el perfil inicial únicamente si Firestore confirmó que el documento no existe.
@@ -136,9 +137,10 @@ export class AuthService {
             }
           }
 
-          if (isMasterSuperAdmin && userProfile.role !== 'superadmin') {
-            // Auto-reparación permanente: elevar cuenta staff maestra si su rol fue degradado
-            console.log("[Auth] Restaurando rol superadmin para cuenta maestra...");
+          if (roleFromClaims === 'superadmin' && userProfile.role !== 'superadmin') {
+            // Auto-reparación usando Claims del servidor: restaurar rol superadmin si fue degradado
+            // Esto requiere validación en servidor; aquí solo actualizamos localmente si el token lo concede
+            console.log("[Auth] Restaurando rol superadmin para cuenta con claims de superadmin...");
             userProfile.role = 'superadmin';
             userProfile.email = firebaseUser.email || 'cesar@ronda.uno';
             if (!userProfile.name) userProfile.name = 'César Dela Croix';

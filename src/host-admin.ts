@@ -156,7 +156,7 @@ export class HostAdminController {
       ];
     }
 
-    const isSuper = this.currentUser?.role === 'superadmin' || this.currentUser?.uid === 'hVX2RL2xJhRFurJJsAgdyVIaDT53';
+    const isSuper = this.currentUser?.role === 'superadmin' || (this.currentUser?.customClaims?.role === 'superadmin');
 
     if (isSuper) {
       this.authorizedVenues = allVenues;
@@ -1711,6 +1711,12 @@ export class HostAdminController {
         notifications.showLegacyToast(`❌ Ingreso cancelado para ${name}`);
         return;
       }
+      await updateDoc(doc(db, 'users', uid), {
+        hasTicket: true,
+        paymentPending: false,
+        paymentStatus: 'approved',
+        updatedAt: new Date().toISOString()
+      });
     }
 
     // 2. Registro idempotente en el evento (mutación transacional con arrayUnion)

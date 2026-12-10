@@ -11,6 +11,8 @@ import { KycPanel } from './panels/kyc-panel.js';
 import { TreasuryPanel } from './panels/treasury-panel.js';
 import { VenuesPanel } from './panels/venues-panel.js';
 import { WaitlistPanel } from './panels/waitlist-panel.js';
+import { AcquisitionPanel } from './panels/acquisition-panel.js';
+import { NequiPaymentsPanel } from './panels/nequi-payments-panel.js';
 import type { SuperAdminSection } from './panels/context.js';
 
 // El shell solo conoce identificadores de sección: cada módulo los declara en
@@ -42,6 +44,10 @@ export class SuperAdminController {
   private readonly treasury = new TreasuryPanel({ navigate: (section) => void this.switchSection(section) });
   private readonly venues = new VenuesPanel();
   private readonly waitlist = new WaitlistPanel();
+  private readonly acquisition = new AcquisitionPanel();
+  private readonly payments = new NequiPaymentsPanel();
+  private unsubBookings: Array<() => void> = [];
+  private unsubPaymentsBadge: (() => void) | null = null;
 
   // --- T-8.2: Tokens de inversión Pista Privada FFF ---
   private tokens: InvestToken[] = [];
@@ -53,8 +59,27 @@ export class SuperAdminController {
     console.log('[SuperAdminController] Inicializando Super Admin Global...');
     this.currentUser = user || Auth.currentUser;
     this.setupShellNavigation();
+    this.startGlobalPaymentsBadgeSync();
     renderRondaFooter();
     await this.switchSection('summary');
+  }
+
+  private startGlobalPaymentsBadgeSync() {
+    if (this.unsubPaymentsBadge) {
+      this.unsubPaymentsBadge();
+      this.unsubPaymentsBadge = null;
+    }
+    this.unsubPaymentsBadge = DB.subscribeToPaymentReviews(
+      (reviews) => {
+        const pendingCount = reviews.filter((r) => r.status === 'pending').length;
+        const badge = document.getElementById('sa-nav-payments-badge');
+        if (badge) {
+          badge.textContent = String(pendingCount);
+          badge.style.display = pendingCount > 0 ? 'inline-flex' : 'none';
+        }
+      },
+      (err) => console.warn('[SuperAdmin] No se pudo sincronizar badge de pagos:', err)
+    );
   }
 
   // Configura navegación lateral, menú móvil, selector de portal y logout único
@@ -131,6 +156,13 @@ export class SuperAdminController {
   public async switchSection(section: AdminSection): Promise<void> {
     if (this.currentSection === 'waitlist' && section !== 'waitlist') {
       this.waitlist.destroy();
+    }
+    if (this.currentSection === 'payments' && section !== 'payments') {
+      this.payments.destroy();
+    }
+    if (this.currentSection === 'bookings' && section !== 'bookings') {
+      this.unsubBookings.forEach((u) => u());
+      this.unsubBookings = [];
     }
     this.currentSection = section;
 
@@ -337,6 +369,38 @@ export class SuperAdminController {
           </span>
         `;
         break;
+
+      case 'acquisition':
+        titleEl.textContent = 'Dashboard de Adquisición';
+        subtitleEl.textContent = 'Métricas reales del funnel de fundadores: leads, conversión, pagos y rendimiento por embajador.';
+        actionsEl.innerHTML = `
+          <button class="btn ambar" id="sa-acq-refresh" style="font-size: 11.5px; padding: 8px 16px; font-weight: 700;">
+            ↻ Actualizar Métricas
+          </button>
+        `;
+        filtersEl.innerHTML = `
+          <span style="font-size: 10.5px; color: var(--luz); font-family: var(--font-mono); background: rgba(240,168,48,0.1); border: 1px solid rgba(240,168,48,0.3); padding: 4px 10px; border-radius: 999px;">
+            ● Datos en tiempo real desde Firestore
+          </span>
+        `;
+        document.getElementById('sa-acq-refresh')?.addEventListener('click', () => void this.acquisition.refresh());
+        break;
+
+      case 'payments':
+        titleEl.textContent = 'Historial y Verificación de Pagos';
+        subtitleEl.textContent = 'Auditoría en tiempo real de comprobantes Nequi, aprobaciones, rechazos y recaudo histórico.';
+        actionsEl.innerHTML = `
+          <button class="btn ambar" id="sa-payments-refresh" style="font-size: 11.5px; padding: 8px 16px; font-weight: 700;">
+            ↻ Actualizar
+          </button>
+        `;
+        filtersEl.innerHTML = `
+          <span id="sa-payments-live-badge" style="font-size: 11px; color: #79D3AC; font-family: var(--font-mono);">
+            ● Sincronizando en tiempo real…
+          </span>
+        `;
+        document.getElementById('sa-payments-refresh')?.addEventListener('click', () => void this.payments.refresh());
+        break;
     }
   }
 
@@ -376,6 +440,12 @@ export class SuperAdminController {
         break;
       case 'treasury':
         await this.treasury.render(stage);
+        break;
+      case 'acquisition':
+        await this.acquisition.render(stage);
+        break;
+      case 'payments':
+        await this.payments.render(stage);
         break;
     }
   }
@@ -1289,16 +1359,63 @@ export class SuperAdminController {
 
   // --- SECCIÓN 4: RESERVAS Y ASISTENTES ---
   private async renderBookingsSection(stage: HTMLElement) {
+    this.unsubBookings.forEach((u) => u());
+    this.unsubBookings = [];
+
     const events = await DB.getAllEvents();
-    const bookingLists = await Promise.all(events.map(ev => DB.getBookingsForEvent(ev.id)));
-    const allBookings: { user: User; reservation: Reservation }[] = bookingLists.flat();
+    const bookingsByEvent = new Map<string, { user: User; reservation: Reservation }[]>();
+
+    const renderRows = () => {
+      const allBookings = Array.from(bookingsByEvent.values()).flat();
+      const titleEl = document.getElementById('sa-bookings-count-title');
+      if (titleEl) titleEl.textContent = `Monitor de Asistentes & Check-in (${allBookings.length})`;
+
+      const tbody = document.getElementById('sa-bookings-table-body');
+      if (!tbody) return;
+
+      tbody.innerHTML = allBookings.length === 0 ? `
+        <tr>
+          <td colspan="6" style="padding:36px; text-align:center; color:var(--humo);">
+            <span style="font-size:24px; display:block; margin-bottom:6px;">🎟️</span>
+            No hay reservas confirmadas registradas en el sistema aún.
+          </td>
+        </tr>
+      ` : allBookings.map(b => `
+        <tr style="border-bottom:1px solid rgba(243,237,226,0.06);">
+          <td style="padding:14px 16px;">
+            <div style="display:flex; align-items:center; gap:10px;">
+              <div style="width:32px; height:32px; border-radius:50%; background:var(--barra-alta); border:1px solid var(--luz); display:flex; align-items:center; justify-content:center; font-size:12px; color:var(--luz); font-weight:700;">${escapeHtml(b.user.name || 'I')[0].toUpperCase()}</div>
+              <div>
+                <b style="color:var(--papel); font-size:13px; display:block;">${escapeHtml(b.user.name || 'Invitado RONDA')}</b>
+                <span style="font-size:10.5px; color:var(--humo); font-family:var(--font-mono);">${escapeHtml(b.user.email || 'Confidencial')}</span>
+              </div>
+            </div>
+          </td>
+          <td style="padding:14px 16px; font-family:var(--font-mono); font-size:11.5px; color:var(--papel);">
+            ${escapeHtml(b.user.phoneNumber || 'N/A')}
+          </td>
+          <td style="padding:14px 16px; font-size:12px; color:var(--papel);">
+            ${escapeHtml(b.reservation.venueName)} · ${escapeHtml(b.reservation.dayDate)}
+          </td>
+          <td style="padding:14px 16px;">
+            <span style="font-size:10.5px; font-family:var(--font-mono); color:${b.user.paymentPending ? '#f0a830' : '#79D3AC'}; background:rgba(${b.user.paymentPending ? '240,168,48' : '121,211,172'},0.1); padding:2px 8px; border-radius:999px;">${b.user.paymentPending ? '⏳ Comprobante Nequi por verificar · Ref: ' + escapeHtml(b.user.paymentReference || '-') : b.user.hasTicket ? '✅ Pagado (' + escapeHtml(b.user.paymentMethod || 'nequi') + ')' : '⚠️ Sin pago'}</span>
+          </td>
+          <td style="padding:14px 16px;">
+            <span style="font-size:10.5px; font-family:var(--font-mono); color:var(--luz); background:rgba(240,168,48,0.1); padding:2px 8px; border-radius:999px;">🛡️ Tier ${b.user.trustTier || 1}</span>
+          </td>
+          <td style="padding:14px 16px; text-align:right;">
+            <span style="font-size:10.5px; font-family:var(--font-mono); color:${b.user.checkedIn ? '#79D3AC' : 'var(--humo)'};">${b.user.checkedIn ? '✅ En Sala' : '⏳ Esperando'}</span>
+          </td>
+        </tr>
+      `).join('');
+    };
 
     stage.innerHTML = `
       <div style="display:flex; flex-direction:column; gap:20px;">
         <div style="background:rgba(20,15,26,0.8); border:1px solid var(--linea); border-radius:16px; overflow:hidden;">
           <div style="padding:16px 20px; border-bottom:1px solid var(--linea); display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
-            <h4 style="font-family:var(--font-display); font-size:16px; color:var(--papel); margin:0;">Monitor de Asistentes & Check-in (${allBookings.length})</h4>
-            <span style="font-size:11px; color:var(--humo); font-family:var(--font-mono);">Sincronización en tiempo real</span>
+            <h4 id="sa-bookings-count-title" style="font-family:var(--font-display); font-size:16px; color:var(--papel); margin:0;">Monitor de Asistentes & Check-in (0)</h4>
+            <span style="font-size:11px; color:#79D3AC; font-family:var(--font-mono);">● Sincronización en tiempo real</span>
           </div>
           <div style="overflow-x:auto;">
             <table style="width:100%; border-collapse:collapse; text-align:left;">
@@ -1313,47 +1430,29 @@ export class SuperAdminController {
                 </tr>
               </thead>
               <tbody id="sa-bookings-table-body">
-                ${allBookings.length === 0 ? `
-                  <tr>
-                    <td colspan="6" style="padding:36px; text-align:center; color:var(--humo);">
-                      <span style="font-size:24px; display:block; margin-bottom:6px;">🎟️</span>
-                      No hay reservas confirmadas registradas en el sistema aún.
-                    </td>
-                  </tr>
-                ` : allBookings.map(b => `
-                  <tr style="border-bottom:1px solid rgba(243,237,226,0.06);">
-                    <td style="padding:14px 16px;">
-                      <div style="display:flex; align-items:center; gap:10px;">
-                        <div style="width:32px; height:32px; border-radius:50%; background:var(--barra-alta); border:1px solid var(--luz); display:flex; align-items:center; justify-content:center; font-size:12px; color:var(--luz); font-weight:700;">${escapeHtml(b.user.name || 'I')[0].toUpperCase()}</div>
-                        <div>
-                          <b style="color:var(--papel); font-size:13px; display:block;">${escapeHtml(b.user.name || 'Invitado RONDA')}</b>
-                          <span style="font-size:10.5px; color:var(--humo); font-family:var(--font-mono);">${escapeHtml(b.user.email || 'Confidencial')}</span>
-                        </div>
-                      </div>
-                    </td>
-                    <td style="padding:14px 16px; font-family:var(--font-mono); font-size:11.5px; color:var(--papel);">
-                      ${escapeHtml(b.user.phoneNumber || 'N/A')}
-                    </td>
-                    <td style="padding:14px 16px; font-size:12px; color:var(--papel);">
-                      ${escapeHtml(b.reservation.venueName)} · ${escapeHtml(b.reservation.dayDate)}
-                    </td>
-                    <td style="padding:14px 16px;">
-                      <span style="font-size:10.5px; font-family:var(--font-mono); color:${b.user.paymentPending ? '#f0a830' : '#79D3AC'}; background:rgba(${b.user.paymentPending ? '240,168,48' : '121,211,172'},0.1); padding:2px 8px; border-radius:999px;">${b.user.paymentPending ? '⏳ Comprobante Nequi por verificar · Ref: ' + escapeHtml(b.user.paymentReference || '-') : b.user.hasTicket ? '✅ Pagado (' + escapeHtml(b.user.paymentMethod || 'nequi') + ')' : '⚠️ Sin pago'}</span>
-                    </td>
-                    <td style="padding:14px 16px;">
-                      <span style="font-size:10.5px; font-family:var(--font-mono); color:var(--luz); background:rgba(240,168,48,0.1); padding:2px 8px; border-radius:999px;">🛡️ Tier ${b.user.trustTier || 1}</span>
-                    </td>
-                    <td style="padding:14px 16px; text-align:right;">
-                      <span style="font-size:10.5px; font-family:var(--font-mono); color:${b.user.checkedIn ? '#79D3AC' : 'var(--humo)'};">${b.user.checkedIn ? '✅ En Sala' : '⏳ Esperando'}</span>
-                    </td>
-                  </tr>
-                `).join('')}
+                <tr>
+                  <td colspan="6" style="padding:36px; text-align:center; color:var(--humo);">
+                    ⏳ Conectando reservas en tiempo real…
+                  </td>
+                </tr>
               </tbody>
             </table>
           </div>
         </div>
       </div>
     `;
+
+    events.forEach((ev) => {
+      const unsub = DB.subscribeToBookings(ev.id, (bookings) => {
+        bookingsByEvent.set(ev.id, bookings);
+        renderRows();
+      });
+      this.unsubBookings.push(unsub);
+    });
+
+    if (events.length === 0) {
+      renderRows();
+    }
 
     document.getElementById('sa-btn-export-bookings')?.addEventListener('click', () => {
       alert('Generando archivo CSV para personal en puerta...');

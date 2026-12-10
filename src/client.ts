@@ -73,6 +73,8 @@ class ClientAppService {
   selectedDrink: DrinkOption | null = null;
   unsubscribe: any = null;
   unsubscribeLive: any = null;
+  unsubscribeUser: (() => void) | null = null;
+  private subscribedUserUid: string | null = null;
   timerInterval: any = null;
   countdownInterval: any = null;
   chatMessages: { id: string; sender: 'me' | 'partner'; text: string; time: string; timestamp: number }[] = [];
@@ -91,6 +93,9 @@ class ClientAppService {
 
   constructor() {
     addEventListener('auth:login', (e: any) => {
+      if (e.detail?.uid) {
+        this.subscribeToCurrentUser(e.detail);
+      }
       if (e.detail.role === 'client') {
         this.initClientDashboard(e.detail);
       }
@@ -99,6 +104,11 @@ class ClientAppService {
     addEventListener('auth:logout', () => {
       if (this.unsubscribe) this.unsubscribe();
       if (this.unsubscribeLive) this.unsubscribeLive();
+      if (this.unsubscribeUser) {
+        this.unsubscribeUser();
+        this.unsubscribeUser = null;
+        this.subscribedUserUid = null;
+      }
       this.stopTimer();
       this.stopCountdown();
       this.selectedEvent = null;
@@ -579,8 +589,53 @@ class ClientAppService {
     });
   }
 
+  subscribeToCurrentUser(user: any) {
+    const uid = user?.uid;
+    if (!uid) return;
+    if (this.subscribedUserUid === uid && this.unsubscribeUser) return;
+
+    if (this.unsubscribeUser) {
+      this.unsubscribeUser();
+      this.unsubscribeUser = null;
+    }
+
+    this.subscribedUserUid = uid;
+    this.unsubscribeUser = DB.subscribeToUser(uid, (freshUser) => {
+      const prev = Auth.currentUser;
+      const wasPending = Boolean(prev?.paymentPending);
+      const isNowApproved = !freshUser.paymentPending && Boolean(freshUser.hasTicket) && freshUser.paymentStatus === 'approved';
+      const isNowRejected = !freshUser.paymentPending && freshUser.paymentStatus === 'rejected';
+
+      if (Auth.currentUser && Auth.currentUser.uid === uid) {
+        Object.assign(Auth.currentUser, freshUser);
+      } else {
+        Auth.currentUser = freshUser;
+      }
+
+      if (wasPending && isNowApproved) {
+        this.showToast('✅ ¡Tu pago Nequi fue aprobado! Tu cupo está confirmado.');
+      } else if (wasPending && isNowRejected) {
+        const reason = freshUser.paymentRejectionReason ? ` (${freshUser.paymentRejectionReason})` : '';
+        this.showToast(`⚠️ Tu comprobante Nequi fue rechazado${reason}. Reenvía tu comprobante.`);
+      }
+
+      this.renderOnboardingPassport(Auth.currentUser);
+      this.renderDiscoveryFeed();
+
+      const clientView = document.getElementById('view-client');
+      if (clientView?.classList.contains('on')) {
+        this.renderClientView();
+      }
+
+      window.dispatchEvent(new CustomEvent('user:updated', { detail: Auth.currentUser }));
+    }, (err) => {
+      console.warn('[Client] Error en suscripción en tiempo real del usuario:', err);
+    });
+  }
+
   async initClientDashboard(user: any) {
     console.log("Iniciando Dashboard Cliente...", user);
+    this.subscribeToCurrentUser(user);
     
     if (user.postEventState || user.activeReservation || user.activeEventId) {
       this.renderClientView();
@@ -673,6 +728,9 @@ class ClientAppService {
     }
 
     const hasActiveBooking = Boolean(user?.activeReservation);
+    if (user?.uid) {
+      this.subscribeToCurrentUser(user);
+    }
     const paymentPending = Boolean(user?.paymentPending && !user?.hasTicket);
 
     if (paymentPending && user?.paymentReference) {

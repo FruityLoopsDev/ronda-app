@@ -17,7 +17,9 @@ export type SuperAdminSection =
   | 'metrics'
   | 'settings'
   | 'kyc'
-  | 'treasury';
+  | 'treasury'
+  | 'payments'
+  | 'acquisition';
 
 export interface PanelContext {
   /** Saltar a otra sección del panel (el shell re-renderiza cabecera y cuerpo). */

@@ -116,14 +116,18 @@ export function setupIndependentPortal(
       return;
     }
 
-    // Comprobar criterios de acceso / roles permitidos con soporte maestro (fallback de emergencia por UID maestro únicamente)
-    const isMasterSuperAdmin = user.uid === 'hVX2RL2xJhRFurJJsAgdyVIaDT53';
-    const effectiveRole = (isMasterSuperAdmin ? 'superadmin' : user.role) as UserRole;
-    if (isMasterSuperAdmin && user.role !== 'superadmin') {
+    // Comprobar criterios de acceso / roles permitidos usando claims personalizados de Firebase.
+// El servidor emite custom claims con el rol verificado; el frontend solo consume ese rol.
+    const customClaims = user.customClaims || {};
+    const roleFromClaims = customClaims.role || user.role || 'client';
+    const effectiveRole = roleFromClaims as UserRole;
+
+    // Si el token del servidor concede superadmin, asegurarnos de que el rol local sea consistente
+    if (roleFromClaims === 'superadmin' && user.role !== 'superadmin') {
       user.role = 'superadmin';
     }
 
-    const hasAccess = config.allowedRoles.includes(effectiveRole) || (isMasterSuperAdmin && config.allowedRoles.includes('superadmin'));
+    const hasAccess = config.allowedRoles.includes(effectiveRole) || (roleFromClaims === 'superadmin' && config.allowedRoles.includes('superadmin'));
 
     if (!hasAccess) {
       console.warn(`[PortalAuth] Acceso denegado: Usuario ${user.email} con rol ${user.role} no tiene acceso a ${config.id}`);
@@ -414,7 +418,9 @@ function injectPortalHeaderBar(config: PortalConfig, user: User) {
 
   // Si es superadmin, dar acceso a saltar entre paneles
   const currentId = config.id as string;
-  const isSuper = user.role === 'superadmin' || user.uid === 'hVX2RL2xJhRFurJJsAgdyVIaDT53';
+  const customClaims = user.customClaims || {};
+  const roleFromClaims = customClaims.role || user.role || 'client';
+  const isSuper = roleFromClaims === 'superadmin';
   const switcherHtml = isSuper ? `
     <select id="portal-quick-switch" style="background: rgba(243,237,226,0.06); border: 1px solid var(--linea); color: var(--papel); padding: 5px 10px; border-radius: 8px; font-size: 11px; font-family: var(--font-mono); outline: none; cursor: pointer;">
       <option value="/superadmin.html" ${currentId === 'superadmin' ? 'selected' : ''}>👑 SuperAdmin</option>
