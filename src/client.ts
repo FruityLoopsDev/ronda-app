@@ -923,7 +923,8 @@ class ClientAppService {
           amountCop,
           reference: res.reference,
           proofImage: res.proofImageBase64,
-          activeReservation: user.activeReservation ?? null
+          activeReservation: user.activeReservation ?? null,
+          ocrSummary: res.ocrSummary
         });
         user.paymentReviewId = review.reviewId;
         user.paymentReference = res.reference;

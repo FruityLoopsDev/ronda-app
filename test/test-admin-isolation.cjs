@@ -10,7 +10,7 @@ console.log(" RONDA /admin — SUITE DE PRUEBAS DE AISLAMIENTO Y AUTORIZACIÓN P
 console.log("================================================================================\n");
 
 // --- 1. Simulación de la regla helper isVenueStaff(venueId) de firestore.rules ---
-function evaluateIsVenueStaff(auth, userDoc, targetVenueId) {
+function evaluateIsVenueStaff(auth, userDoc, targetVenueId, venues = {}) {
   if (!auth) return false;
   const isSuperAdmin = userDoc && userDoc.role === 'superadmin';
   if (isSuperAdmin) return true;
@@ -21,7 +21,8 @@ function evaluateIsVenueStaff(auth, userDoc, targetVenueId) {
   const directVenue = userDoc.venueId || '';
   const venueList = Array.isArray(userDoc.venueIds) ? userDoc.venueIds : [];
 
-  return directVenue === targetVenueId || venueList.includes(targetVenueId);
+  const staffUids = venues[targetVenueId]?.staffUids || [];
+  return directVenue === targetVenueId || venueList.includes(targetVenueId) || staffUids.includes(auth.uid);
 }
 
 // CASO 1: SuperAdmin accede a cualquier local
@@ -81,6 +82,21 @@ assert.strictEqual(
   "Anfitrión multi-sede es bloqueado en locales no autorizados"
 );
 console.log("✓ Prueba 3 superada: Matriz multi-sede respeta whitelist estricta.");
+
+// CASO 4: Cuenta anfitrión vinculada al local mediante venues/{id}.staffUids
+const linkedHost = { uid: 'linked-host-01', role: 'admin' };
+const linkedVenues = { caronte: { staffUids: [linkedHost.uid] } };
+assert.strictEqual(
+  evaluateIsVenueStaff({ uid: linkedHost.uid }, linkedHost, 'caronte', linkedVenues),
+  true,
+  "Una cuenta anfitrión listada en staffUids debe acceder al local vinculado"
+);
+assert.strictEqual(
+  evaluateIsVenueStaff({ uid: 'other-host' }, { uid: 'other-host', role: 'admin' }, 'caronte', linkedVenues),
+  false,
+  "Una cuenta anfitrión no listada en staffUids no debe acceder al local"
+);
+console.log("✓ Prueba 4 superada: La lista staffUids vincula únicamente cuentas anfitrión autorizadas.");
 
 // --- 2. Validación de Inmutabilidad de Campos Fiscales y Contractuales en Venues ---
 function validateVenueUpdatePermitted(userDoc, targetVenueId, originalVenue, updatedVenue) {
@@ -147,7 +163,7 @@ assert.strictEqual(
   false,
   "Anfitrión NO puede auto-alterar precio del paquete de barra"
 );
-console.log("✓ Prueba 4 superada: Blindaje fiscal y contractual de venues verificado.");
+console.log("✓ Prueba 5 superada: Blindaje fiscal y contractual de venues verificado.");
 
 // --- 3. Prevención de Auto-Elevación de Privilegios en User Document ---
 function validateUserUpdateByAdmin(adminDoc, targetUserOriginal, targetUserUpdated) {
@@ -207,7 +223,7 @@ assert.strictEqual(
   false,
   "Anfitrión NO puede auto-asignarse a otro local"
 );
-console.log("✓ Prueba 5 superada: Intento de auto-elevación o reasignación de local estrictamente bloqueado.");
+console.log("✓ Prueba 6 superada: Intento de auto-elevación o reasignación de local estrictamente bloqueado.");
 
 // --- 4. Pruebas de Eventos y Salas ---
 function validateEventOperation(userDoc, eventDoc) {
@@ -221,7 +237,7 @@ const eventSalto = { id: 'evt-salto-1', venueId: 'salto-del-angel', status: 'wai
 
 assert.strictEqual(validateEventOperation(hostCaronte, eventCaronte), true, "Anfitrión opera evento de su local");
 assert.strictEqual(validateEventOperation(hostCaronte, eventSalto), false, "Anfitrión NO puede operar evento de local ajeno");
-console.log("✓ Prueba 6 superada: Operación en sala aislada por venueId.");
+console.log("✓ Prueba 7 superada: Operación en sala aislada por venueId.");
 
 console.log("\n================================================================================");
 console.log(" ✅ TODAS LAS PRUEBAS DE AISLAMIENTO POR LOCAL (PASO 3) PASARON CON ÉXITO");

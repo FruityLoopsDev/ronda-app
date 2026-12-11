@@ -1,4 +1,5 @@
-import { DB, User, RondaEvent, Venue, NightClosing, BenefitRedemption } from './db.js';
+import { DB, User, RondaEvent, Venue, NightClosing, BenefitRedemption, Reservation } from './db.js';
+import type { Unsubscribe } from 'firebase/firestore';
 import { Auth } from './auth.js';
 import { RondaDialog, promptCancelEventReason } from './dialog.js';
 import notifications from './notifications.js';
@@ -69,7 +70,14 @@ export class HostAdminController {
   // Estado del escáner QR
   private qrScanner: any = null;
   private qrScanning: boolean = false;
-  private bookingsUnsubscribe: any = null;
+  private unsubs: Unsubscribe[] = [];
+  private bookingsUnsubscribe: Unsubscribe | null = null;
+  private bookingEventId: string | null = null;
+  private venueEvents: RondaEvent[] = [];
+  private activeBookings: { user: User; reservation: Reservation }[] = [];
+  private venueClosings: NightClosing[] = [];
+  private venueRedemptions: BenefitRedemption[] = [];
+  private venueStaff: User[] = [];
 
   // --- FASE 21: Caja / Cierre de Noche ---
   private readonly DRINK_UNIT_PRICE_COP = 25000; // precio unitario por copa incluida (COP)
@@ -107,6 +115,7 @@ export class HostAdminController {
 
     // 3. Inicializar navegación y sincronización de rutas por hash
     this.setupNavigation();
+    this.startVenueSubscriptions();
 
     // 4. Cargar sección activa inicial
     const initialSection = this.getSectionFromHash();
@@ -118,107 +127,211 @@ export class HostAdminController {
    * Si es SuperAdmin, tiene acceso a todos los locales.
    */
   private async resolveAuthorizedVenues() {
-    let allVenues = await DB.getVenues();
-    if (!allVenues || allVenues.length === 0) {
-      allVenues = [
-        {
-          id: 'caronte',
-          name: 'CARONTE Cocktail Bar',
-          address: 'Calle 69A # 4-15, Zona G',
-          zone: 'Zona G, Bogotá',
-          lat: 4.6532,
-          lng: -74.0558,
-          status: 'active',
-          tablesCount: 14,
-          description: 'Bar de coctelería de autor y atmósfera íntima para citas de alto nivel.'
-        },
-        {
-          id: 'salto-del-angel',
-          name: 'Salto del Ángel',
-          address: 'Carrera 13 # 93A-45',
-          zone: 'Parque de la 93, Bogotá',
-          lat: 4.6781,
-          lng: -74.0512,
-          status: 'active',
-          tablesCount: 16,
-          description: 'Espacio contemporáneo con terraza climatizada en el corazón de la 93.'
-        },
-        {
-          id: 'huerta-cocteleria',
-          name: 'Huerta Coctelería Artesanal',
-          address: 'Calle 69A # 10-15',
-          zone: 'Quinta Camacho, Bogotá',
-          lat: 4.6548,
-          lng: -74.0592,
-          status: 'active',
-          tablesCount: 12,
-          description: 'Coctelería botánica y sustentable con huerto propio.'
-        }
-      ];
-    }
+    const allVenues = await DB.getVenues();
 
     const isSuper = this.currentUser?.role === 'superadmin' || (this.currentUser?.customClaims?.role === 'superadmin');
 
     if (isSuper) {
       this.authorizedVenues = allVenues;
     } else {
-      const directVenueId = this.currentUser?.venueId || 'caronte';
-      const venueIdsList = this.currentUser?.venueIds || [directVenueId];
-      this.authorizedVenues = allVenues.filter(v => venueIdsList.includes(v.id) || v.id === directVenueId);
-      if (this.authorizedVenues.length === 0) {
-        this.authorizedVenues = [allVenues[0]];
-      }
+      const venueIdsList = [
+        ...(this.currentUser?.venueIds || []),
+        ...(this.currentUser?.venueId ? [this.currentUser.venueId] : [])
+      ];
+      this.authorizedVenues = allVenues.filter(v => venueIdsList.includes(v.id));
     }
 
     // Seleccionar el local activo por defecto
     const savedVenueId = sessionStorage.getItem('ronda_host_active_venue');
     const match = this.authorizedVenues.find(v => v.id === savedVenueId);
-    this.activeVenue = match || this.authorizedVenues[0];
+    this.activeVenue = match || this.authorizedVenues[0] || null;
 
-    // Cargar el evento activo para este venue
-    await this.loadActiveEvent();
   }
 
-  private async loadActiveEvent() {
-    if (!this.activeVenue) return;
-    // Cargar eventos reales para este venue desde Firestore
-    const events = await DB.getEventsForVenue(this.activeVenue.id);
-    // Priorizar evento 'in_progress' o el próximo evento futuro/vigente
-    let realEvent: RondaEvent | null = null;
-    for (const e of events) {
-      // Excluir eventos legado con ID terminado en -mar-25
-      if (e.id.endsWith('-mar-25')) continue;
-      // Priorizar evento en progreso
-      if (e.status === 'in_progress') {
-        realEvent = e;
-        break;
-      }
-      // Seleccionar próximo evento futuro (comparar fechas)
-      if (!realEvent && e.dayDate) {
-        const eventDay = this.extractDayFromDayDate(e.dayDate);
-        const todayDay = this.getTodayDayNumber();
-        if (eventDay >= todayDay) {
-          // Elegir el de menor día número (próximo en tiempo)
-          if (!realEvent || eventDay < this.extractDayFromDayDate(realEvent.dayDate)) {
-            realEvent = e;
-          }
-        }
-      }
+  private clearSubscriptions() {
+    this.unsubs.forEach(unsubscribe => unsubscribe());
+    this.unsubs = [];
+    this.bookingsUnsubscribe?.();
+    this.bookingsUnsubscribe = null;
+    this.bookingEventId = null;
+  }
+
+  private startVenueSubscriptions() {
+    const venue = this.activeVenue;
+    if (!venue) {
+      this.updateNightIndicator();
+      return;
     }
-    // Si no hay eventos reales, dejar en null (no crear documentos fantasma)
-    this.currentEvent = realEvent || null;
+
+    this.unsubs.push(DB.subscribeToVenue(venue.id, (updatedVenue) => {
+      if (this.activeVenue?.id !== venue.id) return;
+      if (!updatedVenue) {
+        this.clearSubscriptions();
+        this.activeVenue = null;
+        this.currentEvent = null;
+        this.venueEvents = [];
+        this.activeBookings = [];
+        this.venueClosings = [];
+        this.venueRedemptions = [];
+        this.venueStaff = [];
+        this.updateVenueHeader();
+        this.updateNightIndicator();
+        this.renderActiveSectionPreservingInput();
+        return;
+      }
+      this.activeVenue = updatedVenue;
+      this.authorizedVenues = this.authorizedVenues.map(item => item.id === updatedVenue.id ? updatedVenue : item);
+      void this.loadVenueStaff(updatedVenue);
+      this.updateVenueHeader();
+      this.renderActiveSectionPreservingInput();
+    }));
+
+    this.unsubs.push(DB.subscribeToEventsForVenue(venue.id, (events) => {
+      if (this.activeVenue?.id !== venue.id) return;
+      this.venueEvents = events;
+      const nextEvent = this.selectCurrentEvent(events);
+      const previousEventId = this.currentEvent?.id || null;
+      this.currentEvent = nextEvent;
+      this.updateNightIndicator();
+      if (previousEventId !== (nextEvent?.id || null)) {
+        this.subscribeToCurrentBookings();
+      }
+      this.renderActiveSectionPreservingInput();
+    }));
+
+    this.unsubs.push(DB.subscribeToClosingsForVenue(venue.id, (closings) => {
+      if (this.activeVenue?.id !== venue.id) return;
+      this.venueClosings = closings;
+      this.renderActiveSectionPreservingInput();
+    }));
+
+    this.unsubs.push(DB.subscribeToBenefitRedemptions(venue.id, (redemptions) => {
+      if (this.activeVenue?.id !== venue.id) return;
+      this.venueRedemptions = redemptions;
+      this.renderActiveSectionPreservingInput();
+    }));
+
   }
 
-  /** Extrae el número de día de un string 'Martes 25 · 20:00 - 21:45' */
-  private extractDayFromDayDate(dayDate: string): number {
-    const match = dayDate.match(/(\d+)/);
-    return match ? parseInt(match[1], 10) : 0;
+  private selectCurrentEvent(events: RondaEvent[]): RondaEvent | null {
+    const eligible = events.filter(event =>
+      !event.id.endsWith('-mar-25') &&
+      ['in_progress', 'waiting', 'active', 'upcoming'].includes(event.status)
+    );
+    eligible.sort((a, b) => {
+      const priority = (status: string) => status === 'in_progress' ? 0 : 1;
+      const priorityDiff = priority(a.status) - priority(b.status);
+      if (priorityDiff) return priorityDiff;
+      const dateA = this.getEventTimestamp(a);
+      const dateB = this.getEventTimestamp(b);
+      if (Number.isFinite(dateA) && Number.isFinite(dateB)) return dateA - dateB;
+      if (Number.isFinite(dateA)) return -1;
+      if (Number.isFinite(dateB)) return 1;
+      return (a.dayDate || '').localeCompare(b.dayDate || '');
+    });
+    return eligible[0] || null;
   }
 
-  /** Obtiene el número de día de hoy en America/Bogota */
-  private getTodayDayNumber(): number {
-    const now = new Date(); // Usa la zona del cliente (Bogotá time en producción)
-    return now.getDate();
+  private getEventTimestamp(event: RondaEvent): number {
+    const closing = this.venueClosings.find(item => item.eventId === event.id);
+    const closingTime = closing?.closedAt ? Date.parse(closing.closedAt) : Number.NaN;
+    if (Number.isFinite(closingTime)) return closingTime;
+
+    const parsedDate = event.dayDate ? Date.parse(event.dayDate) : Number.NaN;
+    if (Number.isFinite(parsedDate)) return parsedDate;
+
+    const match = event.dayDate?.match(/\b(\d{1,2})\s+de\s+([a-záéíóúñ]+)/i);
+    if (!match) return Number.NaN;
+    const monthNames = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+    const normalizedMonth = match[2].normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+    const month = monthNames.indexOf(normalizedMonth);
+    if (month < 0) return Number.NaN;
+    const now = new Date();
+    let timestamp = new Date(now.getFullYear(), month, Number(match[1])).getTime();
+    if (timestamp < now.getTime() - 180 * 24 * 60 * 60 * 1000) {
+      timestamp = new Date(now.getFullYear() + 1, month, Number(match[1])).getTime();
+    }
+    return timestamp;
+  }
+
+  private subscribeToCurrentBookings() {
+    this.bookingsUnsubscribe?.();
+    this.bookingsUnsubscribe = null;
+    this.bookingEventId = this.currentEvent?.id || null;
+    this.activeBookings = [];
+    if (!this.bookingEventId) return;
+
+    const eventId = this.bookingEventId;
+    this.bookingsUnsubscribe = DB.subscribeToBookings(eventId, (bookings) => {
+      if (this.bookingEventId !== eventId) return;
+      this.activeBookings = bookings;
+      this.renderActiveSectionPreservingInput();
+    });
+  }
+
+  private async loadVenueStaff(venue: Venue) {
+    const staffUids = [...new Set(venue.staffUids || [])];
+    try {
+      const members = await Promise.all(staffUids.map(uid => DB.getUser(uid)));
+      if (this.activeVenue?.id !== venue.id) return;
+      this.venueStaff = members.filter((member): member is User => member !== null);
+      if (this.currentSection === 'team') this.renderActiveSectionPreservingInput();
+    } catch (error) {
+      console.error(`[HostAdmin] No se pudo cargar el equipo de ${venue.id}:`, error);
+    }
+  }
+
+  private updateNightIndicator() {
+    const indicator = document.getElementById('host-night-indicator');
+    if (!indicator) return;
+    const event = this.currentEvent;
+    indicator.textContent = event
+      ? `${event.status === 'in_progress' ? 'EN VIVO' : 'PRÓXIMA'} · ${event.dayDate || event.name || 'Fecha por confirmar'}`
+      : 'Sin noche programada';
+  }
+
+  private updateVenueHeader() {
+    const badge = document.getElementById('host-header-badge');
+    const venueLabel = this.activeVenue?.name || 'Sin local asignado';
+    const group = HOST_SECTIONS.find(section => section.id === this.currentSection)?.group.toUpperCase() || 'SALA';
+    if (badge) badge.textContent = `${venueLabel} · ${group}`;
+    const name = document.getElementById('host-active-venue-name');
+    const zone = document.getElementById('host-active-venue-zone');
+    if (name) name.textContent = venueLabel;
+    if (zone) zone.textContent = this.activeVenue?.zone || 'Zona no registrada';
+    const dropdown = document.getElementById('host-venue-dropdown') as HTMLSelectElement | null;
+    const option = dropdown?.selectedOptions[0];
+    if (option && this.activeVenue) option.textContent = `${this.activeVenue.name} (${this.activeVenue.zone || ''})`;
+  }
+
+  private renderActiveSectionPreservingInput() {
+    const stage = document.getElementById('host-stage');
+    if (!stage) return;
+    const active = document.activeElement;
+    const focusedControl = active instanceof HTMLInputElement || active instanceof HTMLTextAreaElement || active instanceof HTMLSelectElement
+      ? active
+      : null;
+    const focusedId = focusedControl?.id;
+    const values = new Map<string, { value: string; checked?: boolean }>();
+    stage.querySelectorAll<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>('input[id], textarea[id], select[id]').forEach(control => {
+      if (control instanceof HTMLInputElement && control.type === 'file') return;
+      values.set(control.id, {
+        value: control.value,
+        ...(control instanceof HTMLInputElement ? { checked: control.checked } : {})
+      });
+    });
+    void this.renderSectionContent(this.currentSection).then(() => {
+      values.forEach((state, id) => {
+        const replacement = document.getElementById(id);
+        if (!(replacement instanceof HTMLInputElement || replacement instanceof HTMLTextAreaElement || replacement instanceof HTMLSelectElement)) return;
+        if (replacement instanceof HTMLInputElement && replacement.type === 'file') return;
+        if (!replacement.disabled) {
+          replacement.value = state.value;
+          if (replacement instanceof HTMLInputElement && state.checked !== undefined) replacement.checked = state.checked;
+        }
+      });
+      if (focusedId) document.getElementById(focusedId)?.focus();
+    });
   }
 
   private getSectionFromHash(): HostSection {
@@ -288,8 +401,8 @@ export class HostAdminController {
                 ${venueOptionsHtml}
               </select>
             ` : `
-              <div style="font-size:13px; font-weight:700; color:var(--papel); font-family:var(--font-sans);">${escapeHtml(this.activeVenue?.name || 'Local Aliado')}</div>
-              <div style="font-size:10.5px; color:var(--humo); font-family:var(--font-mono);">${escapeHtml(this.activeVenue?.zone || 'Bogotá')}</div>
+              <div id="host-active-venue-name" style="font-size:13px; font-weight:700; color:var(--papel); font-family:var(--font-sans);">${escapeHtml(this.activeVenue?.name || 'Sin local asignado')}</div>
+              <div id="host-active-venue-zone" style="font-size:10.5px; color:var(--humo); font-family:var(--font-mono);">${escapeHtml(this.activeVenue?.zone || 'Zona no registrada')}</div>
             `}
           </div>
 
@@ -413,7 +526,7 @@ export class HostAdminController {
                 <span style="font-size:14px;">🍸</span>
                 <div>
                   <div style="font-family:var(--font-mono); font-size:9px; color:var(--humo); text-transform:uppercase;">Noche en Sala</div>
-                  <div style="font-family:var(--font-mono); font-size:11px; color:var(--papel); font-weight:700;">${escapeHtml(this.currentEvent?.dayDate || 'Martes 20:00')}</div>
+                      <div id="host-night-indicator" style="font-family:var(--font-mono); font-size:11px; color:var(--papel); font-weight:700;">${escapeHtml(this.currentEvent?.dayDate || 'Sin noche programada')}</div>
                 </div>
               </div>
             </div>
@@ -732,11 +845,18 @@ export class HostAdminController {
       const selectedId = (e.target as HTMLSelectElement).value;
       const match = this.authorizedVenues.find(v => v.id === selectedId);
       if (match) {
+        this.clearSubscriptions();
         this.activeVenue = match;
+        this.venueEvents = [];
+        this.activeBookings = [];
+        this.venueClosings = [];
+        this.venueRedemptions = [];
+        this.venueStaff = [];
+        this.currentEvent = null;
         sessionStorage.setItem('ronda_host_active_venue', match.id);
-        await this.loadActiveEvent();
-        this.renderShell();
-        this.setupNavigation();
+        this.updateVenueHeader();
+        this.updateNightIndicator();
+        this.startVenueSubscriptions();
         this.switchSection(this.currentSection);
       }
     });
@@ -760,6 +880,7 @@ export class HostAdminController {
         cancelText: 'Permanecer'
       });
       if (confirmed) {
+        this.clearSubscriptions();
         Auth.logout();
       }
     });
@@ -771,6 +892,7 @@ export class HostAdminController {
         this.switchSection(sec);
       }
     });
+    window.addEventListener('beforeunload', () => this.clearSubscriptions(), { once: true });
   }
 
   private closeDrawer() {
@@ -806,6 +928,8 @@ export class HostAdminController {
     }
     if (headerBadge && this.activeVenue) {
       headerBadge.textContent = `${this.activeVenue.name} · ${secConfig?.group.toUpperCase() || 'SALA'}`;
+    } else if (headerBadge) {
+      headerBadge.textContent = `Sin local asignado · ${secConfig?.group.toUpperCase() || 'SALA'}`;
     }
 
     if (headerActions) {
@@ -838,6 +962,15 @@ export class HostAdminController {
   private async renderSectionContent(section: HostSection) {
     const stage = document.getElementById('host-stage');
     if (!stage) return;
+    if (!this.activeVenue) {
+      stage.innerHTML = `
+        <div style="max-width:720px; margin:48px auto; padding:32px; text-align:center; background:#160F1D; border:1px solid var(--linea); border-radius:16px;">
+          <h2 style="font-family:'Bodoni Moda',serif; color:var(--papel);">No hay un local asignado</h2>
+          <p style="color:var(--humo);">Esta cuenta no tiene acceso a establecimientos. Solicita al equipo RONDA que vincule un local autorizado.</p>
+        </div>
+      `;
+      return;
+    }
 
     switch (section) {
       case 'summary':
@@ -877,139 +1010,170 @@ export class HostAdminController {
    * PASO 5: MÓDULO RESUMEN & MIS NOCHES
    * ===================================================================== */
 
+  private getDrinkUnitPriceCop(): number {
+    return this.activeVenue?.bar_package_price_cop ?? this.DRINK_UNIT_PRICE_COP;
+  }
+
+  private getEventCapacity(event: RondaEvent, venue = this.activeVenue): number {
+    const eventTables = event.tablesCount ?? event.tables;
+    return event.capacity ?? (eventTables ? eventTables * 2 : venue?.capacity ?? (venue?.tablesCount ? venue.tablesCount * 2 : 0));
+  }
+
+  private getEventAttendees(event: RondaEvent): number {
+    const closing = this.venueClosings.find(item => item.eventId === event.id);
+    return closing?.attendeesCount ?? event.participants?.length ?? 0;
+  }
+
   private renderSummarySection(stage: HTMLElement) {
     const event = this.currentEvent;
     const venue = this.activeVenue;
-    const participantsCount = event?.participants?.length ?? 0;
-    const tablesCount = venue?.tablesCount || 12;
-    const minDrinks = participantsCount * 1;
-    const guaranteedRev = minDrinks * 22000;
-
-    // La carta mostrada en el resumen sale del evento (o de la carta por defecto).
-    const menuNames = normalizeNightMenu(event?.menu).cocktails.map((c) => c.name);
+    const bookingsCount = this.activeBookings.length || event?.participants?.length || 0;
+    const tablesCount = event?.tablesCount ?? event?.tables ?? venue?.tablesCount ?? 0;
+    const guaranteedRev = bookingsCount * this.getDrinkUnitPriceCop();
+    const weekStart = Date.now() - 7 * 24 * 60 * 60 * 1000;
+    const recentEvents = this.venueEvents.filter(item => {
+      const eventTime = this.getEventTimestamp(item);
+      return Number.isFinite(eventTime) && eventTime >= weekStart && eventTime <= Date.now();
+    });
+    const occupancyEvents = recentEvents.length ? recentEvents : (event ? [event] : []);
+    const weeklyCapacity = occupancyEvents.reduce((sum, item) => sum + this.getEventCapacity(item), 0);
+    const weeklyAttendees = occupancyEvents.reduce((sum, item) => {
+      const count = item.id === event?.id && !this.venueClosings.some(closing => closing.eventId === item.id)
+        ? Math.max(this.getEventAttendees(item), this.activeBookings.length)
+        : this.getEventAttendees(item);
+      return sum + count;
+    }, 0);
+    const occupancy = weeklyCapacity > 0 ? Math.min(100, Math.round((weeklyAttendees / weeklyCapacity) * 100)) : 0;
+    const eligibleClosings = this.venueClosings
+      .filter(item => ['submitted', 'approved', 'settled'].includes(item.status))
+      .sort((a, b) => (b.closedAt || '').localeCompare(a.closedAt || ''));
+    const previousClosing = eligibleClosings.find(item => ['submitted', 'approved'].includes(item.status));
+    const averageClosings = eligibleClosings.filter(item => item.attendeesCount > 0);
+    const averageConsumption = averageClosings.length
+      ? Math.round(averageClosings.reduce((sum, item) => sum + item.barTotalCop, 0) /
+        averageClosings.reduce((sum, item) => sum + item.attendeesCount, 0))
+      : null;
+    const secondDateUsers = new Set(this.venueRedemptions
+      .filter(item => item.benefitType === 'second_date_discount' && item.status === 'used')
+      .map(item => item.userId));
+    const historicalAttendees = new Set(this.venueEvents.flatMap(item => item.participants || []));
+    const returningAttendees = [...secondDateUsers].filter(userId => historicalAttendees.has(userId)).length;
+    const returnRate = historicalAttendees.size > 0
+      ? Math.round((returningAttendees / historicalAttendees.size) * 100)
+      : null;
+    const pendingDoorCount = this.activeBookings.filter(({ user }) => user.paymentPending).length;
+    const latestClosing = eligibleClosings.find(item => ['approved', 'settled'].includes(item.status));
+    const latestClosingEvent = latestClosing
+      ? this.venueEvents.find(item => item.id === latestClosing.eventId)
+      : undefined;
+    const menuNames = event ? normalizeNightMenu(event.menu).cocktails.map((c) => c.name) : [];
     const menuSummary = menuNames.length > 1
       ? `${menuNames.slice(0, -1).join(', ')} y ${menuNames[menuNames.length - 1]}`
-      : (menuNames[0] || '—');
+      : (menuNames[0] || 'Sin carta publicada');
+    const eventStatusLabel: Record<string, string> = {
+      in_progress: 'EN SALA',
+      waiting: 'PRÓXIMA',
+      active: 'ACTIVA',
+      upcoming: 'PROGRAMADA'
+    };
+    const closingDate = (closing: NightClosing | undefined) => closing?.closedAt
+      ? new Date(closing.closedAt).toLocaleDateString('es-CO')
+      : 'Fecha no disponible';
 
     stage.innerHTML = `
       <div style="max-width:1400px; margin:0 auto; display:flex; flex-direction:column; gap:28px;">
-        
-        <!-- Grid de 4 KPIs Operativos en Sala -->
         <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:18px;">
-          
           <div style="background:#160F1D; border:1px solid var(--linea); border-radius:14px; padding:20px 22px;">
             <div style="font-size:11.5px; color:var(--humo); font-family:var(--font-mono); text-transform:uppercase; letter-spacing:0.06em;">Ocupación Semanal</div>
-            <div style="font-size:32px; font-weight:700; color:var(--papel); font-family:var(--font-mono); margin:8px 0 4px;">78 %</div>
-            <div style="font-size:11px; color:#79D3AC; font-family:var(--font-mono);">+41 pts vs. promedio sin RONDA</div>
+            <div style="font-size:32px; font-weight:700; color:var(--papel); font-family:var(--font-mono); margin:8px 0 4px;">${occupancy} %</div>
+            <div style="font-size:11px; color:var(--humo); font-family:var(--font-mono);">${weeklyCapacity ? `${weeklyAttendees} de ${weeklyCapacity} plazas · últimos 7 días` : 'Sin capacidad registrada'}</div>
           </div>
-
           <div style="background:#160F1D; border:1px solid var(--linea); border-radius:14px; padding:20px 22px;">
             <div style="font-size:11.5px; color:var(--humo); font-family:var(--font-mono); text-transform:uppercase; letter-spacing:0.06em;">Ticket Noche Anterior</div>
-            <div style="font-size:32px; font-weight:700; color:var(--luz); font-family:var(--font-mono); margin:8px 0 4px;">$1.190.000</div>
-            <div style="font-size:11px; color:var(--humo); font-family:var(--font-mono);">Martes habitual: ~$330.000</div>
+            <div style="font-size:32px; font-weight:700; color:var(--luz); font-family:var(--font-mono); margin:8px 0 4px;">${previousClosing ? this.formatCop(previousClosing.barTotalCop) : '$0 COP'}</div>
+            <div style="font-size:11px; color:var(--humo); font-family:var(--font-mono);">${previousClosing ? `Cierre ${closingDate(previousClosing)}` : 'Sin cierres previos enviados o aprobados'}</div>
           </div>
-
           <div style="background:#160F1D; border:1px solid var(--linea); border-radius:14px; padding:20px 22px;">
             <div style="font-size:11.5px; color:var(--humo); font-family:var(--font-mono); text-transform:uppercase; letter-spacing:0.06em;">Consumo Promedio</div>
-            <div style="font-size:32px; font-weight:700; color:#79D3AC; font-family:var(--font-mono); margin:8px 0 4px;">$78.000</div>
-            <div style="font-size:11px; color:var(--humo); font-family:var(--font-mono);">Meta convenida: $66.000</div>
+            <div style="font-size:32px; font-weight:700; color:#79D3AC; font-family:var(--font-mono); margin:8px 0 4px;">${averageConsumption === null ? '$0 COP' : this.formatCop(averageConsumption)}</div>
+            <div style="font-size:11px; color:var(--humo); font-family:var(--font-mono);">${averageConsumption === null ? 'Sin cierres con asistentes registrados' : `Promedio ponderado · ${averageClosings.length} cierres`}</div>
           </div>
-
           <div style="background:#160F1D; border:1px solid var(--linea); border-radius:14px; padding:20px 22px;">
             <div style="font-size:11.5px; color:var(--humo); font-family:var(--font-mono); text-transform:uppercase; letter-spacing:0.06em;">Tasa de Retorno</div>
-            <div style="font-size:32px; font-weight:700; color:var(--papel); font-family:var(--font-mono); margin:8px 0 4px;">19 %</div>
-            <div style="font-size:11px; color:var(--luz); font-family:var(--font-mono);">14 segundas citas este mes</div>
+            <div style="font-size:32px; font-weight:700; color:var(--papel); font-family:var(--font-mono); margin:8px 0 4px;">${returnRate === null ? '0 %' : `${returnRate} %`}</div>
+            <div style="font-size:11px; color:var(--humo); font-family:var(--font-mono);">${returnRate === null ? 'Sin participantes históricos para calcular' : `${returningAttendees} de ${historicalAttendees.size} participantes con bono de segunda cita`}</div>
           </div>
-
         </div>
 
-        <!-- Layout Central: Próxima Noche vs Pendientes Operativos -->
         <div style="display:grid; grid-template-columns:1fr 420px; gap:24px;">
-          
-          <!-- Tarjeta Destacada: Próxima Noche -->
-          <div style="background:#160F1D; border:1px solid var(--luz); border-radius:18px; padding:28px 30px; position:relative; overflow:hidden;">
+          <div style="background:#160F1D; border:1px solid ${event ? 'var(--luz)' : 'var(--linea)'}; border-radius:18px; padding:28px 30px; position:relative; overflow:hidden;">
             <div style="display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:20px;">
               <div>
                 <span style="font-family:var(--font-mono); font-size:10px; color:var(--luz); letter-spacing:0.12em; text-transform:uppercase; font-weight:700;">
-                  PRÓXIMA NOCHE · SPEED DATING
+                  ${event?.status === 'in_progress' ? 'NOCHE EN CURSO' : 'PRÓXIMA NOCHE'}
                 </span>
                 <h2 style="font-family:'Bodoni Moda',serif; font-size:30px; color:var(--papel); margin:4px 0 0;">
-                  ${escapeHtml(event?.dayDate || 'Sin noche programada')}
+                  ${escapeHtml(event?.dayDate || event?.name || 'Sin noche programada')}
                 </h2>
               </div>
-              <span style="background:rgba(240,168,48,0.15); border:1px solid var(--luz); color:var(--luz); font-family:var(--font-mono); font-size:11px; font-weight:700; padding:6px 12px; border-radius:999px;">
-                CONFIRMADA
-              </span>
+              ${event ? `<span style="background:rgba(240,168,48,0.15); border:1px solid var(--luz); color:var(--luz); font-family:var(--font-mono); font-size:11px; font-weight:700; padding:6px 12px; border-radius:999px;">${eventStatusLabel[event.status] || escapeHtml(event.status.toUpperCase())}</span>` : ''}
             </div>
-
-            <div style="display:grid; grid-template-columns:repeat(2, 1fr); gap:14px; margin:24px 0;">
+            ${event ? `<div style="display:grid; grid-template-columns:repeat(2, 1fr); gap:14px; margin:24px 0;">
               <div style="background:rgba(243,237,226,0.03); border:1px solid rgba(243,237,226,0.06); border-radius:10px; padding:14px;">
                 <div style="font-size:11px; color:var(--humo); font-family:var(--font-mono);">ASISTENTES CONFIRMADOS</div>
                 <div style="font-size:22px; font-weight:700; color:var(--papel); font-family:var(--font-mono); margin-top:4px;">
-                  ${participantsCount} <span style="font-size:13px; color:var(--humo); font-weight:400;">confirmados en sala</span>
+                  ${bookingsCount} <span style="font-size:13px; color:var(--humo); font-weight:400;">reservas activas</span>
                 </div>
               </div>
-
               <div style="background:rgba(243,237,226,0.03); border:1px solid rgba(243,237,226,0.06); border-radius:10px; padding:14px;">
                 <div style="font-size:11px; color:var(--humo); font-family:var(--font-mono);">MESAS REQUERIDAS</div>
                 <div style="font-size:22px; font-weight:700; color:var(--papel); font-family:var(--font-mono); margin-top:4px;">
-                  ${tablesCount} <span style="font-size:13px; color:var(--humo); font-weight:400;">mesas de 2 plazas</span>
+                  ${tablesCount || '—'} <span style="font-size:13px; color:var(--humo); font-weight:400;">mesas</span>
                 </div>
               </div>
-
               <div style="background:rgba(243,237,226,0.03); border:1px solid rgba(243,237,226,0.06); border-radius:10px; padding:14px;">
                 <div style="font-size:11px; color:var(--humo); font-family:var(--font-mono);">CONSUMICIONES GARANTIZADAS</div>
                 <div style="font-size:22px; font-weight:700; color:var(--luz); font-family:var(--font-mono); margin-top:4px;">
-                  ${minDrinks} cócteles mínimo
+                  ${bookingsCount} consumos mínimos
                 </div>
               </div>
-
               <div style="background:rgba(243,237,226,0.03); border:1px solid rgba(243,237,226,0.06); border-radius:10px; padding:14px;">
                 <div style="font-size:11px; color:var(--humo); font-family:var(--font-mono);">INGRESO MÍNIMO ASEGURADO</div>
                 <div style="font-size:22px; font-weight:700; color:#79D3AC; font-family:var(--font-mono); margin-top:4px;">
-                  $${guaranteedRev.toLocaleString('es-CO')} COP
+                  ${this.formatCop(guaranteedRev)}
                 </div>
               </div>
-            </div>
-
+            </div>` : `<p style="color:var(--humo); margin:20px 0 28px;">Todavía no hay noches activas o programadas para este local.</p>`}
             <div style="display:flex; gap:12px; margin-top:20px; flex-wrap:wrap;">
               <button id="btn-summary-start-live" class="btn ambar" style="font-size:13px; font-weight:700; padding:12px 22px;">
-                ⚡ Arrancar Sala en Vivo
+                ${event ? '⚡ Arrancar Sala en Vivo' : '+ Proponer Nueva Noche'}
               </button>
-              <button id="btn-summary-view-bookings" class="btn" style="background:transparent; border-color:var(--linea); color:var(--papel); font-size:13px; padding:12px 18px;">
-                🎟️ Ver Lista de Reservas
-              </button>
-              <button id="btn-summary-menu-carta" class="btn" style="background:transparent; border-color:var(--linea); color:var(--humo); font-size:13px; padding:12px 18px;">
-                🍸 Carta de la Noche
-              </button>
+              ${event ? `<button id="btn-summary-view-bookings" class="btn" style="background:transparent; border-color:var(--linea); color:var(--papel); font-size:13px; padding:12px 18px;">🎟️ Ver Lista de Reservas</button>
+              <button id="btn-summary-menu-carta" class="btn" style="background:transparent; border-color:var(--linea); color:var(--humo); font-size:13px; padding:12px 18px;">🍸 Carta de la Noche</button>` : ''}
             </div>
           </div>
 
-          <!-- Columna Derecha: Pendientes Operativos & Alertas -->
           <div style="display:flex; flex-direction:column; gap:20px;">
-            
             <div style="background:#160F1D; border:1px solid var(--linea); border-radius:16px; padding:22px 24px;">
               <div style="font-family:var(--font-mono); font-size:10px; letter-spacing:0.12em; color:var(--luz); text-transform:uppercase; margin-bottom:14px; font-weight:700;">
                 Pendientes Operativos de Sala
               </div>
-
               <div style="display:flex; flex-direction:column; gap:10px;">
-                <div style="background:rgba(240,168,48,0.08); border-left:3px solid var(--luz); padding:10px 12px; border-radius:6px; font-size:12px;">
-                  <b style="color:var(--papel); display:block; margin-bottom:2px;">⚠️ 2 Pagos Pendientes en Puerta</b>
-                  <span style="color:var(--humo);">Cobrar boleta al recibir a los asistentes no conciliados por pasarela.</span>
+                <div style="background:${pendingDoorCount ? 'rgba(240,168,48,0.08)' : 'rgba(121,211,172,0.08)'}; border-left:3px solid ${pendingDoorCount ? 'var(--luz)' : '#79D3AC'}; padding:10px 12px; border-radius:6px; font-size:12px;">
+                  <b style="color:var(--papel); display:block; margin-bottom:2px;">${pendingDoorCount ? `⚠️ ${pendingDoorCount} Pagos Pendientes en Puerta` : '✓ Pagos al día'}</b>
+                  <span style="color:var(--humo);">${pendingDoorCount ? 'Revisa las reservas pendientes de conciliación por pasarela.' : 'No hay reservas con pago pendiente registradas.'}</span>
                 </div>
-
                 <div style="background:rgba(121,211,172,0.08); border-left:3px solid #79D3AC; padding:10px 12px; border-radius:6px; font-size:12px;">
                   <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
                     <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
-                      <b style="color:var(--papel);">✓ Carta de Bienvenida Lista</b>
+                      <b style="color:var(--papel);">${event?.menu ? 'Carta de Bienvenida' : 'Carta de la Noche'}</b>
                       ${buildNightMenuStatusBadgeHtml(event?.menu)}
                     </div>
-                    <button id="btn-summary-edit-carta-inline" type="button" style="background:rgba(240,168,48,0.14); border:1px solid rgba(240,168,48,0.4); color:var(--luz); font-size:10.5px; font-weight:700; padding:3px 9px; border-radius:999px; cursor:pointer; font-family:var(--font-mono);">
+                    ${event ? `<button id="btn-summary-edit-carta-inline" type="button" style="background:rgba(240,168,48,0.14); border:1px solid rgba(240,168,48,0.4); color:var(--luz); font-size:10.5px; font-weight:700; padding:3px 9px; border-radius:999px; cursor:pointer; font-family:var(--font-mono);">
                       ${event?.menu?.pendingProposal?.status === 'pending' ? '✏️ Editar propuesta' : '✏️ Modificar'}
-                    </button>
+                    </button>` : ''}
                   </div>
-                  <span style="color:var(--humo); display:block; margin-top:2px;">Coctel de bienvenida: <i>${escapeHtml(menuSummary)}</i>.</span>
+                  <span style="color:var(--humo); display:block; margin-top:2px;">Cóctel de bienvenida: <i>${escapeHtml(menuSummary)}</i>.</span>
                   ${event?.menu?.pendingProposal?.status === 'pending' ? `
                     <span style="display:block; margin-top:4px; color:var(--luz); font-size:11px; font-weight:700;">⏳ Cambio de carta enviado · Esperando autorización Superadmin</span>
                   ` : event?.menu?.pendingProposal?.status === 'approved' ? `
@@ -1020,35 +1184,32 @@ export class HostAdminController {
                 </div>
 
                 <div style="background:rgba(243,237,226,0.03); border-left:3px solid var(--humo); padding:10px 12px; border-radius:6px; font-size:12px;">
-                  <b style="color:var(--papel); display:block; margin-bottom:2px;">📋 Aforo Verificado</b>
-                  <span style="color:var(--humo);">${tablesCount} mesas asignadas con separación acústica mínima de 1.8 metros.</span>
+                  <b style="color:var(--papel); display:block; margin-bottom:2px;">📋 Aforo del Local</b>
+                  <span style="color:var(--humo);">${tablesCount ? `${tablesCount} mesas registradas.` : 'No hay mesas registradas para este local.'}</span>
                 </div>
               </div>
             </div>
 
-            <!-- Resumen de Último Cierre de Caja -->
             <div style="background:#160F1D; border:1px solid var(--linea); border-radius:16px; padding:22px 24px;">
               <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
                 <span style="font-family:var(--font-mono); font-size:10px; color:var(--humo); text-transform:uppercase;">Último Cierre Conciliado</span>
-                <span style="font-family:var(--font-mono); font-size:9.5px; color:#79D3AC; font-weight:700;">APROBADO</span>
+                <span style="font-family:var(--font-mono); font-size:9.5px; color:${latestClosing?.status === 'approved' || latestClosing?.status === 'settled' ? '#79D3AC' : 'var(--luz)'}; font-weight:700;">${latestClosing ? latestClosing.status.toUpperCase() : 'SIN CIERRES'}</span>
               </div>
-              <div style="font-size:18px; font-weight:700; color:var(--papel); font-family:var(--font-mono);">$1.190.000 COP</div>
-              <div style="font-size:11px; color:var(--humo); margin-top:4px;">Noche #212 · Martes 18 Marzo</div>
-              <button id="btn-summary-goto-settlements" class="btn" style="width:100%; margin-top:12px; background:rgba(243,237,226,0.04); border:1px solid var(--linea); font-size:11.5px; padding:8px;">
-                Ver Recibo Detallado →
-              </button>
+              <div style="font-size:18px; font-weight:700; color:var(--papel); font-family:var(--font-mono);">${latestClosing ? this.formatCop(latestClosing.barTotalCop) : 'Sin cierres registrados'}</div>
+              <div style="font-size:11px; color:var(--humo); margin-top:4px;">${latestClosing ? `${escapeHtml(latestClosingEvent?.dayDate || latestClosingEvent?.name || latestClosing.eventId)} · ${closingDate(latestClosing)}` : 'Los cierres aprobados aparecerán aquí.'}</div>
+              ${latestClosing ? `<button id="btn-summary-goto-settlements" class="btn" style="width:100%; margin-top:12px; background:rgba(243,237,226,0.04); border:1px solid var(--linea); font-size:11.5px; padding:8px;">Ver Recibo Detallado →</button>` : ''}
             </div>
-
           </div>
-
         </div>
-
       </div>
     `;
 
-    // Listeners del Resumen
     document.getElementById('btn-summary-start-live')?.addEventListener('click', () => {
-      this.switchSection('live');
+      if (event) this.switchSection('live');
+      else {
+        this.switchSection('nights');
+        void this.promptNewDraftNight();
+      }
     });
     document.getElementById('btn-summary-view-bookings')?.addEventListener('click', () => {
       this.switchSection('bookings');
@@ -1066,35 +1227,17 @@ export class HostAdminController {
 
   private async renderNightsSection(stage: HTMLElement) {
     const venue = this.activeVenue;
-    // Obtener eventos reales del venue, excluyendo fantasmas -mar-25
-    let nightsList: RondaEvent[] = venue ? await DB.getEventsForVenue(venue.id) : [];
-    // Filtrar: excluir eventos legado con ID terminado en -mar-25
-    nightsList = nightsList.filter(e => !e.id.endsWith('-mar-25'));
-    // Filtrar: excluir eventos con fecha anterior a hoy
-    nightsList = nightsList.filter(e => {
-      if (!e.dayDate) return true; // sin fecha, pasar al filtro de status
-      const eventDay = this.extractDayFromDayDate(e.dayDate);
-      const todayDay = this.getTodayDayNumber();
-      return eventDay >= todayDay;
-    });
-    // Si no hay noches filtradas y tenemos currentEvent real, usarlo
-    if (nightsList.length === 0 && this.currentEvent && this.currentEvent.dayDate) {
-      const eventDay = this.extractDayFromDayDate(this.currentEvent.dayDate);
-      const todayDay = this.getTodayDayNumber();
-      if (eventDay >= todayDay) {
-        nightsList = [this.currentEvent];
-      }
-    }
+    const nightsList = this.venueEvents.filter(e => !e.id.endsWith('-mar-25'));
 
     const nights = nightsList.map(e => ({
       id: e.id,
-      title: e.name || 'Speed Dating · Noche Clásica',
+      title: e.name || 'Noche sin nombre',
       date: e.dayDate || 'Fecha por confirmar',
       status: e.status || 'waiting',
       participants: e.participants?.length || 0,
-      capacity: e.capacity || (e.tables ? e.tables * 2 : 24),
-      tables: e.tables || e.tablesCount || (venue?.tablesCount || 12),
-      hostName: this.currentUser?.name || 'Anfitrión Asignado',
+      capacity: this.getEventCapacity(e, venue),
+      tables: e.tables ?? e.tablesCount ?? venue?.tablesCount ?? 0,
+      hostName: this.currentUser?.name || this.currentUser?.email || 'No asignado',
       menuReady: (e.menu?.cocktails?.length ?? 0) > 0
     }));
 
@@ -1402,57 +1545,20 @@ export class HostAdminController {
    * ===================================================================== */
 
   private async renderBookingsSection(stage: HTMLElement) {
-    const venue = this.activeVenue;
     const event = this.currentEvent;
-
-    // Obtener asistentes reales de Firestore para la noche activa
-    let attendees: any[] = [];
-    if (event?.id) {
-      const bookings = await DB.getBookingsForEvent(event.id);
-      attendees = bookings.map(b => {
-        const u = b.user;
-        const res = b.reservation;
-        const isChecked = !!(u.checkedIn || (event.participants && event.participants.includes(u.uid)));
-        return {
-          uid: u.uid,
-          name: u.name || 'Invitado RONDA',
-          age: u.age || 28,
-          email: u.email || 'confidencial@ronda.uno',
-          code: res.bookingCode || `RND-${u.uid.slice(-4).toUpperCase()}`,
-          cocktail: res.cocktailName || u.favoriteCocktail || 'Caronte Sour',
-          table: res.tableNumber || '1',
-          trustTier: u.trustTier || (u.isVerified ? 2 : 1),
-          verifiedLinkedIn: !!(u.linkedinVerified || u.linkedinUrl),
-          paymentStatus: u.paymentPending ? 'pending_door' : 'paid',
-          paymentMethod: u.paymentMethod || (u.paymentPending ? 'Nequi / Efectivo en Puerta' : 'Wompi Web Checkout'),
-          checkedIn: isChecked
-        };
-      });
-
-      if (event.participants && event.participants.length > 0) {
-        for (const partUid of event.participants) {
-          if (!attendees.some(a => a.uid === partUid)) {
-            const partUser = await DB.getUser(partUid);
-            if (partUser) {
-              attendees.push({
-                uid: partUser.uid,
-                name: partUser.name || 'Invitado RONDA',
-                age: partUser.age || 28,
-                email: partUser.email || '',
-                code: `RND-${partUser.uid.slice(-4).toUpperCase()}`,
-                cocktail: partUser.favoriteCocktail || 'Caronte Sour',
-                table: '1',
-                trustTier: partUser.trustTier || 1,
-                verifiedLinkedIn: !!partUser.linkedinVerified,
-                paymentStatus: 'paid',
-                paymentMethod: 'Wompi Web Checkout',
-                checkedIn: true
-              });
-            }
-          }
-        }
-      }
-    }
+    const attendees = this.activeBookings.map(({ user, reservation }) => ({
+      uid: user.uid,
+      name: user.name || 'Nombre no disponible',
+      age: user.age ?? '—',
+      email: user.email || '—',
+      code: reservation.bookingCode || `RND-${user.uid.slice(-4).toUpperCase()}`,
+      cocktail: reservation.cocktailName || user.favoriteCocktail || '—',
+      table: reservation.tableNumber || '—',
+      trustTier: user.trustTier || (user.isVerified ? 2 : 1),
+      paymentStatus: user.paymentPending ? 'pending_door' : 'paid',
+      paymentMethod: user.paymentMethod || '—',
+      checkedIn: !!(user.checkedIn || event?.participants?.includes(user.uid))
+    }));
 
     // Aplicar filtros
     const filtered = attendees.filter(a => {
@@ -2141,6 +2247,15 @@ export class HostAdminController {
 
   private renderLiveSection(stage: HTMLElement) {
     const event = this.currentEvent;
+    if (!event) {
+      stage.innerHTML = `
+        <div style="max-width:760px; margin:48px auto; padding:36px 28px; text-align:center; background:#160F1D; border:1px dashed var(--linea); border-radius:16px;">
+          <h2 style="font-family:'Bodoni Moda',serif; color:var(--papel);">No hay una noche activa</h2>
+          <p style="color:var(--humo);">Cuando una noche de este local esté aprobada o en curso, la operación aparecerá aquí.</p>
+        </div>
+      `;
+      return;
+    }
     const currentRound = event?.currentRound || 0;
     const isLive = currentRound > 0 && event?.status !== 'finished';
     const matches = event?.activeMatches || [];
@@ -2176,7 +2291,7 @@ export class HostAdminController {
               </span>
             </div>
             <h2 style="font-family:'Bodoni Moda',serif; font-size:26px; color:var(--papel); margin:0;">
-              ${escapeHtml(event?.dayDate || 'Noche Activa')}
+              ${escapeHtml(event?.dayDate || event?.name || 'Fecha por confirmar')}
             </h2>
             <div style="font-size:11.5px; color:var(--humo); font-family:var(--font-mono); margin-top:2px;">
               Sincronización sincrónica activa con ${event?.participants?.length ?? 0} asistentes
@@ -2367,8 +2482,13 @@ export class HostAdminController {
   private async renderSettlementsSection(stage: HTMLElement) {
     const event = this.currentEvent;
     const venue = this.activeVenue;
-    const closingId = `${venue?.id}_${event?.id}`;
-    const participantsDefault = event?.participants?.length ?? 0;
+    if (!venue || !event) {
+      stage.innerHTML = '<div style="padding:32px; text-align:center; color:var(--humo);">Selecciona una noche activa para consultar o enviar su cierre.</div>';
+      return;
+    }
+    const closingId = `${venue.id}_${event.id}`;
+    const participantsDefault = this.activeBookings.length || event.participants?.length || 0;
+    const drinkPrice = this.getDrinkUnitPriceCop();
 
     stage.innerHTML = `
       <div class="settlements-wrap" style="display:flex; flex-direction:column; gap:26px;">
@@ -2397,7 +2517,7 @@ export class HostAdminController {
               <label style="display:block; font-size:12.5px; color:var(--humo); margin-bottom:6px; font-family:var(--font-mono);">Bebidas incluidas (copa de bienvenida)</label>
               <div style="display:flex; gap:8px; align-items:center;">
                 <input type="number" id="st-included-drinks" min="0" value="${participantsDefault}" style="flex:1; background:#0e0a12; border:1px solid var(--linea); color:var(--papel); padding:10px 12px; border-radius:10px; font-size:14px; font-family:var(--font-mono);">
-                <span style="font-size:11px; color:var(--humo); font-family:var(--font-mono);">× $25.000 COP c/u</span>
+                <span style="font-size:11px; color:var(--humo); font-family:var(--font-mono);">× ${this.formatCop(drinkPrice)} c/u</span>
               </div>
             </div>
             <div class="st-field">
@@ -2430,7 +2550,7 @@ export class HostAdminController {
                 <span class="st-receipt-brand">RONDA - CAJA</span>
                 <span class="st-receipt-venue">${escapeHtml(venue?.name || 'Local Aliado')}</span>
               </div>
-              <div class="st-receipt-date">${escapeHtml(event?.dayDate || 'Sin noche programada')}</div>
+              <div class="st-receipt-date">${escapeHtml(event?.dayDate || event?.name || 'Sin noche programada')}</div>
 
               <div class="st-receipt-items">
                 <div class="st-receipt-row"><span>Bebidas incluidas</span><span id="st-disp-drinks" class="st-receipt-val">0</span></div>
@@ -2470,7 +2590,7 @@ export class HostAdminController {
       const extra = readNum('st-extra-drinks');
       const food = readNum('st-food');
       const commission = readNum('st-commission');
-      const barTotal = included * this.DRINK_UNIT_PRICE_COP + extra + food;
+      const barTotal = included * drinkPrice + extra + food;
       const netVenue = barTotal - commission;
       const margin = barTotal > 0 ? Math.round((netVenue / barTotal) * 100) : 0;
       disp('st-disp-drinks', String(included));
@@ -2488,16 +2608,7 @@ export class HostAdminController {
     });
     recalculate();
 
-    // Cargar cierre existente de Firestore si lo hay
-    let existing: NightClosing | null = null;
-    if (venue && event) {
-      try {
-        const snap = await getDoc(doc(collection(db, 'night_closings'), closingId));
-        existing = snap.exists() ? (snap.data() as NightClosing) : null;
-      } catch (err) {
-        console.warn('[Settlements] No se pudo leer cierre existente:', err);
-      }
-    }
+    const existing = this.venueClosings.find(closing => closing.eventId === event.id) || null;
 
     if (existing) {
       (document.getElementById('st-attendees') as HTMLInputElement).value = String(existing.attendeesCount);
@@ -2508,8 +2619,11 @@ export class HostAdminController {
       recalculate();
     }
 
-    const isApproved = existing?.status === 'approved';
-    if (isApproved && badge) badge.style.display = '';
+    const isLocked = existing?.status === 'submitted' || existing?.status === 'approved' || existing?.status === 'settled';
+    if (existing && badge) {
+      badge.style.display = '';
+      badge.textContent = existing.status === 'approved' || existing.status === 'settled' ? '✓ APROBADO Y CONCILIADO' : '⏳ EN REVISIÓN';
+    }
 
     const setDisabled = (disabled: boolean) => {
       ['st-attendees', 'st-included-drinks', 'st-extra-drinks', 'st-food', 'st-commission'].forEach(id => {
@@ -2521,7 +2635,7 @@ export class HostAdminController {
       if (b1) b1.disabled = disabled;
       if (b2) b2.disabled = disabled;
     };
-    if (isApproved) setDisabled(true);
+    if (isLocked) setDisabled(true);
 
     const saveAndClose = async (status: NightClosing['status']) => {
       if (!venue || !event || !this.currentUser) return;
@@ -2530,7 +2644,7 @@ export class HostAdminController {
       const extra = readNum('st-extra-drinks');
       const food = readNum('st-food');
       const commission = readNum('st-commission');
-      const barTotal = included * this.DRINK_UNIT_PRICE_COP + extra + food;
+      const barTotal = included * drinkPrice + extra + food;
       const netVenue = barTotal - commission;
 
       const payload: NightClosing = {
@@ -2572,13 +2686,13 @@ export class HostAdminController {
     const venue = this.activeVenue;
     if (!venue) return;
     const event = this.currentEvent;
-    const menu = normalizeNightMenu(event?.menu);
-    const price = event?.price ?? menu.priceCop ?? DEFAULT_DRINK_PRICE_COP;
-    const isPending = menu.pendingProposal?.status === 'pending';
+    const menu = event ? normalizeNightMenu(event.menu) : null;
+    const price = event?.price ?? menu?.priceCop ?? this.getDrinkUnitPriceCop();
+    const isPending = menu?.pendingProposal?.status === 'pending';
 
     stage.innerHTML = `
       <div style="display:flex; flex-direction:column; gap:20px;">
-        <div style="background:#160F1D; border:1px solid rgba(240,168,48,0.3); border-radius:16px; padding:24px 26px;">
+        ${menu ? `<div style="background:#160F1D; border:1px solid rgba(240,168,48,0.3); border-radius:16px; padding:24px 26px;">
           <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:14px; flex-wrap:wrap; margin-bottom:14px;">
             <div>
               <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:4px;">
@@ -2592,7 +2706,7 @@ export class HostAdminController {
             </button>
           </div>
           ${buildNightMenuHtml(menu, price)}
-        </div>
+        </div>` : '<div style="background:#160F1D; border:1px dashed var(--linea); border-radius:16px; padding:24px 26px; color:var(--humo);">No hay una noche activa con carta para este local.</div>'}
 
         <div style="background:#160F1D; border:1px solid var(--linea); border-radius:16px; padding:26px 28px;">
           <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:16px; flex-wrap:wrap; margin-bottom:6px;">
@@ -2631,44 +2745,24 @@ export class HostAdminController {
     document.getElementById('btn-perks-edit-carta')?.addEventListener('click', () => {
       this.openCartaEditor();
     });
-    const renderList = async () => {
+    const renderList = () => {
       const list = document.getElementById('perks-list')!;
-      list.innerHTML = '<div style="font-size:12px; color:var(--humo); font-family:var(--font-mono); padding:10px 0;">Cargando canjes…</div>';
-      try {
-        const q = query(collection(db, 'benefit_redemptions'), where('venueId', '==', venue.id));
-        const snap = await getDocs(q);
-        const redemptions = snap.docs.map(d => ({ ...(d.data() as Omit<BenefitRedemption, 'id'>), id: d.id }))
-          .filter(r => r.status === 'used')
-          .sort((a, b) => (b.redeemedAt || '').localeCompare(a.redeemedAt || ''));
-
-        if (redemptions.length === 0) {
-          list.innerHTML = '<div style="font-size:12px; color:var(--humo); font-family:var(--font-mono); padding:10px 0;">Sin canjes registrados esta noche.</div>';
-          return;
-        }
-        const rows = await Promise.all(redemptions.map(async (r) => {
-          let name = r.userId;
-          try {
-            const u = await DB.getUser(r.userId);
-            if (u?.name) name = u.name;
-          } catch {}
-          const typeLabel =
-            r.benefitType === 'welcome_cocktail'
-              ? 'Cóctel de Bienvenida'
-              : r.benefitType === 'passport_discount'
-                ? 'Pasaporte -25%'
-                : 'Bono -25% 2ª Cita';
-          const time = r.redeemedAt ? new Date(r.redeemedAt).toLocaleTimeString('es-CO', { hour: '2-digit', minute: '2-digit' }) : '—';
-          return `<div style="display:flex; justify-content:space-between; align-items:center; padding:8px 12px; background:#0e0a12; border:1px solid var(--linea); border-radius:10px; font-size:12.5px; font-family:var(--font-mono);">
-            <span style="color:var(--papel);">${escapeHtml(name)}</span>
-            <span style="color:var(--humo);">${typeLabel} · ${time}</span>
-            <span style="color:#79D3AC; font-weight:700;">✓ USADO</span>
-          </div>`;
-        }));
-        list.innerHTML = rows.join('');
-      } catch (e) {
-        console.warn('[Perks] No se pudo cargar la lista de canjes:', e);
-        list.innerHTML = '<div style="font-size:12px; color:var(--vino); font-family:var(--font-mono); padding:10px 0;">No se pudieron cargar los canjes.</div>';
+      const redemptions = this.venueRedemptions.filter(redemption => redemption.status === 'used');
+      if (redemptions.length === 0) {
+        list.innerHTML = '<div style="font-size:12px; color:var(--humo); font-family:var(--font-mono); padding:10px 0;">Sin canjes registrados.</div>';
+        return;
       }
+      list.innerHTML = redemptions.map(redemption => {
+        const member = this.activeBookings.find(booking => booking.user.uid === redemption.userId)?.user;
+        const name = member?.name || redemption.userId;
+        const typeLabel = redemption.benefitType === 'welcome_cocktail' ? 'Cóctel de Bienvenida' : 'Bono 10% 2ª Cita';
+        const time = redemption.redeemedAt ? new Date(redemption.redeemedAt).toLocaleString('es-CO') : '—';
+        return `<div style="display:flex; justify-content:space-between; align-items:center; padding:8px 12px; background:#0e0a12; border:1px solid var(--linea); border-radius:10px; font-size:12.5px; font-family:var(--font-mono);">
+          <span style="color:var(--papel);">${escapeHtml(name)}</span>
+          <span style="color:var(--humo);">${typeLabel} · ${escapeHtml(time)}</span>
+          <span style="color:#79D3AC; font-weight:700;">✓ USADO</span>
+        </div>`;
+      }).join('');
     };
 
     document.getElementById('perks-redeem')!.addEventListener('click', async () => {
@@ -2676,13 +2770,23 @@ export class HostAdminController {
       const typeInput = document.getElementById('perks-type') as HTMLSelectElement;
       const rawCode = codeInput.value.trim();
       const parsedPassport = parsePassportQrPayload(rawCode);
-      const userId = parsedPassport?.kind === 'passport' && parsedPassport.uid ? parsedPassport.uid : rawCode;
+      const enteredCode = parsedPassport?.kind === 'passport' && parsedPassport.uid ? parsedPassport.uid : rawCode;
       const benefitType = typeInput.value as BenefitRedemption['benefitType'];
-      if (!userId) {
+      if (!enteredCode) {
         await RondaDialog.alert({ title: 'Código requerido', message: 'Ingresa el nombre, email o código del asistente (ej. RND-1234).', icon: '🍸' });
         return;
       }
       if (!this.currentUser) return;
+      const attendee = this.activeBookings.find(({ user, reservation }) =>
+        user.uid === enteredCode ||
+        user.email?.toLowerCase() === enteredCode.toLowerCase() ||
+        reservation.bookingCode?.toLowerCase() === enteredCode.toLowerCase()
+      );
+      if (!attendee) {
+        await RondaDialog.alert({ title: 'Asistente no encontrado', message: 'El código o correo no coincide con una reserva de la noche activa.', icon: '⚠️' });
+        return;
+      }
+      const userId = attendee.user.uid;
 
       const benefitLabel =
         benefitType === 'welcome_cocktail'
@@ -2693,12 +2797,9 @@ export class HostAdminController {
 
       // Validación atómica: bloquear canje doble del mismo beneficio para el mismo asistente
       try {
-        const q = query(collection(db, 'benefit_redemptions'), where('venueId', '==', venue.id));
-        const snap = await getDocs(q);
-        const already = snap.docs.some(d => {
-          const r = d.data() as BenefitRedemption;
-          return r.status === 'used' && r.userId === userId && r.benefitType === benefitType;
-        });
+        const already = this.venueRedemptions.some(redemption =>
+          redemption.status === 'used' && redemption.userId === userId && redemption.benefitType === benefitType
+        );
         if (already) {
           await RondaDialog.alert({
             title: 'Beneficio ya canjeado',
@@ -2735,39 +2836,45 @@ export class HostAdminController {
         await setDoc(doc(db, 'benefit_redemptions', redemptionId), payload);
         codeInput.value = '';
         notifications.showLegacyToast(`✓ Canje registrado: ${userId}`);
-        await renderList();
       } catch (err: any) {
         console.error('[Perks] Error registrando canje:', err);
         notifications.showLegacyToast('❌ No se pudo registrar el canje.');
       }
     });
 
-    await renderList();
+    renderList();
   }
 
   private renderAnalyticsSection(stage: HTMLElement) {
     const event = this.currentEvent;
     const venue = this.activeVenue;
-    const attendees = event?.participants?.length ?? 0;
-    const capacity = event?.capacity || 24;
-    const occupancy = capacity > 0 ? Math.round((attendees / capacity) * 100) : 0;
-
-    const weekly = [
-      { day: 'Martes', occ: 82 },
-      { day: 'Miércoles', occ: 68 },
-      { day: 'Jueves', occ: 94 },
-    ];
-
-    const drinkUnit = 25000;
-    const barTotal = attendees * drinkUnit + 45000;
-    const avgConsumo = attendees > 0 ? Math.round(barTotal / attendees) : 0;
+    const eventMetrics = this.venueEvents.map(item => {
+      const attendees = item.id === event?.id && !this.venueClosings.some(closing => closing.eventId === item.id)
+        ? Math.max(this.getEventAttendees(item), this.activeBookings.length)
+        : this.getEventAttendees(item);
+      const capacity = this.getEventCapacity(item, venue);
+      return {
+        event: item,
+        attendees,
+        capacity,
+        occupancy: capacity > 0 ? Math.min(100, Math.round((attendees / capacity) * 100)) : 0
+      };
+    });
+    const eventMetric = eventMetrics.find(metric => metric.event.id === event?.id);
+    const attendees = eventMetric?.attendees ?? eventMetrics.reduce((sum, metric) => sum + metric.attendees, 0);
+    const capacity = eventMetric?.capacity ?? eventMetrics.reduce((sum, metric) => sum + metric.capacity, 0);
+    const occupancy = capacity > 0 ? Math.min(100, Math.round((attendees / capacity) * 100)) : 0;
+    const analyticsClosings = this.venueClosings.filter(closing => ['submitted', 'approved', 'settled'].includes(closing.status));
+    const attendeesWithClosing = analyticsClosings.reduce((sum, closing) => sum + closing.attendeesCount, 0);
+    const barTotal = analyticsClosings.reduce((sum, closing) => sum + closing.barTotalCop, 0);
+    const avgConsumo = attendeesWithClosing > 0 ? Math.round(barTotal / attendeesWithClosing) : null;
 
     stage.innerHTML = `
       <div style="background:#160F1D; border:1px solid var(--linea); border-radius:16px; padding:26px 28px;">
         <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:16px; flex-wrap:wrap; margin-bottom:10px;">
           <div>
             <h2 style="font-family:'Bodoni Moda',serif; font-size:24px; color:var(--papel); margin:0 0 4px;">Resultados & Métricas</h2>
-            <p style="color:var(--humo); font-size:13px; margin:0;">Ocupación efectiva, consumo por asistente y comparación de días valle.</p>
+            <p style="color:var(--humo); font-size:13px; margin:0;">Ocupación de noches registradas y consumo basado en cierres enviados o conciliados.</p>
           </div>
         </div>
 
@@ -2775,22 +2882,22 @@ export class HostAdminController {
           <div class="an-kpi" style="flex:1; background:#0e0a12; border:1px solid var(--linea); border-radius:12px; padding:18px; display:flex; flex-direction:column; gap:6px;">
             <span style="font-family:var(--font-mono); font-size:10px; color:var(--luz); text-transform:uppercase;">Ocupación Efectiva</span>
             <span id="an-occ" style="font-size:30px; font-weight:800; color:var(--papel); font-family:var(--font-mono);">${occupancy} %</span>
-            <span style="font-size:12px; color:var(--humo); font-family:var(--font-mono);">${attendees} / ${capacity} asistentes</span>
+            <span style="font-size:12px; color:var(--humo); font-family:var(--font-mono);">${attendees} / ${capacity} plazas${eventMetric ? ' · noche activa' : ''}</span>
           </div>
           <div class="an-kpi" style="flex:1; background:#0e0a12; border:1px solid var(--linea); border-radius:12px; padding:18px; display:flex; flex-direction:column; gap:6px;">
             <span style="font-family:var(--font-mono); font-size:10px; color:var(--luz); text-transform:uppercase;">Consumo Medio / Asistente</span>
-            <span id="an-avg" style="font-size:30px; font-weight:800; color:#79D3AC; font-family:var(--font-mono);">$${avgConsumo.toLocaleString('es-CO')} COP</span>
-            <span style="font-size:12px; color:var(--humo); font-family:var(--font-mono);">Total Barra / Asistentes reales</span>
+            <span id="an-avg" style="font-size:30px; font-weight:800; color:#79D3AC; font-family:var(--font-mono);">${avgConsumo === null ? '$0 COP' : this.formatCop(avgConsumo)}</span>
+            <span style="font-size:12px; color:var(--humo); font-family:var(--font-mono);">${avgConsumo === null ? 'Sin cierres con asistentes registrados' : `${attendeesWithClosing} asistentes en ${analyticsClosings.length} cierres`}</span>
           </div>
           <div class="an-kpi" style="flex:1; background:#0e0a12; border:1px solid var(--linea); border-radius:12px; padding:18px; display:flex; flex-direction:column; gap:6px;">
-            <span style="font-family:var(--font-mono); font-size:10px; color:var(--luz); text-transform:uppercase;">Incremento vs Día Sin Evento</span>
-            <span id="an-lift" style="font-size:30px; font-weight:800; color:var(--luz); font-family:var(--font-mono);">+41 pts</span>
-            <span style="font-size:12px; color:var(--humo); font-family:var(--font-mono);">Fórmula de venta incremental</span>
+            <span style="font-family:var(--font-mono); font-size:10px; color:var(--luz); text-transform:uppercase;">Ingresos de Barra Registrados</span>
+            <span style="font-size:30px; font-weight:800; color:var(--luz); font-family:var(--font-mono);">${this.formatCop(barTotal)}</span>
+            <span style="font-size:12px; color:var(--humo); font-family:var(--font-mono);">${analyticsClosings.length} cierres enviados o conciliados</span>
           </div>
         </div>
 
         <div style="background:#0e0a12; border:1px solid var(--linea); border-radius:12px; padding:18px; margin-bottom:22px;">
-          <div style="font-family:var(--font-mono); font-size:10px; color:var(--luz); text-transform:uppercase; margin-bottom:14px;">Ocupación Semanal por Noche</div>
+          <div style="font-family:var(--font-mono); font-size:10px; color:var(--luz); text-transform:uppercase; margin-bottom:14px;">Ocupación por Noche</div>
           <div id="an-chart" style="display:flex; align-items:flex-end; gap:14px; height:130px; padding-bottom:22px;"></div>
         </div>
 
@@ -2799,7 +2906,7 @@ export class HostAdminController {
           <div style="font-size:12.5px; color:var(--humo); font-family:var(--font-mono); line-height:1.8;">
             <div style="margin-bottom:6px;">Ocupación efectiva = (Asistentes reales / Capacidad) × 100</div>
             <div style="margin-bottom:6px;">Consumo medio por asistente = Total Barra / Asistentes reales</div>
-            <div>Incremento de venta vs día sin evento = +41 pts</div>
+            <div>Ingresos de barra = suma de cierres enviados o conciliados</div>
           </div>
         </div>
 
@@ -2808,24 +2915,23 @@ export class HostAdminController {
     `;
 
     const chart = document.getElementById('an-chart')!;
-    chart.innerHTML = weekly.map(w => `
+    chart.innerHTML = eventMetrics.length ? eventMetrics.map(metric => `
       <div style="display:flex; flex-direction:column; align-items:center; gap:8px;">
-        <div style="width:56px; height:${Math.max(20, w.occ)}%; background:linear-gradient(to top, var(--luz), rgba(240,168,48,0.35)); border-radius:6px 6px 0 0; border:1px solid rgba(240,168,48,0.25);"></div>
-        <span style="font-family:var(--font-mono); font-size:11px; color:var(--papel); font-weight:700;">${w.occ}%</span>
-        <span style="font-family:var(--font-mono); font-size:10px; color:var(--humo);">${w.day}</span>
+        <div style="width:56px; height:${metric.occupancy}%; min-height:${metric.occupancy ? 12 : 0}px; background:linear-gradient(to top, var(--luz), rgba(240,168,48,0.35)); border-radius:6px 6px 0 0; border:1px solid rgba(240,168,48,0.25);"></div>
+        <span style="font-family:var(--font-mono); font-size:11px; color:var(--papel); font-weight:700;">${metric.occupancy}%</span>
+        <span style="font-family:var(--font-mono); font-size:10px; color:var(--humo);">${escapeHtml(metric.event.dayDate || metric.event.name || metric.event.id)}</span>
       </div>
-    `).join('');
+    `).join('') : '<div style="color:var(--humo); font-size:12px;">Sin noches registradas para mostrar.</div>';
 
     document.getElementById('an-export-csv')!.addEventListener('click', () => {
       this.exportAnalyticsCsv({
-        venue: escapeHtml(venue?.name || 'CARONTE Cocktail Bar'),
-        date: escapeHtml(event?.dayDate || 'Sin noche programada'),
+        venue: venue?.name || '',
+        date: event?.dayDate || event?.name || '',
         attendees,
         capacity,
         occupancy,
         barTotal,
-        avgConsumo,
-        lift: '+41 pts'
+        avgConsumo: avgConsumo ?? 0
       });
     });
   }
@@ -2835,17 +2941,15 @@ export class HostAdminController {
   // =========================================================================
   private renderVenueSection(stage: HTMLElement) {
     const venue = this.activeVenue;
-    const isPublished = venue?.publicPublished ?? true;
+    const isPublished = venue?.publicPublished ?? false;
     const draft = venue?.draftContent || {};
 
-    const name = draft.name || venue?.name || 'Local Aliado';
-    const address = draft.address || venue?.address || 'Bogotá';
-    const zone = draft.zone || venue?.zone || 'Zona T / Chico';
-    const dressCode = draft.dressCode || venue?.dressCode || 'Smart Casual Elegante';
-    const barDesc = draft.bar_package_description || venue?.description || 'Coctelería de autor con 1 bebida incluida.';
-    const photos: string[] = draft.photos || venue?.photos || [
-      'https://images.unsplash.com/photo-1514933651103-005eec06c04b?auto=format&fit=crop&w=800&q=80'
-    ];
+    const name = draft.name || venue?.name || '';
+    const address = draft.address || venue?.address || '';
+    const zone = draft.zone || venue?.zone || '';
+    const dressCode = draft.dressCode || venue?.dressCode || '';
+    const barDesc = draft.bar_package_description || venue?.description || '';
+    const photos: string[] = draft.photos || venue?.photos || [];
 
     stage.innerHTML = `
       <div class="venue-wrap" style="display:flex; flex-direction:column; gap:26px;">
@@ -2938,11 +3042,11 @@ export class HostAdminController {
             </div>
 
             <div style="display:grid; grid-template-columns:repeat(auto-fill, minmax(130px, 1fr)); gap:10px;">
-              ${photos.map((url: string) => `
+              ${photos.length ? photos.map((url: string) => `
                 <div style="aspect-ratio:4/3; border-radius:10px; overflow:hidden; border:1px solid var(--linea); position:relative;">
                   <img src="${escapeHtml(url)}" style="width:100%; height:100%; object-fit:cover;">
                 </div>
-              `).join('')}
+              `).join('') : '<div style="color:var(--humo); font-size:12px;">Sin fotografías registradas.</div>'}
             </div>
 
             <div style="margin-top:10px;">
@@ -3032,11 +3136,11 @@ export class HostAdminController {
   // =========================================================================
   private renderTeamSection(stage: HTMLElement) {
     const venue = this.activeVenue;
-    const staffMembers = [
-      { name: this.currentUser?.name || 'Administrador', email: this.currentUser?.email || '', role: 'host', label: 'Anfitrión Principal (Full)' },
-      { name: 'Recepcionista Noche', email: 'puerta@local.com', role: 'door', label: 'Puerta (Check-in QR)' },
-      { name: 'Jefe de Barra', email: 'barra@local.com', role: 'bartender', label: 'Barra (Beneficios)' }
-    ];
+    const linkedUsers = [...this.venueStaff];
+    if (this.currentUser && !linkedUsers.some(member => member.uid === this.currentUser?.uid)) {
+      linkedUsers.unshift(this.currentUser);
+    }
+    const staffMembers = [...new Map(linkedUsers.map(member => [member.uid, member])).values()];
 
     stage.innerHTML = `
       <div class="team-wrap" style="display:flex; flex-direction:column; gap:26px;">
@@ -3050,12 +3154,12 @@ export class HostAdminController {
                 Equipo y Accesos del Local
               </h2>
               <p style="color:var(--humo); font-size:13px; margin:0;">
-                Asigna colaboradores para control de puerta, barra o anfitriones con roles aislados.
+                Consulta las cuentas anfitrión vinculadas a este local. Las cuentas y sus roles son administrados por RONDA.
               </p>
             </div>
             <button type="button" id="btn-add-staff" class="btn ambar"
               style="padding:10px 18px; border-radius:10px; font-size:13px; font-weight:700;">
-              ➕ Invitar Colaborador
+              ➕ Vincular Anfitrión
             </button>
           </div>
         </div>
@@ -3065,72 +3169,78 @@ export class HostAdminController {
             Personal con Acceso a ${escapeHtml(venue?.name || 'este Local')}
           </div>
 
-          ${staffMembers.map(m => `
+          ${staffMembers.length ? staffMembers.map(m => `
             <div style="display:flex; justify-content:space-between; align-items:center; background:#0e0a12; border:1px solid var(--linea); border-radius:12px; padding:14px 18px; flex-wrap:wrap; gap:12px;">
               <div>
-                <div style="font-weight:700; color:var(--papel); font-size:14px;">${escapeHtml(m.name)}</div>
-                <div style="font-size:12px; color:var(--humo); font-family:var(--font-mono); margin-top:2px;">${escapeHtml(m.email)}</div>
+                <div style="font-weight:700; color:var(--papel); font-size:14px;">${escapeHtml(m.name || 'Nombre no disponible')}</div>
+                <div style="font-size:12px; color:var(--humo); font-family:var(--font-mono); margin-top:2px;">${escapeHtml(m.email || m.uid)}</div>
               </div>
               <div style="display:flex; align-items:center; gap:12px;">
                 <span style="padding:6px 14px; background:rgba(240,168,48,0.12); border:1px solid rgba(240,168,48,0.3); color:var(--luz); border-radius:999px; font-size:11px; font-weight:700; font-family:var(--font-mono);">
-                  ${m.label}
+                  ${escapeHtml(String(m.role || 'SIN ROL').toUpperCase())}
                 </span>
               </div>
             </div>
-          `).join('')}
+          `).join('') : '<div style="color:var(--humo); font-size:12px;">No hay cuentas de equipo vinculadas a este local.</div>'}
         </div>
 
         <div style="background:#160F1D; border:1px solid var(--linea); border-radius:16px; padding:24px;">
-          <div style="font-family:var(--font-mono); font-size:11px; letter-spacing:0.1em; color:var(--luz); text-transform:uppercase; font-weight:700; margin-bottom:14px;">
-            Matriz de Permisos por Rol
-          </div>
-
-          <div style="overflow-x:auto;">
-            <table style="width:100%; border-collapse:collapse; font-size:12.5px; text-align:left;">
-              <thead>
-                <tr style="border-bottom:1px solid var(--linea); color:var(--humo); font-family:var(--font-mono); font-size:11px;">
-                  <th style="padding:10px 12px;">MÓDULO</th>
-                  <th style="padding:10px 12px;">ANFITRIÓN (HOST)</th>
-                  <th style="padding:10px 12px;">PUERTA (DOOR)</th>
-                  <th style="padding:10px 12px;">BARRA (BARTENDER)</th>
-                </tr>
-              </thead>
-              <tbody style="color:var(--papel); font-family:var(--font-mono); font-size:12px;">
-                <tr style="border-bottom:1px solid rgba(243,237,226,0.04);">
-                  <td style="padding:12px;">🎟️ Reservas & Check-in QR</td>
-                  <td style="padding:12px; color:#79D3AC;">✓ Total</td>
-                  <td style="padding:12px; color:#79D3AC;">✓ Total</td>
-                  <td style="padding:12px; color:#E25C80;">✗ Sin acceso</td>
-                </tr>
-                <tr style="border-bottom:1px solid rgba(243,237,226,0.04);">
-                  <td style="padding:12px;">⚡ Operación en Vivo (Motor MEM-RR)</td>
-                  <td style="padding:12px; color:#79D3AC;">✓ Total</td>
-                  <td style="padding:12px; color:#E25C80;">✗ Sin acceso</td>
-                  <td style="padding:12px; color:#E25C80;">✗ Sin acceso</td>
-                </tr>
-                <tr style="border-bottom:1px solid rgba(243,237,226,0.04);">
-                  <td style="padding:12px;">🍸 Beneficios & Barra</td>
-                  <td style="padding:12px; color:#79D3AC;">✓ Total</td>
-                  <td style="padding:12px; color:#E25C80;">✗ Sin acceso</td>
-                  <td style="padding:12px; color:#79D3AC;">✓ Total</td>
-                </tr>
-                <tr>
-                  <td style="padding:12px;">🧾 Consumos y Cierre de Noche</td>
-                  <td style="padding:12px; color:#79D3AC;">✓ Total</td>
-                  <td style="padding:12px; color:#E25C80;">✗ Sin acceso</td>
-                  <td style="padding:12px; color:var(--luz);">👁️ Solo lectura</td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
+          <div style="font-family:var(--font-mono); font-size:11px; color:var(--luz); text-transform:uppercase; font-weight:700; margin-bottom:8px;">Acceso del equipo</div>
+          <p style="color:var(--humo); font-size:12.5px; margin:0;">
+            Solo se pueden vincular cuentas existentes con rol de anfitrión. Las cuentas operativas y sus permisos deben ser asignados por SuperAdmin.
+          </p>
         </div>
       </div>
     `;
 
     document.getElementById('btn-add-staff')?.addEventListener('click', async () => {
-      const email = prompt('Ingresa el correo electrónico del colaborador a vincular:');
-      if (email) {
-        notifications.showLegacyToast(`✓ Invitación enviada a ${email} con perfil de local.`);
+      if (!venue || !this.currentUser) return;
+      const email = await RondaDialog.prompt({
+        title: 'Vincular cuenta anfitrión',
+        message: 'Ingresa el correo de una cuenta existente con rol de anfitrión:',
+        icon: '👥',
+        placeholder: 'nombre@dominio.com',
+        confirmText: 'Buscar cuenta',
+        cancelText: 'Cancelar'
+      });
+      if (!email?.trim()) return;
+
+      try {
+        const usersQuery = query(collection(db, 'users'), where('email', '==', email.trim().toLowerCase()));
+        const usersSnapshot = await getDocs(usersQuery);
+        const memberDoc = usersSnapshot.docs.find(docSnap => (docSnap.data() as User).role === 'admin');
+        if (!memberDoc) {
+          await RondaDialog.alert({
+            title: 'Cuenta anfitrión no encontrada',
+            message: 'El correo debe pertenecer a una cuenta existente con rol de anfitrión. SuperAdmin puede asignar o corregir el rol.',
+            icon: '⚠️'
+          });
+          return;
+        }
+
+        const member = { ...(memberDoc.data() as User), uid: memberDoc.id };
+        if ((venue.staffUids || []).includes(member.uid)) {
+          await RondaDialog.alert({ title: 'Cuenta ya vinculada', message: 'Esta cuenta ya pertenece al equipo del local.', icon: 'ℹ️' });
+          return;
+        }
+        const confirmed = await RondaDialog.confirm({
+          title: 'Confirmar vínculo',
+          message: `¿Vincular a <b>${escapeHtml(member.name || member.email || member.uid)}</b> con <b>${escapeHtml(venue.name)}</b>?`,
+          icon: '👥',
+          html: true,
+          confirmText: 'Vincular cuenta',
+          cancelText: 'Cancelar'
+        });
+        if (!confirmed) return;
+
+        venue.staffUids = [...(venue.staffUids || []), member.uid];
+        await DB.saveVenue(venue);
+        this.venueStaff = [...this.venueStaff, member];
+        notifications.showLegacyToast('✓ Cuenta anfitrión vinculada al local.');
+        this.renderSectionContent('team');
+      } catch (error) {
+        console.error('[HostAdmin] No se pudo vincular la cuenta anfitrión:', error);
+        await RondaDialog.alert({ title: 'No se pudo vincular', message: 'Ocurrió un error al guardar el equipo del local.', icon: '⚠️' });
       }
     });
   }
@@ -3140,7 +3250,7 @@ export class HostAdminController {
   // =========================================================================
   private renderSupportSection(stage: HTMLElement) {
     const venue = this.activeVenue;
-    const venueName = venue?.name || 'Local Aliado';
+    const venueName = venue?.name || 'Sin local asignado';
 
     stage.innerHTML = `
       <div class="support-wrap" style="display:flex; flex-direction:column; gap:26px;">
@@ -3219,10 +3329,18 @@ export class HostAdminController {
         });
         return;
       }
+      if (!venue) {
+        await RondaDialog.alert({
+          title: 'Local no disponible',
+          message: 'No se puede asociar el ticket a un establecimiento mientras no haya un local asignado.',
+          icon: '⚠️'
+        });
+        return;
+      }
 
       const ticketDoc = {
         id: `ticket_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
-        venueId: venue?.id || 'v_chico_speakeasy',
+        venueId: venue.id,
         userEmail: this.currentUser?.email || '',
         category: type,
         message: msg,
@@ -3358,7 +3476,7 @@ export class HostAdminController {
     }
 
     const menu = normalizeNightMenu(event.menu);
-    const price = event.price ?? menu.priceCop ?? DEFAULT_DRINK_PRICE_COP;
+    const price = event.price ?? menu.priceCop ?? this.getDrinkUnitPriceCop();
     const isPending = menu.pendingProposal?.status === 'pending';
 
     const wantsEdit = await RondaDialog.confirm({
@@ -3432,15 +3550,14 @@ export class HostAdminController {
     occupancy: number;
     barTotal: number;
     avgConsumo: number;
-    lift: string;
   }) {
     const rows: string[][] = [
       ['RONDA - Informe de Resultados de Noche'],
       [],
-      ['Local', 'Fecha', 'Asistentes', 'Capacidad', 'Ocupación Efectiva (%)', 'Total Barra (COP)', 'Consumo Medio por Asistente (COP)', 'Incremento vs Día Sin Evento (pts)'],
-      [data.venue, data.date, String(data.attendees), String(data.capacity), String(data.occupancy), String(data.barTotal), String(data.avgConsumo), data.lift],
+      ['Local', 'Fecha', 'Asistentes', 'Capacidad', 'Ocupación Efectiva (%)', 'Total Barra (COP)', 'Consumo Medio por Asistente (COP)'],
+      [data.venue, data.date, String(data.attendees), String(data.capacity), String(data.occupancy), String(data.barTotal), String(data.avgConsumo)],
       [],
-      ['Fórmulas auditables:', 'Ocupación efectiva = (Asistentes reales / Capacidad) × 100', 'Consumo medio = Total Barra / Asistentes reales', 'Incremento de venta vs día sin evento = +41 pts', '', '', '', '']
+      ['Fórmulas auditables:', 'Ocupación efectiva = (Asistentes reales / Capacidad) × 100', 'Consumo medio = Total Barra / Asistentes reales', 'Total Barra = suma de cierres enviados o conciliados', '', '', '']
     ];
     const csv = rows.map(r => r.map(c => this.escapeCsvCell(c)).join(',')).join('\r\n');
     const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' });

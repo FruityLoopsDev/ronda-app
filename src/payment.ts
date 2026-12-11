@@ -9,6 +9,7 @@ import {
   CONCIERGE_WHATSAPP,
   generateNequiReference
 } from './config/payment.js';
+import { scanNequiReceiptImage, type NequiOcrSummary } from './nequi-ocr.js';
 
 export interface PaymentIntentResponse {
   checkoutReady: boolean;
@@ -56,6 +57,7 @@ export interface NequiProofCheckoutResult {
   reference: string;
   proofImageBase64: string;
   submittedAt: string;
+  ocrSummary?: NequiOcrSummary;
 }
 
 const MAX_PROOF_BASE64_CHARS = 340_000; // Margen seguro bajo el límite de 350.000 en firestore.rules
@@ -247,7 +249,14 @@ class PaymentService {
               placeholder="Ej. M12345678 o ${escapeHtml(defaultRef)}"
               style="width:100%; box-sizing:border-box; padding:10px 12px; border-radius:11px; border:1px solid rgba(243,237,226,0.2); background:rgba(12,8,18,0.75); color:var(--papel,#F3EDE2); font-family:var(--font-mono,monospace); font-size:13px;"
             />
-            <small style="display:block; margin-top:4px; font-size:10.5px; color:var(--humo,#B9B0A2);">Puedes escribir el número de referencia M... de Nequi o conservar el código generado (mín. 4 caracteres).</small>
+            <small style=\"display:block; margin-top:4px; font-size:10.5px; color:var(--humo,#B9B0A2);\">Puedes escribir el número de referencia M... de Nequi o conservar el código generado (mín. 4 caracteres).</small>
+            <div id=\"nequi-ocr-mismatch-box\" style=\"display:none; margin-top:10px; padding:10px; border-radius:10px; background:rgba(239,68,68,0.14); border:1px solid rgba(239,68,68,0.4);\">
+              <div style=\"font-size:11px; color:#fca5a5; margin-bottom:6px;\">⚠️ <span id=\"nequi-ocr-mismatch-msg\"></span></div>
+              <label style=\"display:flex; align-items:center; gap:8px; cursor:pointer; font-size:11.5px; color:var(--papel,#F3EDE2);\">
+                <input type=\"checkbox\" id=\"nequi-ocr-confirm-mismatch\" style=\"accent-color:#79D3AC;\"/>
+                <span>Confirmo que esta captura corresponde a mi pago</span>
+              </label>
+            </div>
           </div>
 
           <div style="margin-bottom:14px;">
@@ -265,6 +274,8 @@ class PaymentService {
               <div style="min-width:0; flex:1;">
                 <strong style="display:block; font-size:11.5px; color:#79D3AC;">✓ Comprobante listo para envío</strong>
                 <span id="nequi-proof-meta" style="font-size:10.5px; font-family:var(--font-mono,monospace); color:var(--humo,#B9B0A2);"></span>
+                <div id="nequi-ocr-status" style="font-size:10.5px; margin-top:4px; color:var(--humo,#B9B0A2);"></div>
+                <div id="nequi-ocr-semaphore" style="margin-top:6px; padding:6px 10px; border-radius:10px; font-size:11px; font-weight:700; display:none;"></div>
               </div>
             </div>
           </div>
@@ -310,9 +321,16 @@ class PaymentService {
       const errBox = overlay.querySelector('#nequi-modal-error') as HTMLElement;
       const submitBtn = overlay.querySelector('#nequi-btn-submit') as HTMLButtonElement;
       const copyBtn = overlay.querySelector('#nequi-btn-copy-phone') as HTMLButtonElement;
+      const ocrStatusEl = overlay.querySelector('#nequi-ocr-status') as HTMLElement;
+      const ocrSemaphoreEl = overlay.querySelector('#nequi-ocr-semaphore') as HTMLElement;
+      const ocrMismatchBox = overlay.querySelector('#nequi-ocr-mismatch-box') as HTMLElement;
+      const ocrMismatchMsg = overlay.querySelector('#nequi-ocr-mismatch-msg') as HTMLElement;
+      const ocrConfirmCheckbox = overlay.querySelector('#nequi-ocr-confirm-mismatch') as HTMLInputElement;
 
       let compressedBase64 = '';
       let compressing = false;
+      let ocrRunning = false;
+      let ocrResult: NequiOcrSummary | null = null;
       let closed = false;
 
       const showError = (msg: string) => {
@@ -350,6 +368,12 @@ class PaymentService {
 
       fileInput?.addEventListener('change', async () => {
         showError('');
+        ocrRunning = false;
+        ocrResult = null;
+        ocrStatusEl.textContent = '';
+        ocrSemaphoreEl.style.display = 'none';
+        ocrMismatchBox.style.display = 'none';
+        ocrConfirmCheckbox.checked = false;
         const file = fileInput.files?.[0];
         if (!file) {
           compressedBase64 = '';
@@ -357,27 +381,88 @@ class PaymentService {
           return;
         }
         compressing = true;
+        ocrRunning = true;
         submitBtn.disabled = true;
-        submitBtn.textContent = 'Optimizando comprobante...';
+        submitBtn.textContent = 'Procesando comprobante...';
+        ocrStatusEl.textContent = '🔍 Leyendo datos del comprobante...';
         try {
-          compressedBase64 = await compressProofImageToJpeg(file);
+          // Ejecutar compresión y OCR en paralelo
+          const [compressed, ocr] = await Promise.all([
+            compressProofImageToJpeg(file),
+            scanNequiReceiptImage(file, { amountCop, nequiPhone: phoneRaw }),
+          ]);
+          compressedBase64 = compressed;
+          ocrResult = ocr ?? null;
           previewImg.src = compressedBase64;
           const kb = Math.max(1, Math.round((compressedBase64.length * 0.75) / 1024));
           previewMeta.textContent = `${file.name.slice(0, 28)} · ~${kb} KB JPEG`;
           previewWrap.style.display = 'flex';
+
+          // Mostrar estado OCR
+          if (ocrResult) {
+            const { verdict, confidence, extractedReference, extractedAmountCop, extractedPhoneLast4, nequiKeywordsFound } = ocrResult;
+            ocrStatusEl.textContent = `OCR: ${verdict} (${confidence}%) · señales: ${nequiKeywordsFound}`;
+
+            // Semáforo visual
+            let semaphoreColor, semaphoreText;
+            switch (verdict) {
+              case 'match':
+                semaphoreColor = 'rgba(121,211,172,0.2)';
+                semaphoreText = `🟢 OCR Match · $${(extractedAmountCop ?? amountCop).toLocaleString('es-CO')} COP · Ref ${extractedReference ?? '—'}`;
+                break;
+              case 'partial':
+                semaphoreColor = 'rgba(240,168,48,0.2)';
+                semaphoreText = '🟡 OCR Parcial · Nuestro equipo verificará el comprobante manualmente.';
+                break;
+              case 'mismatch':
+                semaphoreColor = 'rgba(239,68,68,0.2)';
+                semaphoreText = `⚠️ El monto o número destino detectado no coincide con $${amountCop.toLocaleString('es-CO')} COP al Nequi ${phoneDisplay}.`;
+                break;
+              default:
+                semaphoreColor = 'rgba(156,163,175,0.2)';
+                semaphoreText = '⚪ Sin OCR legible · Se enviará para revisión manual.';
+                break;
+            }
+            ocrSemaphoreEl.style.background = semaphoreColor;
+            ocrSemaphoreEl.style.border = `1px solid ${semaphoreColor.replace('0.2', '0.5')}`;
+            ocrSemaphoreEl.style.color = verdict === 'match' ? '#79D3AC' : verdict === 'partial' ? '#F0A830' : '#fca5a5';
+            ocrSemaphoreEl.textContent = semaphoreText;
+            ocrSemaphoreEl.style.display = 'block';
+
+            // Autocompletar referencia
+            if (extractedReference && extractedReference.length >= 4) {
+              const currentRef = (refInput?.value || '').trim();
+              const isSynthetic = currentRef.startsWith('NEQ-') || currentRef.length === 0;
+              if (isSynthetic) {
+                refInput.value = extractedReference;
+                refInput.style.borderColor = '#79D3AC';
+              }
+            }
+
+            // Mismatch: mostrar checkbox obligatorio
+            if (verdict === 'mismatch') {
+              ocrMismatchMsg.textContent = `El monto o número destino detectado no coincide con $${amountCop.toLocaleString('es-CO')} COP al Nequi ${phoneDisplay}.`;
+              ocrMismatchBox.style.display = 'block';
+              submitBtn.disabled = true;
+            }
+          } else {
+            ocrStatusEl.textContent = 'OCR: no disponible';
+          }
         } catch (err: any) {
           compressedBase64 = '';
           previewWrap.style.display = 'none';
+          ocrStatusEl.textContent = 'OCR: error de lectura';
           showError(err?.message || 'No se pudo procesar la imagen del comprobante.');
         } finally {
           compressing = false;
+          ocrRunning = false;
           submitBtn.disabled = false;
           submitBtn.textContent = '✅ Enviar comprobante y reservar cupo';
         }
       });
 
       submitBtn?.addEventListener('click', () => {
-        if (compressing) return;
+        if (compressing || ocrRunning) return;
         showError('');
         const cleanRef = (refInput?.value || '').trim();
         if (cleanRef.length < 4) {
@@ -390,12 +475,26 @@ class PaymentService {
           fileInput?.focus();
           return;
         }
+        // Si hay discrepancia de OCR, exigir checkbox de confirmación
+        if (ocrResult?.verdict === 'mismatch' && !ocrConfirmCheckbox?.checked) {
+          showError('Confirma que esta captura corresponde a tu pago para continuar.');
+          ocrConfirmCheckbox?.focus();
+          return;
+        }
         finish({
           confirmed: true,
           reference: cleanRef,
           proofImageBase64: compressedBase64,
-          submittedAt: new Date().toISOString()
+          submittedAt: new Date().toISOString(),
+          ocrSummary: ocrResult,
         });
+      });
+
+      ocrConfirmCheckbox?.addEventListener('change', () => {
+        if (ocrConfirmCheckbox.checked && ocrResult?.verdict === 'mismatch') {
+          submitBtn.disabled = false;
+          showError('');
+        }
       });
 
       overlay.querySelector('#nequi-modal-close')?.addEventListener('click', () => finish(null));

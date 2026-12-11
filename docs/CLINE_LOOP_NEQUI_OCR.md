@@ -10,7 +10,7 @@
 ## Metadatos de la Tarea
 
 - **ID de tarea:** `S2-NEQUI-OCR`
-- **Título:** Implementar lectura OCR no bloqueante de capturas Nequi con autocompletado de referencia, validación cruzada de monto/destino y semáforo para SuperAdmin
+- **Título:** Automatizar la pre-validación de comprobantes Nequi mediante OCR en navegador (extracción de monto, referencia, fecha y número destino + semáforo en Panel de Pagos SuperAdmin)
 - **Frentes:** `A3 (Frontend)` + `A1 (Seguridad Firestore)` + `A4 (QA Emulador)`
 - **Responsable asignado:** `Cline (Ejecutor Autónomo)`
 - **Revisor independiente:** `A0 (Antigravity)`
@@ -19,16 +19,18 @@
 
 ---
 
-## 1. Contexto y Arquitectura ($0 Costo · Cero Peso en Bundle Inicial)
+## 1. Contexto y Arquitectura ($0 Costo · 0 kB en Bundle Inicial)
 
-RONDA opera por defecto con `PAYMENT_MODE = 'nequi_manual'` (`src/config/payment.ts`) y el modal `Payment.openNequiProofCheckout()` (`src/payment.ts`), que comprime el comprobante a JPEG `<= 340 KB` y registra la revisión en `paymentReviews/{reviewId}` vía `DB.submitNequiPaymentReview()` (`src/db.ts`).
+RONDA opera por defecto con `PAYMENT_MODE = 'nequi_manual'` (`src/config/payment.ts`), capturando comprobantes en `Payment.openNequiProofCheckout()` (`src/payment.ts`), persistiendo en `paymentReviews/{reviewId}` vía `DB.submitNequiPaymentReview()` (`src/db.ts`) y auditando en tiempo real desde **`src/panels/nequi-payments-panel.ts`** (Historial y Verificación de Pagos en SuperAdmin).
 
-Además, RONDA **ya carga dinámicamente `Tesseract.js v5` por CDN** en `src/verification.ts:142-177` (`https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js`) con patrón no bloqueante (`Promise.race` + timeout suave). **NO instales paquetes nuevos en `package.json`**: reutiliza exactamente ese enfoque lazy-loaded por CDN para mantener `0 kB` extra en el bundle inicial.
+RONDA **ya usa `Tesseract.js v5` lazy-loaded por CDN** (`https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js`) y `firebase.json` ya incluye `worker-src 'self' blob:;` y `https://tessdata.projectnaptha.com` en el CSP.
+- **NO instales paquetes nuevos en `package.json`**: reutiliza la carga perezosa por CDN (singleton promise) para mantener `0 kB` extra en el bundle inicial.
 
 ### Regla Inquebrantable de Seguridad (A1)
-El OCR se ejecuta en el navegador del cliente, por lo que **es una señal asistida de UX y pre-auditoría para el operador, NUNCA un auto-otorgador de `hasTicket: true`**.
+El OCR corre en el navegador del cliente, por lo que **es una señal asistida de UX y pre-auditoría para SuperAdmin, NUNCA un auto-otorgador de `hasTicket: true`**.
 - El cliente **jamás** puede escribir `hasTicket: true` ni `paymentStatus: 'approved'`.
-- Si Tesseract hace timeout en red móvil lenta o no logra leer una fuente estilizada, **nunca debe bloquear el envío del comprobante**: degrada limpiamente a `verdict: 'unreadable'` y permite al usuario enviar la captura para revisión humana.
+- Si Tesseract hace timeout o no logra leer una captura, **nunca debe bloquear el envío del comprobante**: degrada limpiamente a `verdict: 'unreadable'` y permite enviarlo a revisión humana.
+- Por minimización de datos (Ley 1581), **NO** persistir `rawText` completo en Firestore; guardar únicamente campos estructurados en `ocrSummary`.
 
 ---
 
@@ -39,110 +41,117 @@ PARA cada iteración i = 1..7:
   1. Verificar emulador activo: `node scripts/firebase-emulator.cjs status`
      (si algún puerto 8081/9099/5002 está caído, reportar o iniciar emulador local).
   2. Ejecutar la siguiente TAREA PENDIENTE (T0 → T6) que aún esté en [ ].
-  3. Tras cada tarea ejecutada, correr la batería de verificación rápida:
+  3. Tras cada tarea ejecutada, correr verificación rápida:
      - `node scripts/check-repo-hygiene.cjs`
-     - `npx tsc --noEmit` (corregir cualquier error de tipos antes de avanzar)
+     - `npx tsc --noEmit` (corregir cualquier error de tipos en archivos tocados antes de avanzar)
      - `node test/test-nequi-ocr-parser.cjs` (a partir de T1)
      - `node test/test-nequi-ocr-emulator.mjs` (a partir de T4)
      - `npm run check:html`
   4. Al completar T0..T5, ejecutar validación integral:
      - `npm test`
-     - `npx vite build`
+     - `npm run build` (actualiza dist/ para 127.0.0.1:5002)
      - `graphify update .`
   5. Si TODAS las casillas T0..T6 están en [x] y TODOS los comandos devuelven EXIT 0 → SALIR y emitir la Tabla Final de Evidencias.
 ```
 
-> **Anti-Reward-Hacking:** Prohibido borrar, saltar o debilitar aserciones de tests o reglas en `firestore.rules` para forzar un `PASS`. Si una regla rechaza un payload, corrige el esquema o la validación exacta manteniendo whitelist estricta.
+> **Anti-Reward-Hacking:** Prohibido borrar, saltar o debilitar aserciones de tests o reglas en `firestore.rules` para forzar un `PASS`. Si una regla rechaza un payload, corrige el esquema o la validación manteniendo whitelist estricta.
 
 ---
 
 ## 3. TAREAS PENDIENTES (Checklist Paso a Paso)
 
-- [ ] **T0 · Saneamiento previo de TypeScript y CSP para Web Worker de Tesseract (`firebase.json`)**
-  1. Corre `npx tsc --noEmit`. Si existen errores previos en el working tree (ej. en `src/night-menu.ts`, `src/db.ts`, `src/host-admin.ts` o `src/superadmin.ts`), resuélvelos quirúrgicamente sin revertir la lógica funcional existente hasta dejar `npx tsc --noEmit` en **0 errores**.
-  2. En `firebase.json` (encabezado `Content-Security-Policy`), asegúrate de que Tesseract v5 pueda instanciar su Web Worker y descargar `spa.traineddata` sin violación CSP:
-     - Añadir `worker-src 'self' blob:;`
-     - En `connect-src`, incluir `https://tessdata.projectnaptha.com` (además de `https://cdn.jsdelivr.net` que ya existe).
+- [ ] **T0 · Verificación de CSP (`firebase.json`) y estado base de tipos**
+  1. Confirmar que `firebase.json` mantiene en `Content-Security-Policy`: `worker-src 'self' blob:;` y `https://tessdata.projectnaptha.com` + `https://cdn.jsdelivr.net` en `connect-src`.
+  2. Ejecutar `npx tsc --noEmit` para identificar si existen errores previos antes de editar (si hay un error trivial bloqueante en archivos del working tree, reportarlo o resolverlo sin revertir lógica existente).
 
-- [ ] **T1 · Módulo puro de parsing y OCR de comprobantes Nequi (`src/nequi-ocr.ts`) + Suite Unitaria Node (`test/test-nequi-ocr-parser.cjs`)**
+- [ ] **T1 · Módulo puro de parsing + runner OCR (`src/nequi-ocr.ts`) y Suite Unitaria (`test/test-nequi-ocr-parser.cjs`)**
   1. Crear `src/nequi-ocr.ts` separando claramente:
+     - **Tipos exportados (`NequiOcrVerdict`, `NequiOcrSummary`):**
+       - `verdict`: `'match' | 'partial' | 'mismatch' | 'unreadable'`
+       - `confidence`: `number` (0–100)
+       - `extractedReference`: `string | null`
+       - `extractedAmountCop`: `number | null`
+       - `extractedPhoneLast4`: `string | null`
+       - `extractedDateText`: `string | null` (ej. fecha/hora leída del comprobante, máx. 40 chars)
+       - `amountMatches`: `boolean`
+       - `phoneMatches`: `boolean`
+       - `nequiKeywordsFound`: `number`
+       - `scannedAt`: `string` (ISO 8601)
      - **Parser determinista puro (sin DOM, 100% testable en Node):**
        `parseNequiReceiptText(rawText: string, expected: { amountCop: number; nequiPhone: string }): NequiOcrSummary`
-       Debe extraer y evaluar sobre texto normalizado (tolerante a tildes, saltos de línea y ruido común de OCR como `O`/`0` en montos):
-       - `extractedReference`: detectar referencia Nequi real (ej. patrón `\bM\d{6,14}\b` o token alfanumérico tras `Referencia` / `Ref` / `Código`, ignorando palabras genéricas como `MOVIMIENTO`).
-       - `extractedAmountCop`: parsear formatos colombianos de Nequi (`$ 55.000,00`, `$55.000`, `$ 55,000.00`, `¿Cuánto? $ 55.000,00`, `Valor: $55000`) descartando los decimales `,00` / `.00` para obtener el entero en COP (`55000`).
-       - `extractedPhoneLast4`: detectar el número destino (`316 974 9677`, `3169749677`, `+57 316 974 9677` o máscara `***9677`) y comparar los últimos 4 dígitos (y 10 dígitos si están completos) contra `expected.nequiPhone`.
-       - `nequiKeywordsFound`: conteo de señales semánticas (`NEQUI`, `ENVIO`, `EXITOSO`, `MOVIMIENTO`, `CUANTO`, `PARA`, `REFERENCIA`, `DISPONIBLE`, `BRE-B`).
-       - `amountMatches`: `extractedAmountCop === expected.amountCop`.
-       - `phoneMatches`: coincidencia de teléfono completo o sufijo de 4 dígitos con `NEQUI_PHONE`.
-       - `verdict`:
+       Debe normalizar tildes, saltos de línea y ruido OCR común (`O`/`0`, `I`/`1` en montos/números) y extraer:
+       - `extractedReference`: patrón `\bM\d{6,14}\b` o token alfanumérico tras `Referencia` / `Ref` / `Código` (ignorando palabras genéricas como `MOVIMIENTO` o `EXITOSO`).
+       - `extractedAmountCop`: formatos colombianos Nequi (`$ 55.000,00`, `$55.000`, `$ 55,000.00`, `¿Cuánto? $ 55.000,00`, `Valor: $55000`), descartando decimales `,00`/`.00` → entero COP (`55000`).
+       - `extractedPhoneLast4`: detectar teléfono destino (`316 974 9677`, `3169749677`, `+57 316 974 9677` o enmascarado `***9677`) y validar contra `expected.nequiPhone`.
+       - `extractedDateText`: detectar fecha/hora si aparece (ej. `10 de diciembre de 2026`, `10/12/2026`, `09:43 a. m.`), truncada a máx. 40 chars.
+       - `nequiKeywordsFound`: conteo de señales (`NEQUI`, `ENVIO`, `EXITOSO`, `MOVIMIENTO`, `CUANTO`, `PARA`, `REFERENCIA`, `DISPONIBLE`, `BRE-B`).
+       - Reglas de `verdict`:
          * `'match'` → `amountMatches && (phoneMatches || Boolean(extractedReference)) && nequiKeywordsFound >= 2`
          * `'mismatch'` → `(extractedAmountCop !== null && !amountMatches)` o `(extractedPhoneLast4 !== null && !phoneMatches)`
-         * `'partial'` → detectó al menos 1 dato (`extractedReference`, `amountMatches`, `phoneMatches` o `nequiKeywordsFound >= 2`) sin contradicción de monto/teléfono
+         * `'partial'` → al menos 1 dato útil (`extractedReference`, `amountMatches`, `phoneMatches` o `nequiKeywordsFound >= 2`) sin contradicción de monto ni teléfono
          * `'unreadable'` → texto vacío, timeout o `0` señales reconocibles.
      - **Runner OCR en navegador (`scanNequiReceiptImage`):**
        - Carga perezosa única (singleton promise) de `https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js`.
-       - Pre-procesamiento en `<canvas>` antes de pasar a Tesseract: escalar a máx. `1280px`, convertir a escala de grises con estiramiento de contraste (para soportar capturas Nequi tanto en **modo claro** como en **modo oscuro** `#200020`).
-       - Ejecución con `Promise.race` y timeout no bloqueante de `6500 ms`, garantizando `worker.terminate()` en `finally` (cero fugas de memoria/workers).
-  2. Crear `test/test-nequi-ocr-parser.cjs` ( o `.mjs`) con mínimo **10 casos de prueba**:
-     - Comprobante Nequi modo claro estándar (`¡Envío exitoso!`, `$ 55.000,00`, `316 974 9677`, `Referencia M19482736`) → `verdict: 'match'`, `extractedAmountCop: 55000`, `extractedReference: 'M19482736'`.
-     - Comprobante Nequi detalle de movimiento modo oscuro con saltos de línea y ruido OCR.
-     - Transferencia QR / Bre-B con teléfono enmascarado `***9677` y monto exacto → `phoneMatches: true`, `verdict: 'match'`.
-     - Monto inferior/distinto (`$ 15.000,00` cuando el evento vale `55000`) → `verdict: 'mismatch'`, `amountMatches: false`.
-     - Número destino distinto (`300 111 2233`) → `verdict: 'mismatch'`, `phoneMatches: false`.
-     - Imagen ajena (selfie / meme / texto sin keywords ni montos) → `verdict: 'unreadable'`.
-     - Timeout simulado → degrada a `verdict: 'unreadable'` sin lanzar excepción.
+       - Pre-procesamiento en `<canvas>`: escalar a máx. `1280px`, escala de grises + estiramiento de contraste e inversión automática si el fondo promedio es oscuro (para soportar comprobantes Nequi en **modo claro** y **modo oscuro** `#200020`).
+       - Ejecución con `Promise.race` y timeout no bloqueante de `6500 ms`, garantizando `worker.terminate()` en `finally`.
+  2. Crear `test/test-nequi-ocr-parser.cjs` con mínimo **10 casos de prueba** (modo claro, modo oscuro con ruido OCR, QR/Bre-B con `***9677`, monto distinto → `mismatch`, teléfono destino distinto → `mismatch`, imagen sin texto/ajena → `unreadable`, timeout degradado sin excepción, etc.).
 
 - [ ] **T2 · Integración UX Reactiva en el Modal de Pago Nequi (`src/payment.ts` y `src/client.ts`)**
   1. En `Payment.openNequiProofCheckout()` (`src/payment.ts`):
      - Al seleccionar archivo en `#nequi-proof-file`, ejecutar en paralelo `compressProofImageToJpeg(file)` y `scanNequiReceiptImage(file, { amountCop, nequiPhone: NEQUI_PHONE })`.
-     - Mostrar indicador de estado OCR bajo la vista previa (`🔍 Leyendo datos del comprobante...` → resultado).
-     - **Autocompletado inteligente de referencia:** Si `ocr.extractedReference` es válido (`>= 4` chars) y `#nequi-ref-input` aún contiene la referencia sintética inicial (`NEQ-...`) o está vacío, reemplazar automáticamente el valor de `#nequi-ref-input` con `ocr.extractedReference` y resaltarlo sutilmente.
-     - **Semáforo visual al usuario (todo sanitizado con `escapeHtml`):**
-       * `match`: cápsula verde (`✓ Comprobante verificado por OCR: $XX.XXX COP · Ref ...`).
-       * `partial`: cápsula ámbar informativa (`ℹ️ Lectura parcial del comprobante. Nuestro equipo lo validará manualmente.`).
-       * `mismatch`: alerta preventiva ámbar/roja (`⚠️ El monto o número detectado en la imagen no coincide con $XX.XXX COP al Nequi ${phoneDisplay}. Verifica que subiste la captura correcta.`) + checkbox de confirmación explícita *"Confirmo que esta captura corresponde a mi pago"* antes de habilitar `#nequi-btn-submit` cuando `verdict === 'mismatch'`.
-       * `unreadable`: aviso neutro no bloqueante (`No pudimos leer automáticamente el texto de la imagen; puedes enviarla igualmente para revisión manual.`).
-     - Incluir `ocrSummary` en `NequiProofCheckoutResult` y pasarlo desde `src/client.ts` hacia `DB.submitNequiPaymentReview(...)` (tanto en primera reserva como en `#btn-feed-resubmit-nequi`).
+     - Mostrar estado en vivo bajo la vista previa (`🔍 Leyendo datos del comprobante...` → resultado).
+     - **Autocompletado inteligente de referencia:** si `ocr.extractedReference` tiene `>= 4` chars y `#nequi-ref-input` está vacío o mantiene la referencia sintética `NEQ-...`, rellenar automáticamente con `ocr.extractedReference` y resaltarlo sutilmente.
+     - **Semáforo visual sanitizado con `escapeHtml`:**
+       * `match`: cápsula verde (`✓ Comprobante leído por OCR: $XX.XXX COP · Ref ...`).
+       * `partial`: cápsula ámbar (`ℹ️ Lectura parcial. Nuestro equipo verificará el comprobante manualmente.`).
+       * `mismatch`: alerta preventiva ámbar/roja (`⚠️ El monto o número destino detectado no coincide con $XX.XXX COP al Nequi ${phoneDisplay}.`) + checkbox obligatorio *"Confirmo que esta captura corresponde a mi pago"* antes de habilitar `#nequi-btn-submit`.
+       * `unreadable`: aviso neutro no bloqueante que permite enviar igualmente para revisión manual.
+     - Incluir `ocrSummary` en `NequiProofCheckoutResult` y propagarlo en `src/client.ts` hacia `DB.submitNequiPaymentReview(...)` (tanto en flujo principal como en `#btn-feed-resubmit-nequi`).
 
-- [ ] **T3 · Persistencia Acotada en `src/db.ts` y Blindaje Estricto en `firestore.rules`**
+- [ ] **T3 · Persistencia Tipada en `src/db.ts` y Blindaje Estricto en `firestore.rules`**
   1. En `src/db.ts`:
-     - Añadir interfaz `NequiOcrSummaryData` (sin guardar `rawText` completo por minimización de datos Ley 1581 — guardar únicamente campos estructurados: `verdict`, `confidence`, `extractedReference`, `extractedAmountCop`, `extractedPhoneLast4`, `amountMatches`, `phoneMatches`, `nequiKeywordsFound`, `scannedAt`).
-     - Aceptar `ocrSummary?: NequiOcrSummaryData` opcional en `NequiPaymentReviewInput` y persistirlo limpio en `paymentReviews/{reviewId}`.
+     - Definir `NequiOcrSummaryData` (sin `rawText`) y tipar `ocrSummary?: NequiOcrSummaryData` en `NequiPaymentReviewInput` y `NequiPaymentReview` (reemplazando `ocrSummary?: string`).
+     - En `submitNequiPaymentReview`, persistir `ocrSummary` sanitizado solo cuando exista.
   2. En `firestore.rules`:
-     - Añadir helper `validPaymentReviewOcr(ocr)` que valide:
+     - Añadir helper `validPaymentReviewOcr(ocr)` con whitelist estricta:
        * `ocr is map`
-       * `ocr.keys().hasOnly(['verdict', 'confidence', 'extractedReference', 'extractedAmountCop', 'extractedPhoneLast4', 'amountMatches', 'phoneMatches', 'nequiKeywordsFound', 'scannedAt'])`
+       * `ocr.keys().hasOnly(['verdict', 'confidence', 'extractedReference', 'extractedAmountCop', 'extractedPhoneLast4', 'extractedDateText', 'amountMatches', 'phoneMatches', 'nequiKeywordsFound', 'scannedAt'])`
        * `ocr.get('verdict', '') in ['match', 'partial', 'mismatch', 'unreadable']`
        * `ocr.get('confidence', 0) is number && ocr.get('confidence', 0) >= 0 && ocr.get('confidence', 0) <= 100`
-       * Límites de longitud en strings (`extractedReference <= 40`, `extractedPhoneLast4 <= 10`, `scannedAt <= 40`) y tipos booleanos/numéricos estrictos.
-     - Permitir `'ocrSummary'` opcional dentro de `validPaymentReviewCreate(reviewId)` (`!data.keys().hasAny(['ocrSummary']) || validPaymentReviewOcr(data.ocrSummary)`).
+       * Validación de tipos/longitudes (`extractedReference <= 40`, `extractedPhoneLast4 <= 10`, `extractedDateText <= 40`, `scannedAt <= 40`, booleanos y números).
+     - Permitir `'ocrSummary'` opcional en `validPaymentReviewCreate(reviewId)` (`!data.keys().hasAny(['ocrSummary']) || validPaymentReviewOcr(data.ocrSummary)`).
      - Mantener intacta la prohibición de que el cliente escriba `hasTicket == true` o `paymentStatus == 'approved'`.
 
 - [ ] **T4 · Pruebas de Reglas y Flujo Completo en Emulador (`test/test-nequi-ocr-emulator.mjs`)**
-  1. Crear `test/test-nequi-ocr-emulator.mjs` que cargue `firestore.rules` actualizadas en `http://127.0.0.1:8081` y verifique:
-     - **Caso 1 (OK):** Cliente crea `paymentReviews/{id}` + actualiza `users/{uid}` en `writeBatch` con `ocrSummary` válido (`verdict: 'match'`, `amountMatches: true`) → permitido (`PASS`), verificando que `users/{uid}.hasTicket` sigue en `false`.
-     - **Caso 2 (OK retrocompatible):** Cliente crea `paymentReviews/{id}` sin `ocrSummary` → permitido (`PASS`).
-     - **Caso 3 (Seguridad A1):** Cliente intenta inyectar campos arbitrarios o texto gigante en `ocrSummary` (ej. `rawText` de 50 KB o `verdict: 'hacked'`) → rechazado con `PERMISSION_DENIED` (`PASS`).
-     - **Caso 4 (Seguridad A1):** Cliente intenta ponerse `hasTicket: true` junto con `ocrSummary.verdict = 'match'` → rechazado con `PERMISSION_DENIED` (`PASS`).
-     - **Caso 5 (Resolución Staff):** SuperAdmin consulta la revisión con `ocrSummary` y aprueba el pago (`status: 'approved'`, `users/{uid}.hasTicket: true`, `paymentPending: false`) → permitido (`PASS`).
+  1. Crear `test/test-nequi-ocr-emulator.mjs` contra `http://127.0.0.1:8081` validando 5 casos:
+     - **Caso 1 (OK):** Cliente crea `paymentReviews/{id}` + actualiza `users/{uid}` en `writeBatch` con `ocrSummary` válido (`verdict: 'match'`) → `PASS` y `hasTicket` permanece `false`.
+     - **Caso 2 (Retrocompatible):** Cliente crea `paymentReviews/{id}` sin `ocrSummary` → `PASS`.
+     - **Caso 3 (Seguridad A1):** Cliente intenta inyectar `rawText` o `verdict: 'hacked'` en `ocrSummary` → `PERMISSION_DENIED` (`PASS`).
+     - **Caso 4 (Seguridad A1):** Cliente intenta setear `hasTicket: true` junto con `ocrSummary.verdict = 'match'` → `PERMISSION_DENIED` (`PASS`).
+     - **Caso 5 (Resolución Staff):** SuperAdmin lee `ocrSummary` y aprueba el pago (`status: 'approved'`, `users/{uid}.hasTicket: true`, `paymentPending: false`) → `PASS`.
 
-- [ ] **T5 · Semáforo OCR y Acciones Rápidas de Conciliación en SuperAdmin (`src/superadmin.ts`)**
-  1. En `src/db.ts`, añadir helper `getPendingPaymentReviews()` / `getPaymentReviewsForEvent(eventId?)` (lectura acotada para staff).
-  2. En la vista de Reservas y Asistentes de `src/superadmin.ts` (`renderBookingsSection`):
-     - Cruzar cada reserva pendiente (`paymentPending === true` / `paymentReviewId`) con su documento en `paymentReviews`.
-     - Mostrar píldora semáforo OCR sanitizada con `escapeHtml()`:
-       * `🟢 OCR Match ($55.000 · M...)`
+- [ ] **T5 · Semáforo OCR y Datos Extraídos en el Panel de Pagos (`src/panels/nequi-payments-panel.ts`)**
+  1. En `src/panels/nequi-payments-panel.ts`:
+     - Mostrar píldora semáforo OCR sanitizada con `escapeHtml()` en cada fila de la tabla de pagos:
+       * `🟢 OCR Match` (con monto/ref detectada en tooltip o subtítulo)
        * `🟡 OCR Parcial`
-       * `🔴 OCR Discrepancia ($XX.XXX)`
-       * `⚪ Sin lectura OCR`
-     - Añadir botón **👁️ Ver comprobante / Aprobar** que abra la imagen `proofImage` junto al resumen OCR y permita ejecutar `DB.resolveNequiPaymentReview(reviewId, 'approved' | 'rejected', adminUid, reason)` en 1 clic refrescando la tabla.
+       * `🔴 OCR Discrepancia`
+       * `⚪ Sin OCR` (para registros previos o `unreadable`)
+     - Añadir filtro rápido opcional por veredicto OCR (o integrarlo limpiamente en la barra de filtros existente).
+     - En `openProofModal(review)` (manteniendo `formatDateTime(review.createdAt)`), mostrar una tarjeta de **Lectura OCR del Comprobante** junto a la imagen `proofImage` con:
+       * Veredicto + Confianza (`%`)
+       * Monto leído vs. Monto esperado (resaltado en verde si coincide, rojo si discrepa)
+       * Referencia leída
+       * Últimos 4 dígitos del Nequi destino (verde/rojo)
+       * Fecha leída en el comprobante (si existe)
+     - Mantener los botones `✓ Aprobar y Confirmar Cupo` y `✕ Rechazar Pago` operando con `DB.resolveNequiPaymentReview(...)`.
 
-- [ ] **T6 · Documentación, Actualización de Grafo y Cierre Limpio**
-  1. Documentar de forma concisa el flujo OCR Nequi y su modelo de seguridad en `docs/HISTORIAL_INTERACCIONES.md`.
-  2. Ejecutar `graphify update .` para sincronizar el grafo AST.
-  3. Ejecutar `node scripts/check-repo-hygiene.cjs` confirmando `0 corruptos, 0 temporales`.
-  4. NO hacer `git push` ni desplegar a producción; dejar todo listo y verificado para revisión de Antigravity/usuario.
+- [ ] **T6 · Documentación, Build, Grafo AST y Cierre Limpio**
+  1. Documentar el flujo OCR Nequi y su modelo de seguridad A1 en `docs/HISTORIAL_INTERACCIONES.md`.
+  2. Ejecutar `npm run build` para regenerar `dist/` (verificando `127.0.0.1:5002/superadmin`).
+  3. Ejecutar `graphify update .` para sincronizar el grafo AST.
+  4. Ejecutar `node scripts/check-repo-hygiene.cjs` confirmando `0 corruptos, 0 temporales`.
+  5. NO hacer `git push` ni desplegar a producción.
 
 ---
 
@@ -155,5 +164,5 @@ PARA cada iteración i = 1..7:
 | 3 | Unit tests Parser OCR Nequi (`node test/test-nequi-ocr-parser.cjs`) | | |
 | 4 | Reglas Firestore + Batch Emulador (`node test/test-nequi-ocr-emulator.mjs`) | | |
 | 5 | Regresión KYC & Integridad HTML (`npm test && npm run check:html`) | | |
-| 6 | Build Producción Vite (`npx vite build`) | | |
+| 6 | Build Producción Vite (`npm run build`) | | |
 | 7 | Sincronización Grafo AST (`graphify update .`) | | |

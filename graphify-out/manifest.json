@@ -258,9 +258,9 @@
     "semantic_hash": ""
   },
   "src/db.ts": {
-    "mtime": 1796912732.0383775,
-    "seen": 1796912787.368096,
-    "ast_hash": "22bb72e7634d7239b0af133b1d0406e2",
+    "mtime": 1796920149.5372598,
+    "seen": 1796922089.6385546,
+    "ast_hash": "5b2ee8165a4b755f95f639f64fc51a64",
     "semantic_hash": ""
   },
   "src/dialog.ts": {
@@ -1218,9 +1218,9 @@
     "semantic_hash": ""
   },
   "src/version.ts": {
-    "mtime": 1796909677.2713702,
-    "seen": 1796912787.368096,
-    "ast_hash": "63947d059b74fc65a45a29fbd67e7474",
+    "mtime": 1796921916.2459831,
+    "seen": 1796922089.6385546,
+    "ast_hash": "fe1534e709479ae8428eb5b04d8bab1c",
     "semantic_hash": ""
   },
   "test/face-verify.test.ts": {
@@ -1494,9 +1494,9 @@
     "semantic_hash": ""
   },
   "test/test-admin-isolation.cjs": {
-    "mtime": 1793138108.4485736,
-    "seen": 1793138251.0556772,
-    "ast_hash": "74af1de2b9e1e5b8f61009d8b36f6b66",
+    "mtime": 1796920149.555501,
+    "seen": 1796922089.6385546,
+    "ast_hash": "8444b724af2420610325e49f8d4e3a96",
     "semantic_hash": ""
   },
   "docs/PLAN_IMPLEMENTACION_ADMIN_ENTREGA1.md": {
@@ -1506,9 +1506,9 @@
     "semantic_hash": ""
   },
   "src/host-admin.ts": {
-    "mtime": 1796912738.9371953,
-    "seen": 1796912787.368096,
-    "ast_hash": "baef18734449a0572cd0bedbf2fbe4ed",
+    "mtime": 1796921989.0779655,
+    "seen": 1796922089.6385546,
+    "ast_hash": "37e7c447ade589a37c4ad40e694aabb8",
     "semantic_hash": ""
   },
   "scripts/git-lean-commit.cjs": {
@@ -2058,8 +2058,8 @@
     "semantic_hash": ""
   },
   "src/panels/nequi-payments-panel.ts": {
-    "mtime": 1796919736.1022773,
-    "seen": 1796919835.313013,
+    "mtime": 1796920004.9989312,
+    "seen": 1796922089.6385546,
     "ast_hash": "b97064f320e0ae1a89efae722c97a812",
     "semantic_hash": ""
   },
@@ -2115,6 +2115,12 @@
     "mtime": 1796914052.3838613,
     "seen": 1796919835.313013,
     "ast_hash": "21e8ba6a3f6131df482d5fbf6fad7d5e",
+    "semantic_hash": ""
+  },
+  "docs/security/SPRINT_1_A1_SECURITY_REPORT.md": {
+    "mtime": 1796921275.733438,
+    "seen": 1796922089.6385546,
+    "ast_hash": "c2115c51396668d721e9389b9d4287a7",
     "semantic_hash": ""
   }
 }

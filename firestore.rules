@@ -50,7 +50,11 @@ service cloud.firestore {
       return isSuperAdmin() || (
         isAdmin() && (
           getUserData(request.auth.uid).get('venueId', '') == venueId ||
-          getUserData(request.auth.uid).get('venueIds', []).hasAny([venueId])
+          getUserData(request.auth.uid).get('venueIds', []).hasAny([venueId]) ||
+          (
+            exists(/databases/$(database)/documents/venues/$(venueId)) &&
+            get(/databases/$(database)/documents/venues/$(venueId)).data.get('staffUids', []).hasAny([request.auth.uid])
+          )
         )
       );
     }
