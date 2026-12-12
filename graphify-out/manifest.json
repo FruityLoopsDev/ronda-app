@@ -240,15 +240,15 @@
     "semantic_hash": ""
   },
   "src/bar.ts": {
-    "mtime": 1796250813.3802786,
-    "seen": 1796251069.1106157,
-    "ast_hash": "dd5a0c792366b99e56a34e0ed2d2154c",
+    "mtime": 1796997728.173369,
+    "seen": 1797002661.8552206,
+    "ast_hash": "2501298cfddbf59b5a090199435149ad",
     "semantic_hash": ""
   },
   "src/client.ts": {
-    "mtime": 1796841166.2133667,
-    "seen": 1796912787.368096,
-    "ast_hash": "1bce8996ed4d8d01da2587b88ccdba88",
+    "mtime": 1797011877.3376393,
+    "seen": 1797011995.1362398,
+    "ast_hash": "d2b95fc8b94a2ab04d1a74b5d1e3a469",
     "semantic_hash": ""
   },
   "src/crm.ts": {
@@ -258,9 +258,9 @@
     "semantic_hash": ""
   },
   "src/db.ts": {
-    "mtime": 1796920149.5372598,
-    "seen": 1796922089.6385546,
-    "ast_hash": "5b2ee8165a4b755f95f639f64fc51a64",
+    "mtime": 1797005393.5209959,
+    "seen": 1797011995.1362398,
+    "ast_hash": "63cccfd0fc86a94660c8c0f4b253d9bb",
     "semantic_hash": ""
   },
   "src/dialog.ts": {
@@ -402,9 +402,9 @@
     "semantic_hash": ""
   },
   "src/payment.ts": {
-    "mtime": 1796759553.162439,
-    "seen": 1796759749.2906408,
-    "ast_hash": "0414f69c3795be0eb34c6514f40257c4",
+    "mtime": 1796928909.2918408,
+    "seen": 1797002661.8552206,
+    "ast_hash": "df7146766408884b82f1e5bc45f57f3b",
     "semantic_hash": ""
   },
   "src/privacy-policy.ts": {
@@ -558,9 +558,9 @@
     "semantic_hash": ""
   },
   "README.md": {
-    "mtime": 1787499859.1242301,
-    "seen": 1790091421.9901412,
-    "ast_hash": "1720112eb107aac827d337db4b562813",
+    "mtime": 1796995096.4426289,
+    "seen": 1797002661.8552206,
+    "ast_hash": "446a4da96e31931f348500481f31a29f",
     "semantic_hash": ""
   },
   "admin.html": {
@@ -1020,9 +1020,9 @@
     "semantic_hash": ""
   },
   "assets/ronda-logo-amber.svg": {
-    "mtime": 1787569262.7966664,
-    "seen": 1790091421.9921484,
-    "ast_hash": "02658b9098722abfacb7af96d34133b4",
+    "mtime": 1796996149.3992093,
+    "seen": 1797002661.8562202,
+    "ast_hash": "2d90154c4909500ca59c030c44eaa89d",
     "semantic_hash": ""
   },
   "assets/ronda-logo-ink.svg": {
@@ -1254,9 +1254,9 @@
     "semantic_hash": ""
   },
   "docs/HISTORIAL_INTERACCIONES.md": {
-    "mtime": 1796766490.7020342,
-    "seen": 1796768105.5461483,
-    "ast_hash": "138c9e8b0e996f743a3a45c72eae6a08",
+    "mtime": 1797004926.6285381,
+    "seen": 1797011995.1362398,
+    "ast_hash": "b1b29c4bab071b3ae1909b966c437bb7",
     "semantic_hash": ""
   },
   "docs/KYC_MULTIAGENT_EXECUTION_PLAN.md": {
@@ -1506,9 +1506,9 @@
     "semantic_hash": ""
   },
   "src/host-admin.ts": {
-    "mtime": 1796921989.0779655,
-    "seen": 1796922089.6385546,
-    "ast_hash": "37e7c447ade589a37c4ad40e694aabb8",
+    "mtime": 1797002960.1522202,
+    "seen": 1797011995.1362398,
+    "ast_hash": "0ff365809a7c17ad1361323cf1826480",
     "semantic_hash": ""
   },
   "scripts/git-lean-commit.cjs": {
@@ -2034,9 +2034,9 @@
     "semantic_hash": ""
   },
   "docs/CLINE_LOOP_NEQUI_OCR.md": {
-    "mtime": 1796760883.3043678,
-    "seen": 1796768105.5461483,
-    "ast_hash": "713a5d1de3b731b18fab52eaf9a0266d",
+    "mtime": 1796922408.3840356,
+    "seen": 1797002661.8552206,
+    "ast_hash": "08548199d673818022e718c385deda2d",
     "semantic_hash": ""
   },
   "src/commercial-config.ts": {
@@ -2111,16 +2111,28 @@
     "ast_hash": "7d88ceeb717599360199d63d006c4e94",
     "semantic_hash": ""
   },
-  "src/panels/landing-waitlist-panel.ts": {
-    "mtime": 1796914052.3838613,
-    "seen": 1796919835.313013,
-    "ast_hash": "21e8ba6a3f6131df482d5fbf6fad7d5e",
-    "semantic_hash": ""
-  },
   "docs/security/SPRINT_1_A1_SECURITY_REPORT.md": {
     "mtime": 1796921275.733438,
     "seen": 1796922089.6385546,
     "ast_hash": "c2115c51396668d721e9389b9d4287a7",
+    "semantic_hash": ""
+  },
+  "src/nequi-ocr.ts": {
+    "mtime": 1796927450.3200793,
+    "seen": 1797002661.8552206,
+    "ast_hash": "b0a15758402163c296fd0def3f29bea8",
+    "semantic_hash": ""
+  },
+  "test/test-nequi-ocr-parser.cjs": {
+    "mtime": 1796928672.8708138,
+    "seen": 1797002661.8552206,
+    "ast_hash": "66bcd69ae94111bf1661263be498d219",
+    "semantic_hash": ""
+  },
+  "errors.txt": {
+    "mtime": 1797005865.882345,
+    "seen": 1797011995.1362398,
+    "ast_hash": "d41d8cd98f00b204e9800998ecf8427e",
     "semantic_hash": ""
   }
 }
