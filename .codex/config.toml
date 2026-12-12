@@ -1,0 +1,10 @@
+[mcp_servers]
+github = "true"
+context7 = "true"
+memory = "true"
+
+; Disabled MCPs - not needed for current ronda-app work
+; supabase = "false"
+; playwright = "false"
+; exa = "false"
+; gemini-api = "false"

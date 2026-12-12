@@ -2,6 +2,12 @@ import { escapeHtml } from '../utils.js';
 
 export const RONDA_MAILER_URL = 'https://ronda-mailer.ronda-uno.workers.dev';
 
+// Timeout de 10 s para la petición saliente al Worker de correo.
+const MAILER_FETCH_TIMEOUT_MS = 10_000;
+
+// Expresión razonable para validar formato de correo electrónico (RFC 5322 simplificado).
+const EMAIL_REGEX = /^(?!\.)[A-Za-z0-9!#$%&'*+/=?^_`{|}~.-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/;
+
 export interface RondaEmailPayload {
   to: string;
   subject: string;
@@ -15,21 +21,65 @@ interface RondaMailerResponse {
 }
 
 /**
+ * Lee la clave de API del Worker desde variables de entorno de Vite.
+ * Nunca se envía al cliente un secreto de Resend; solo la clave de firma del Worker.
+ */
+function readWorkerApiKey(): string | undefined {
+  if (typeof import.meta !== 'undefined' && (import.meta as any).env) {
+    return (import.meta as any).env.VITE_WORKER_API_KEY;
+  }
+  return undefined;
+}
+
+function isHttpsUrl(url: string): boolean {
+  try {
+    return new URL(url).protocol === 'https:';
+  } catch {
+    return false;
+  }
+}
+
+function validateEmail(value: string): string {
+  const email = value.trim();
+  if (!email) {
+    throw new Error('El destinatario (to) es obligatorio para enviar el correo.');
+  }
+  if (email.length > 254) {
+    throw new Error('El destinatario (to) excede los 254 caracteres permitidos.');
+  }
+  if (!EMAIL_REGEX.test(email)) {
+    throw new Error('El destinatario (to) no tiene un formato de correo válido.');
+  }
+  return email;
+}
+
+function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  const timeoutPromise = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error(`Tiempo de espera agotado (${ms} ms) al contactar el servicio de correo.`)), ms);
+  });
+  return Promise.race([promise, timeoutPromise]).finally(() => {
+    if (timer) clearTimeout(timer);
+  });
+}
+
+/**
  * Envía un correo transaccional a través del Worker productivo de Cloudflare (`ronda-mailer`).
- * Nunca expone credenciales de Resend en el cliente.
+ * Nunca expone credenciales de Resend en el cliente. Exige TLS (https) y valida el formato del correo.
  */
 export async function sendRondaEmail({
   to,
   subject,
   html
 }: RondaEmailPayload): Promise<string> {
-  const cleanTo = typeof to === 'string' ? to.trim() : '';
+  if (!isHttpsUrl(RONDA_MAILER_URL)) {
+    throw new Error('La URL del servicio de correo debe usar TLS (https://).');
+  }
+
+  const cleanTo = validateEmail(to);
   const cleanSubject = typeof subject === 'string' ? subject.trim() : '';
   const cleanHtml = typeof html === 'string' ? html.trim() : '';
 
-  if (!cleanTo) {
-    throw new Error('El destinatario (to) es obligatorio para enviar el correo.');
-  }
   if (!cleanSubject) {
     throw new Error('El asunto (subject) es obligatorio para enviar el correo.');
   }
@@ -37,15 +87,25 @@ export async function sendRondaEmail({
     throw new Error('El contenido HTML (html) es obligatorio para enviar el correo.');
   }
 
-  const response = await fetch(RONDA_MAILER_URL, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      to: cleanTo,
-      subject: cleanSubject,
-      html: cleanHtml
-    })
-  });
+  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+
+  const workerApiKey = readWorkerApiKey();
+  if (workerApiKey) {
+    headers['X-Ronda-Key'] = workerApiKey;
+  }
+
+  const response = await withTimeout(
+    fetch(RONDA_MAILER_URL, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        to: cleanTo,
+        subject: cleanSubject,
+        html: cleanHtml
+      })
+    }),
+    MAILER_FETCH_TIMEOUT_MS
+  );
 
   let data: RondaMailerResponse = {};
   try {
@@ -76,7 +136,9 @@ export async function sendRondaEmail({
 export async function sendRondaEmailSafe(payload: RondaEmailPayload): Promise<string | null> {
   try {
     return await sendRondaEmail(payload);
-  } catch {
+  } catch (err) {
+    // No interrumpe la UI del usuario, pero registra el fallo para auditoría de seguridad.
+    console.warn('[ronda-mailer] Error no bloqueante al enviar correo:', err instanceof Error ? err.message : String(err));
     return null;
   }
 }
