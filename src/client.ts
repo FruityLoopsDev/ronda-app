@@ -121,6 +121,14 @@ class ClientAppService {
     this.setupModalListeners();
   }
 
+  renderFinishedView() {
+    // Stub: renderizado de vista de noche finalizada
+  }
+
+  renderRestingView(user: any) {
+    // Stub: renderizado de vista de descanso en barra
+  }
+
   setupModalListeners() {
     document.getElementById('btn-event-detail-close')?.addEventListener('click', () => {
       this.closeEventModal();

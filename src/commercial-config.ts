@@ -136,6 +136,7 @@ export function getNeutralStatus(field: keyof typeof SALES_STATUS): string {
     soldOut: 'No',
     availableSpots: 'Por confirmar',
     waitlistCount: 'Por confirmar',
+    status: 'Por confirmar',
   };
   return mapping[field] || 'Por confirmar';
 }

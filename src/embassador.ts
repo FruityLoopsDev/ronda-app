@@ -1,15 +1,15 @@
 /**
  * src/embassador.ts
- * Sistema de Embajadores para la adquisición de fundadores.
+ * Sistema de embassadores para la adquisición de fundadores.
  * 
  * Reglas de negocio:
  * - Una recompensa solo es válida cuando cumple condiciones comerciales aprobadas.
  * - Evitar pagos automáticos o premios duplicados.
- * - Cada embajador tiene un código único y enlace de invitación.
+ * - Cada embassador tiene un código único y enlace de invitación.
  */
 
 export interface Embassador {
-  id: string;                           // UID del embajador (Firebase Auth)
+  id: string;                           // UID del embassador (Firebase Auth)
   codigoUnico: string;                  // Código de invitación único (ej. RND-ABC123)
   enlaceInvitacion: string;             // URL de invitación con código (ej. ronda.uno/invite/RND-ABC123)
   leadsAtribuidos: number;              // Cantidad total de leads atribuidos
@@ -44,7 +44,7 @@ export const EMBASADOR_FIRESTORE_SCHEMA = {
 // Datos por lead atribuido
 export interface LeadAtribuido {
   leadId: string;
-  embassadorId: string;              // Código del embajador que lo refirió
+  embassadorId: string;              // Código del embassador que lo refirió
   fechaAtribucion: string;           // ISO timestamp
   estado: 'pending' | 'verified' | 'converted' | 'attended' | 'cancelled';
   recompensaElegible: boolean;       // Si cumple condiciones para recompensa
@@ -58,12 +58,12 @@ export const REWARD_VALIDATION_RULES = {
   minComprasConfirmadas: 1,         // Mínimo 1 compra confirmada
   recompensaPorLead: 0,             // En COP - 0 significa "Por confirmar"
   recompensaPorCompra: 0,           // En COP - 0 significa "Por confirmar"
-  maxRecompensasPorEmbajador: 0,    // 0 significa "Por confirmar"
+  maxRecompensasPorembassador: 0,    // 0 significa "Por confirmar"
   requiereAprobacionComercial: true,
 };
 
 /**
- * Genera un código único de embajador basado en el UID.
+ * Genera un código único de embassador basado en el UID.
  */
 export function generarCodigoUnico(uid: string): string {
   const hash = uid.substring(uid.length - 6).toUpperCase();
@@ -71,14 +71,14 @@ export function generarCodigoUnico(uid: string): string {
 }
 
 /**
- * Genera el enlace de invitación para un embajador.
+ * Genera el enlace de invitación para un embassador.
  */
 export function generarEnlaceInvitacion(codigoUnico: string): string {
   return `https://ronda.uno/invite/${codigoUnico}`;
 }
 
 /**
- * Valida si un embajador es elegible para recibir una recompensa.
+ * Valida si un embassador es elegible para recibir una recompensa.
  * Una recompensa solo se entrega cuando cumple condiciones aprobadas.
  */
 export function esElegibleParaRecompensa(embassador: Embassador): boolean {
@@ -86,14 +86,14 @@ export function esElegibleParaRecompensa(embassador: Embassador): boolean {
     return false;
   }
   return (
-    ambassador.registrosVerificados >= REWARD_VALIDATION_RULES.minLeadsVerificados &&
-    ambassador.comprasConfirmadas >= REWARD_VALIDATION_RULES.minComprasConfirmadas &&
-    ambassador.recompensasPendientes < (REWARD_VALIDATION_RULES.maxRecompensasPorEmbajador || Infinity)
+    embassador.registrosVerificados >= REWARD_VALIDATION_RULES.minLeadsVerificados &&
+    embassador.comprasConfirmadas >= REWARD_VALIDATION_RULES.minComprasConfirmadas &&
+    embassador.recompensasPendientes < (REWARD_VALIDATION_RULES.maxRecompensasPorembassador || Infinity)
   );
 }
 
 /**
- * Calcula la recompensa pendiente para un embajador.
+ * Calcula la recompensa pendiente para un embassador.
  * Retorna el monto en COP.
  */
 export function calcularRecompensaPendiente(embassador: Embassador): number {
@@ -101,13 +101,13 @@ export function calcularRecompensaPendiente(embassador: Embassador): number {
     return 0;
   }
   return (
-    ambassador.registrosVerificados * REWARD_VALIDATION_RULES.recompensaPorLead +
-    ambassador.comprasConfirmadas * REWARD_VALIDATION_RULES.recompensaPorCompra
+    embassador.registrosVerificados * REWARD_VALIDATION_RULES.recompensaPorLead +
+    embassador.comprasConfirmadas * REWARD_VALIDATION_RULES.recompensaPorCompra
   );
 }
 
 /**
- * Estado inicial para un nuevo embajador.
+ * Estado inicial para un nuevo embassador.
  */
 export function estadoInicialEmbassador(uid: string): Embassador {
   const codigoUnico = generarCodigoUnico(uid);

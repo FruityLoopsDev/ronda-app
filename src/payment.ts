@@ -486,7 +486,7 @@ class PaymentService {
           reference: cleanRef,
           proofImageBase64: compressedBase64,
           submittedAt: new Date().toISOString(),
-          ocrSummary: ocrResult,
+          ocrSummary: ocrResult ?? undefined,
         });
       });
 

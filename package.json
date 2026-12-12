@@ -29,7 +29,9 @@
     "commit": "node scripts/git-lean-commit.cjs",
     "test:kyc-review": "node test/test-kyc-review-contract.cjs",
     "test:kyc-emulator": "node test/test-kyc-review-emulator.mjs",
-    "test:client-flow": "node test/test-client-flow-reengineering.mjs"
+    "test:client-flow": "node test/test-client-flow-reengineering.mjs",
+    "mail:dev": "npm --prefix ronda-mail-studio run dev",
+    "mail:build": "npm --prefix ronda-mail-studio run build"
   },
   "repository": {
     "type": "git",

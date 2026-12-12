@@ -118,7 +118,7 @@ export function setupIndependentPortal(
 
     // Comprobar criterios de acceso / roles permitidos usando claims personalizados de Firebase.
 // El servidor emite custom claims con el rol verificado; el frontend solo consume ese rol.
-    const customClaims = user.customClaims || {};
+    const customClaims = (user as any).customClaims || {};
     const roleFromClaims = customClaims.role || user.role || 'client';
     const effectiveRole = roleFromClaims as UserRole;
 
@@ -418,7 +418,7 @@ function injectPortalHeaderBar(config: PortalConfig, user: User) {
 
   // Si es superadmin, dar acceso a saltar entre paneles
   const currentId = config.id as string;
-  const customClaims = user.customClaims || {};
+  const customClaims = (user as any).customClaims || {};
   const roleFromClaims = customClaims.role || user.role || 'client';
   const isSuper = roleFromClaims === 'superadmin';
   const switcherHtml = isSuper ? `

@@ -60,27 +60,27 @@ export class AcquisitionPanel implements SuperAdminPanel {
   private async loadMetrics(): Promise<void> {
     try {
       const leadsSnap = await DB.getLeadsForAcquisition();
-      const leads = leadsSnap.docs.map((d) => d.data());
+      const leads = leadsSnap.docs.map((d: any) => d.data());
 
       this.metrics.leadsTotales = leads.length;
 
       const porFuente: Record<string, number> = {};
-      leads.forEach((lead) => {
+      leads.forEach((lead: any) => {
         const source = lead.utm_source || 'desconocida';
         porFuente[source] = (porFuente[source] || 0) + 1;
       });
       this.metrics.leadsPorFuente = porFuente;
 
       this.metrics.perfilesVerificados = leads.filter(
-        (l) => l.verificationStatus === 'verified' || l.isVerified === true
+        (l: any) => l.verificationStatus === 'verified' || l.isVerified === true
       ).length;
 
       this.metrics.pagosConfirmados = leads.filter(
-        (l) => l.paymentStatus === 'confirmed' || l.paymentStatus === 'approved'
+        (l: any) => l.paymentStatus === 'confirmed' || l.paymentStatus === 'approved'
       ).length;
 
       this.metrics.fundadoresAsistentes = leads.filter(
-        (l) => l.attendanceStatus === 'attended' || l.isFoundingMember === true
+        (l: any) => l.attendanceStatus === 'attended' || l.isFoundingMember === true
       ).length;
 
       const total = this.metrics.leadsTotales || 1;
@@ -95,7 +95,7 @@ export class AcquisitionPanel implements SuperAdminPanel {
       ];
 
       this.metrics.conversionPorEtapa = etapas.map((e) => {
-        const count = leads.filter((l) => l[e.campo] !== undefined && l[e.campo] !== null && l[e.campo] !== '').length;
+        const count = leads.filter((l: any) => l[e.campo] !== undefined && l[e.campo] !== null && l[e.campo] !== '').length;
         return {
           etapa: e.etapa,
           total: count,
@@ -104,7 +104,7 @@ export class AcquisitionPanel implements SuperAdminPanel {
       });
 
       const porCampana: Record<string, { leads: number; conversion: number }> = {};
-      leads.forEach((lead) => {
+      leads.forEach((lead: any) => {
         const campana = lead.utm_campaign || 'sin campaña';
         if (!porCampana[campana]) {
           porCampana[campana] = { leads: 0, conversion: 0 };
@@ -119,7 +119,7 @@ export class AcquisitionPanel implements SuperAdminPanel {
       }));
 
       const porEmbajador: Record<string, { nombre: string; codigo: string; leads: number; verificados: number; compras: number; asistencias: number }> = {};
-      leads.forEach((lead) => {
+      leads.forEach((lead: any) => {
         const embajador = lead.referred_by || 'sin embajador';
         if (!porEmbajador[embajador]) {
           porEmbajador[embajador] = { nombre: embajador, codigo: embajador, leads: 0, verificados: 0, compras: 0, asistencias: 0 };
@@ -132,20 +132,20 @@ export class AcquisitionPanel implements SuperAdminPanel {
 
       this.metrics.rendimientoPorEmbajador = Object.values(porEmbajador);
 
-      const gastoMarketing = leads.filter((l) => l.marketingSpendCAC).reduce(
-        (acc, l) => acc + (Number(l.marketingSpendCAC) || 0),
+      const gastoMarketing = leads.filter((l: any) => l.marketingSpendCAC).reduce(
+        (acc: number, l: any) => acc + (Number(l.marketingSpendCAC) || 0),
         0
       );
       const pagosConfirmados = this.metrics.pagosConfirmados || 1;
       this.metrics.cac = gastoMarketing > 0 ? Math.round(gastoMarketing / pagosConfirmados) : null;
 
-      const ticketsEmitidos = leads.filter((l) => l.hasTicket === true).length;
+      const ticketsEmitidos = leads.filter((l: any) => l.hasTicket === true).length;
       this.metrics.tasaAsistencia = ticketsEmitidos > 0
         ? Math.round((this.metrics.fundadoresAsistentes / ticketsEmitidos) * 1000) / 10
         : 0;
 
       this.metrics.referidosEfectivos = leads.filter(
-        (l) => l.referred_by && l.attendanceStatus === 'attended'
+        (l: any) => l.referred_by && l.attendanceStatus === 'attended'
       ).length;
     } catch (err) {
       console.error('[AcquisitionPanel] Error en loadMetrics:', err);

@@ -92,7 +92,7 @@ export function parseNequiReceiptText(rawText: string, expected: {
     extractedPhoneLast4,
     extractedDateText,
     amountMatches: expected.amountCop === extractedAmountCop,
-    phoneMatches: expected.nequiPhone === extractedPhoneLast4 || (extractedPhoneLast4 && expected.nequiPhone.includes(extractedPhoneLast4)),
+    phoneMatches: Boolean(expected.nequiPhone === extractedPhoneLast4 || (extractedPhoneLast4 && expected.nequiPhone.includes(extractedPhoneLast4))),
     nequiKeywordsFound,
     scannedAt: new Date().toISOString(),
   };
@@ -103,6 +103,7 @@ let tesseractPromise: Promise<any> | null = null;
 
 async function ensureTesseract(): Promise<any> {
   if (!tesseractPromise) {
+    // @ts-ignore - CDN dynamic import for browser runtime
     tesseractPromise = import('https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js');
   }
   return tesseractPromise;
@@ -112,6 +113,7 @@ export async function scanNequiReceiptImage(file: File, expected: {
   amountCop: number;
   nequiPhone: string;
 }): Promise<NequiOcrSummary | null> {
+  let objectUrl: string | null = null;
   try {
     const tesseract = await ensureTesseract();
     const canvas = document.createElement('canvas');
@@ -120,9 +122,10 @@ export async function scanNequiReceiptImage(file: File, expected: {
 
     // Load image and scale to max 1280px
     const img = document.createElement('img');
-    img.src = URL.createObjectURL(file);
+    objectUrl = URL.createObjectURL(file);
+    img.src = objectUrl;
     await new Promise<void>((resolve) => {
-      img.onload = resolve;
+      img.onload = (_ev: Event) => resolve();
     });
 
     let width = img.width;
@@ -181,9 +184,6 @@ export async function scanNequiReceiptImage(file: File, expected: {
     console.error('[OCR]', err);
     return null;
   } finally {
-    URL.revokeObjectURL(file);
+    if (objectUrl) URL.revokeObjectURL(objectUrl);
   }
 }
-
-// Export types for test
-export type { NequiOcrVerdict, NequiOcrSummary };

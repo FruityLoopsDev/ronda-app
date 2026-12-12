@@ -88,7 +88,7 @@ export class AuthService {
         // VerificarClaims personalizados de Firebase para roles.
 // El servidor emite custom claims ('superadmin', 'admin', 'network', 'sales', 'client')
 // y el frontend solo consume el rol verificado del token. No hay UIDs hardcodeados.
-        const customClaims = firebaseUser.customClaims || {};
+        const customClaims = (firebaseUser as any).customClaims || {};
         const roleFromClaims = customClaims.role || 'client';
 
         let userProfile: User | null = null;

@@ -1,0 +1,2380 @@
+<!DOCTYPE html>
+<html lang="es-CO">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#16101B">
+  <title>RONDA — Una copa, nueve historias, una noche.</title>
+  <meta name="description" content="9 citas de 6 minutos en los mejores bares de Bogotá. Una copa en mano, personas reales verificadas y una campana que marca el ritmo. Sin pantallas, sin chats eternos y sin ghosting.">
+  <link rel="canonical" href="https://ronda.uno/">
+  <link rel="icon" type="image/svg+xml" href="/assets/ronda-logo-amber.svg">
+
+  <!-- Open Graph / Facebook / WhatsApp / LinkedIn -->
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://ronda.uno/">
+  <meta property="og:title" content="RONDA — Una copa, nueve historias, una noche.">
+  <meta property="og:description" content="9 citas de 6 minutos en los mejores bares de Bogotá. Una copa en mano, personas reales verificadas y una campana que marca el ritmo. Sin pantallas ni ghosting.">
+  <meta property="og:image" content="https://ronda.uno/assets/og-ronda-main.jpg">
+  <meta property="og:image:secure_url" content="https://ronda.uno/assets/og-ronda-main.jpg">
+  <meta property="og:image:type" content="image/jpeg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="RONDA — Citas reales en bares de Bogotá">
+  <meta property="og:site_name" content="RONDA">
+  <meta property="og:locale" content="es_CO">
+
+  <!-- Twitter / X -->
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:url" content="https://ronda.uno/">
+  <meta name="twitter:title" content="RONDA — Una copa, nueve historias, una noche.">
+  <meta name="twitter:description" content="9 citas de 6 minutos en los mejores bares de Bogotá. Una copa en mano, personas reales verificadas y una campana que marca el ritmo. Sin pantallas ni ghosting.">
+  <meta name="twitter:image" content="https://ronda.uno/assets/og-ronda-main.jpg">
+  
+  <!-- Tipografías de Google Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="/assets/ronda-tokens.css">
+  <script src="/assets/ronda-dialog.js"></script>
+
+  <style>
+    :root {
+      --noche: #16101B;
+      --noche-profunda: #0b080e;
+      --barra: #221826;
+      --barra-alta: rgba(44, 32, 51, 0.88);
+      --barra-borde: rgba(243, 237, 226, 0.18);
+      --luz: #F0A830;
+      --luz-brillo: #ffbe4d;
+      --luz-fondo: rgba(240, 168, 48, 0.14);
+      --luz-glow: rgba(240, 168, 48, 0.45);
+      --botella: #2E6B54;
+      --botella-brillo: #449978;
+      --botella-fondo: rgba(46, 107, 84, 0.25);
+      --vino: #9B2748;
+      --vino-brillo: #c23860;
+      --vino-fondo: rgba(155, 39, 72, 0.25);
+      --papel: #F3EDE2;
+      --papel-suave: #ebe3d5;
+      --tinta: #1B1520;
+      --humo: rgba(243, 237, 226, 0.68);
+      --humo-claro: rgba(243, 237, 226, 0.92);
+      --linea: rgba(243, 237, 226, 0.14);
+      --linea-fuerte: rgba(243, 237, 226, 0.28);
+      
+      --font-serif: "Bodoni Moda", Georgia, serif;
+      --font-sans: "Space Grotesk", system-ui, -apple-system, sans-serif;
+      --font-mono: "JetBrains Mono", monospace;
+
+      --r-sm: 8px;
+      --r-md: 16px;
+      --r-lg: 24px;
+      --r-xl: 32px;
+      --r-full: 9999px;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html {
+      scroll-behavior: smooth;
+    }
+
+    body {
+      background-color: var(--noche);
+      color: var(--papel);
+      font-family: var(--font-sans);
+      font-size: 16px;
+      line-height: 1.6;
+      -webkit-font-smoothing: antialiased;
+      overflow-x: hidden;
+    }
+
+    a {
+      color: inherit;
+      text-decoration: none;
+      transition: all 0.2s ease;
+    }
+
+    .container {
+      max-width: 1160px;
+      margin: 0 auto;
+      padding: 0 24px;
+      position: relative;
+      z-index: 10;
+    }
+
+    /* ==========================================================================
+       FONDO DE SCROLLYTELLING COMPLETO CON TUS 5 IMÁGENES REALES
+       ========================================================================== */
+    #scrolly-bg-viewport {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      z-index: 0;
+      pointer-events: none;
+      overflow: hidden;
+      background-color: var(--noche-profunda);
+    }
+
+    .bg-slide {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      opacity: 0;
+      transform: scale(1.08);
+      transition: opacity 1.4s cubic-bezier(0.4, 0, 0.2, 1), transform 2.4s cubic-bezier(0.16, 1, 0.3, 1);
+      background-size: cover;
+      background-position: center;
+      background-repeat: no-repeat;
+      will-change: opacity, transform;
+    }
+
+    .bg-slide.active {
+      opacity: 1;
+      transform: scale(1);
+    }
+
+    .bg-cinema-overlay {
+      position: absolute;
+      inset: 0;
+      background: radial-gradient(circle at 50% 35%, rgba(22, 16, 27, 0.45) 0%, rgba(11, 8, 14, 0.88) 75%, var(--noche-profunda) 100%);
+      z-index: 2;
+    }
+
+    /* Header */
+    header.site-header {
+      position: sticky;
+      top: 0;
+      z-index: 100;
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+      background: rgba(14, 10, 18, 0.75);
+      border-bottom: 1px solid var(--linea);
+      padding: 16px 0;
+    }
+
+    .nav-wrap {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 16px;
+    }
+
+    .brand-logo {
+      font-family: var(--font-serif);
+      font-size: 32px;
+      font-weight: 800;
+      letter-spacing: 0.12em;
+      line-height: 1;
+      color: var(--papel);
+    }
+    .brand-logo em {
+      font-style: italic;
+      color: var(--luz);
+    }
+
+    .nav-links {
+      display: flex;
+      align-items: center;
+      gap: 24px;
+      list-style: none;
+    }
+
+    .nav-links a {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--humo);
+    }
+    .nav-links a:hover {
+      color: var(--papel);
+    }
+
+    .menu-toggle {
+      display: none;
+      background: none;
+      border: none;
+      color: var(--papel);
+      font-size: 24px;
+      cursor: pointer;
+    }
+
+    @media (max-width: 768px) {
+      .menu-toggle {
+        display: block;
+      }
+      .nav-links {
+        display: none;
+        position: absolute;
+        top: 100%;
+        left: 0;
+        right: 0;
+        background: var(--barra-alta);
+        backdrop-filter: blur(12px);
+        flex-direction: column;
+        padding: 24px;
+        text-align: center;
+        border-bottom: 1px solid var(--barra-borde);
+      }
+      .nav-links.mobile-open {
+        display: flex;
+      }
+      .cta-desktop {
+        display: none;
+      }
+      .site-header {
+        position: relative;
+      }
+    }
+
+    /* Botones */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      padding: 12px 24px;
+      border-radius: var(--r-full);
+      font-family: var(--font-sans);
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      border: 1px solid transparent;
+      transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+      text-align: center;
+    }
+    .btn.luz {
+      background: var(--luz);
+      color: var(--tinta);
+      border-color: var(--luz-brillo);
+      box-shadow: 0 4px 18px rgba(240, 168, 48, 0.35);
+    }
+    .btn.luz:hover {
+      background: var(--luz-brillo);
+      transform: translateY(-2px);
+      box-shadow: 0 6px 26px rgba(240, 168, 48, 0.5);
+    }
+    .btn.outline {
+      background: rgba(22, 16, 27, 0.5);
+      backdrop-filter: blur(8px);
+      border-color: var(--linea-fuerte);
+      color: var(--papel);
+    }
+    .btn.outline:hover {
+      background: rgba(243, 237, 226, 0.12);
+      border-color: var(--papel);
+      transform: translateY(-1px);
+    }
+    .btn.sm {
+      padding: 8px 18px;
+      font-size: 12px;
+    }
+
+    /* Badges */
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 14px;
+      border-radius: var(--r-full);
+      font-family: var(--font-mono);
+      font-size: 11px;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      backdrop-filter: blur(8px);
+    }
+    .badge.luz {
+      background: rgba(240, 168, 48, 0.18);
+      color: var(--luz-brillo);
+      border: 1px solid rgba(240, 168, 48, 0.45);
+    }
+    .badge.botella {
+      background: var(--botella-fondo);
+      color: #8ce4be;
+      border: 1px solid rgba(46, 107, 84, 0.5);
+    }
+    .badge.vino {
+      background: var(--vino-fondo);
+      color: #ff94b0;
+      border: 1px solid rgba(155, 39, 72, 0.5);
+    }
+
+    /* Hero */
+    section.hero {
+      padding: 90px 0 80px;
+      text-align: center;
+      position: relative;
+      z-index: 10;
+    }
+
+    .hero-pre {
+      margin-bottom: 18px;
+    }
+
+    /* Banner Rotativo de Hero (Pill Dinámica) */
+    .hero-rotator-wrapper {
+      display: flex;
+      justify-content: center;
+      margin-bottom: 22px;
+    }
+
+    .hero-rotator-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 12px;
+      padding: 7px 18px 7px 20px;
+      border-radius: var(--r-full);
+      background: rgba(240, 168, 48, 0.12);
+      border: 1px solid rgba(240, 168, 48, 0.42);
+      box-shadow: 0 0 24px rgba(240, 168, 48, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      cursor: pointer;
+      position: relative;
+      overflow: hidden;
+      max-width: 95vw;
+      transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+      user-select: none;
+    }
+
+    .hero-rotator-badge:hover {
+      background: rgba(240, 168, 48, 0.2);
+      border-color: rgba(240, 168, 48, 0.65);
+      box-shadow: 0 0 32px rgba(240, 168, 48, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.15);
+      transform: translateY(-1px);
+    }
+
+    .rotator-track {
+      position: relative;
+      display: inline-grid;
+      grid-template-columns: 1fr;
+      align-items: center;
+      height: 22px;
+      overflow: hidden;
+    }
+
+    .rotator-slide {
+      grid-area: 1 / 1;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--luz-brillo);
+      white-space: nowrap;
+      opacity: 0;
+      transform: translateY(14px);
+      pointer-events: none;
+      transition: opacity 0.55s cubic-bezier(0.16, 1, 0.3, 1),
+                  transform 0.55s cubic-bezier(0.16, 1, 0.3, 1);
+      will-change: opacity, transform;
+    }
+
+    .rotator-slide.active {
+      opacity: 1;
+      transform: translateY(0);
+      pointer-events: auto;
+    }
+
+    .rotator-slide.exit {
+      opacity: 0;
+      transform: translateY(-14px);
+    }
+
+    .rotator-sparkle {
+      display: inline-block;
+      color: var(--luz);
+      filter: drop-shadow(0 0 6px rgba(240, 168, 48, 0.6));
+      font-size: 12px;
+    }
+
+    .rotator-pips {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding-left: 6px;
+      border-left: 1px solid rgba(240, 168, 48, 0.3);
+    }
+
+    .rotator-pip {
+      width: 5px;
+      height: 5px;
+      border-radius: 50%;
+      background: rgba(240, 168, 48, 0.3);
+      transition: all 0.3s ease;
+    }
+
+    .rotator-pip.active {
+      background: var(--luz);
+      box-shadow: 0 0 8px rgba(240, 168, 48, 0.85);
+      transform: scale(1.25);
+    }
+
+    @media (max-width: 640px) {
+      .hero-rotator-badge {
+        padding: 6px 14px;
+        gap: 8px;
+      }
+      .rotator-slide {
+        font-size: 9.5px;
+        letter-spacing: 0.05em;
+      }
+    }
+
+    .hero-title {
+      font-family: var(--font-serif);
+      font-size: clamp(40px, 7vw, 76px);
+      font-weight: 800;
+      line-height: 1.05;
+      letter-spacing: -0.01em;
+      max-width: 900px;
+      margin: 0 auto 22px;
+      text-shadow: 0 4px 30px rgba(0, 0, 0, 0.8);
+    }
+    .hero-title em {
+      font-style: italic;
+      color: var(--luz);
+    }
+    .typewriter-wrap {
+      display: inline-block;
+      white-space: nowrap;
+      position: relative;
+    }
+    .typewriter-cursor {
+      display: inline-block;
+      width: 3px;
+      height: 0.8em;
+      vertical-align: -0.02em;
+      background-color: var(--luz);
+      margin-left: 5px;
+      box-shadow: 0 0 12px var(--luz-glow), 0 0 20px var(--luz);
+      border-radius: 2px;
+      animation: blinkCursor 0.85s infinite ease-in-out;
+    }
+    @keyframes blinkCursor {
+      0%, 100% { opacity: 1; transform: scaleY(1); }
+      50% { opacity: 0; transform: scaleY(0.8); }
+    }
+
+    .hero-sub {
+      font-size: clamp(16px, 2.3vw, 21px);
+      color: var(--humo-claro);
+      max-width: 720px;
+      margin: 0 auto 38px;
+      font-weight: 400;
+      text-shadow: 0 2px 14px rgba(0, 0, 0, 0.9);
+    }
+
+    .hero-cta-group {
+      display: flex;
+      gap: 16px;
+      justify-content: center;
+      flex-wrap: wrap;
+      margin-bottom: 44px;
+    }
+
+    .hero-trust {
+      display: flex;
+      justify-content: center;
+      gap: 32px;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--humo-claro);
+      flex-wrap: wrap;
+    }
+    .hero-trust span {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      background: rgba(14, 10, 18, 0.6);
+      padding: 6px 14px;
+      border-radius: var(--r-full);
+      border: 1px solid var(--linea);
+      backdrop-filter: blur(6px);
+    }
+
+    /* Scrollytelling Historia */
+    section.scrolly-story {
+      padding: 60px 0 120px;
+      position: relative;
+      z-index: 10;
+    }
+
+    .story-timeline-track {
+      max-width: 760px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 100px;
+      position: relative;
+    }
+
+    .story-timeline-track::before {
+      content: "";
+      position: absolute;
+      left: 36px;
+      top: 40px;
+      bottom: 40px;
+      width: 2px;
+      background: linear-gradient(180deg, var(--luz) 0%, rgba(240, 168, 48, 0.15) 100%);
+      z-index: 1;
+    }
+    @media (max-width: 768px) {
+      .story-timeline-track::before {
+        left: 20px;
+      }
+    }
+
+    .story-beat {
+      position: relative;
+      z-index: 2;
+      background: var(--barra-alta);
+      backdrop-filter: blur(24px);
+      -webkit-backdrop-filter: blur(24px);
+      border: 1px solid var(--barra-borde);
+      border-radius: var(--r-xl);
+      padding: 42px 40px 42px 76px;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.6);
+      transition: all 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+      transform: translateY(12px);
+      opacity: 0.65;
+    }
+    @media (max-width: 768px) {
+      .story-beat {
+        padding: 32px 24px 32px 54px;
+      }
+    }
+
+    .story-beat.active {
+      opacity: 1;
+      transform: translateY(0) scale(1.02);
+      border-color: var(--luz);
+      box-shadow: 0 0 45px rgba(240, 168, 48, 0.25), 0 24px 60px rgba(0, 0, 0, 0.8);
+    }
+
+    .beat-node-indicator {
+      position: absolute;
+      left: 24px;
+      top: 46px;
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+      background: var(--barra);
+      border: 2px solid var(--luz);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: all 0.3s ease;
+      box-shadow: 0 0 14px var(--luz-glow);
+    }
+    @media (max-width: 768px) {
+      .beat-node-indicator {
+        left: 9px;
+      }
+    }
+    .story-beat.active .beat-node-indicator {
+      background: var(--luz);
+      transform: scale(1.2);
+      box-shadow: 0 0 22px var(--luz-brillo);
+    }
+    .beat-node-indicator::after {
+      content: "";
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--tinta);
+    }
+
+    .beat-timestamp {
+      font-family: var(--font-mono);
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--luz);
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      margin-bottom: 8px;
+    }
+
+    .beat-title {
+      font-family: var(--font-serif);
+      font-size: clamp(24px, 3.8vw, 34px);
+      font-weight: 700;
+      color: var(--papel);
+      margin-bottom: 14px;
+      line-height: 1.18;
+    }
+
+    .beat-desc {
+      font-size: 16px;
+      color: var(--humo-claro);
+      line-height: 1.65;
+      margin-bottom: 20px;
+    }
+
+    .beat-footer-pills {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .beat-pill {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      padding: 5px 12px;
+      border-radius: var(--r-full);
+      background: rgba(243, 237, 226, 0.08);
+      border: 1px solid var(--linea);
+      color: var(--papel);
+    }
+    .beat-pill.highlight {
+      background: var(--luz-fondo);
+      border-color: rgba(240, 168, 48, 0.4);
+      color: var(--luz);
+      font-weight: 700;
+    }
+
+    /* Parrilla de Eventos */
+    section.events-section {
+      padding: 90px 0;
+      position: relative;
+      z-index: 10;
+      background: linear-gradient(180deg, transparent 0%, rgba(14, 10, 18, 0.95) 20%, var(--noche) 100%);
+    }
+
+    .section-head {
+      text-align: center;
+      max-width: 680px;
+      margin: 0 auto 54px;
+    }
+    .section-rotulo {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      letter-spacing: 0.2em;
+      text-transform: uppercase;
+      color: var(--luz);
+      margin-bottom: 10px;
+    }
+    .section-title {
+      font-family: var(--font-serif);
+      font-size: clamp(30px, 4.5vw, 46px);
+      font-weight: 700;
+      line-height: 1.15;
+      margin-bottom: 14px;
+    }
+    .section-desc {
+      color: var(--humo-claro);
+      font-size: 15.5px;
+    }
+
+    .events-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+      gap: 26px;
+    }
+
+    .event-card {
+      background: var(--barra);
+      border: 1px solid var(--linea);
+      border-radius: var(--r-lg);
+      padding: 30px 26px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      position: relative;
+      overflow: hidden;
+      box-shadow: 0 16px 40px rgba(0, 0, 0, 0.6);
+      transition: all 0.25s ease;
+    }
+    .event-card::before {
+      content: "";
+      position: absolute;
+      left: 0;
+      top: 0;
+      bottom: 0;
+      width: 4px;
+      background: var(--luz);
+    }
+    .event-card:hover {
+      border-color: var(--luz);
+      transform: translateY(-4px);
+    }
+
+    .event-meta {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 14px;
+    }
+    .event-date {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--luz);
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      font-weight: 700;
+    }
+    .event-venue {
+      font-family: var(--font-serif);
+      font-size: 26px;
+      font-weight: 700;
+      margin-bottom: 4px;
+    }
+    .event-address {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--humo);
+      margin-bottom: 16px;
+    }
+    .event-tags {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-bottom: 20px;
+    }
+    .event-tag {
+      font-size: 11px;
+      padding: 3px 10px;
+      border-radius: var(--r-full);
+      background: rgba(243, 237, 226, 0.07);
+      color: var(--humo-claro);
+    }
+
+    .event-includes {
+      background: rgba(243, 237, 226, 0.03);
+      border: 1px dashed var(--linea);
+      border-radius: var(--r-sm);
+      padding: 14px 16px;
+      font-size: 13.5px;
+      color: var(--humo-claro);
+      margin-bottom: 24px;
+    }
+    .event-includes ul {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .event-includes li::before {
+      content: "✓ ";
+      color: var(--botella-brillo);
+      font-weight: 700;
+    }
+
+    .event-bottom {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      gap: 16px;
+      border-top: 1px solid var(--linea);
+      padding-top: 20px;
+    }
+    .price-box .val {
+      font-family: var(--font-mono);
+      font-size: 28px;
+      font-weight: 700;
+      color: var(--papel);
+      line-height: 1;
+    }
+    .price-box .lab {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      color: var(--humo);
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      margin-top: 4px;
+    }
+
+    /* Tabla Comparativa */
+    section.comparison-section {
+      padding: 90px 0;
+      border-top: 1px solid var(--linea);
+      position: relative;
+      z-index: 10;
+      background: var(--noche);
+    }
+
+    .table-wrap {
+      overflow-x: auto;
+      background: var(--barra);
+      border: 1px solid var(--linea);
+      border-radius: var(--r-lg);
+      padding: 16px;
+    }
+
+    .compare-table {
+      width: 100%;
+      border-collapse: collapse;
+      text-align: left;
+      font-size: 14.5px;
+    }
+    .compare-table th, .compare-table td {
+      padding: 18px 22px;
+      border-bottom: 1px solid var(--linea);
+    }
+    .compare-table th {
+      font-family: var(--font-serif);
+      font-size: 19px;
+      color: var(--papel);
+    }
+    .compare-table th.col-ronda {
+      color: var(--luz);
+      background: var(--luz-fondo);
+      border-radius: var(--r-sm) var(--r-sm) 0 0;
+    }
+    .compare-table td.col-ronda {
+      background: var(--luz-fondo);
+      font-weight: 500;
+      color: var(--papel);
+    }
+    .compare-table tr:last-child td {
+      border-bottom: none;
+    }
+
+    /* Seguridad */
+    section.safety-section {
+      padding: 90px 0;
+      border-top: 1px solid var(--linea);
+      position: relative;
+      z-index: 10;
+      background: radial-gradient(circle at 50% 50%, rgba(46, 107, 84, 0.1) 0%, var(--noche) 80%);
+    }
+
+    .safety-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      gap: 26px;
+    }
+
+    .safety-card {
+      background: var(--barra);
+      border: 1px solid var(--linea);
+      border-radius: var(--r-md);
+      padding: 28px 24px;
+    }
+    .safety-card h3 {
+      font-family: var(--font-serif);
+      font-size: 20px;
+      margin-bottom: 10px;
+      color: var(--papel);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .safety-card p {
+      font-size: 14px;
+      color: var(--humo-claro);
+      line-height: 1.6;
+    }
+
+    /* FAQ */
+    section.faq-section {
+      padding: 90px 0;
+      border-top: 1px solid var(--linea);
+      position: relative;
+      z-index: 10;
+      background: var(--noche);
+    }
+
+    .faq-list {
+      max-width: 820px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .faq-item {
+      background: var(--barra);
+      border: 1px solid var(--linea);
+      border-radius: var(--r-md);
+      padding: 22px 26px;
+      cursor: pointer;
+      transition: all 0.25s ease;
+      user-select: none;
+    }
+    .faq-item:hover {
+      border-color: var(--linea-fuerte);
+    }
+    .faq-item.open {
+      border-color: var(--luz);
+      background: var(--barra-alta);
+    }
+    .faq-q {
+      font-family: var(--font-serif);
+      font-size: 19px;
+      font-weight: 600;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      color: var(--papel);
+      gap: 16px;
+    }
+    .faq-q span {
+      font-family: var(--font-sans);
+      font-size: 22px;
+      color: var(--luz);
+      transition: transform 0.3s ease;
+      display: inline-block;
+      line-height: 1;
+      font-weight: 300;
+    }
+    .faq-item.open .faq-q span {
+      transform: rotate(45deg);
+    }
+    .faq-a {
+      max-height: 0;
+      overflow: hidden;
+      opacity: 0;
+      margin-top: 0;
+      font-size: 14.5px;
+      color: var(--humo-claro);
+      line-height: 1.65;
+      transition: max-height 0.35s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.25s ease, margin-top 0.25s ease;
+    }
+    .faq-item.open .faq-a {
+      max-height: 250px;
+      opacity: 1;
+      margin-top: 14px;
+    }
+
+    /* B2B */
+    section.b2b-section {
+      padding: 90px 0;
+      border-top: 1px solid var(--linea);
+      position: relative;
+      z-index: 10;
+      background: linear-gradient(180deg, var(--barra) 0%, var(--noche-profunda) 100%);
+    }
+
+    .b2b-card {
+      background: linear-gradient(90deg, rgba(15, 15, 17, 0.95) 0%, rgba(15, 15, 17, 0.4) 100%), url('assets/img/acto-4-brindis.jpg') center/cover no-repeat;
+      border: 1px solid var(--linea-fuerte);
+      border-radius: var(--r-lg);
+      padding: 48px 40px;
+      display: grid;
+      grid-template-columns: 1.2fr 1fr;
+      gap: 40px;
+      align-items: center;
+      position: relative;
+      overflow: hidden;
+    }
+    @media(max-width: 860px) {
+      .b2b-card { grid-template-columns: 1fr; padding: 30px 22px; }
+    }
+
+    .b2b-content h2 {
+      font-family: var(--font-serif);
+      font-size: clamp(28px, 3.8vw, 38px);
+      margin-bottom: 16px;
+      line-height: 1.15;
+    }
+    .b2b-content p {
+      font-size: 15px;
+      color: var(--humo-claro);
+      margin-bottom: 22px;
+    }
+    .b2b-perks {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      font-size: 14px;
+      color: var(--papel);
+    }
+    .b2b-perks li::before {
+      content: "✦ ";
+      color: var(--luz);
+    }
+
+    .b2b-form {
+      background: var(--noche);
+      border: 1px solid var(--linea);
+      border-radius: var(--r-md);
+      padding: 28px 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .b2b-form input {
+      width: 100%;
+      padding: 13px 16px;
+      background: rgba(243, 237, 226, 0.05);
+      border: 1px solid var(--linea);
+      border-radius: var(--r-sm);
+      color: var(--papel);
+      font-family: var(--font-sans);
+      font-size: 14px;
+      outline: none;
+    }
+    .b2b-form input:focus {
+      border-color: var(--luz);
+    }
+
+    /* ==========================================================================
+       SECCIÓN COMUNIDAD Y REDES SOCIALES DESTACADAS
+       ========================================================================== */
+    .community-section {
+      padding: 96px 0;
+      position: relative;
+      z-index: 10;
+      background: linear-gradient(180deg, rgba(22, 16, 27, 0.4) 0%, rgba(34, 24, 38, 0.72) 40%, rgba(14, 10, 18, 0.96) 100%);
+      border-top: 1px solid var(--linea);
+      border-bottom: 1px solid var(--linea);
+    }
+    .community-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 26px;
+      margin-top: 46px;
+    }
+    @media (max-width: 900px) {
+      .community-grid {
+        grid-template-columns: 1fr;
+        gap: 20px;
+      }
+    }
+    .community-card {
+      background: rgba(34, 24, 38, 0.78);
+      border: 1px solid var(--linea);
+      border-radius: var(--r-lg);
+      padding: 34px 28px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      transition: all 0.35s cubic-bezier(0.16, 1, 0.3, 1);
+      position: relative;
+      overflow: hidden;
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      box-shadow: 0 16px 36px rgba(0, 0, 0, 0.45);
+    }
+    .community-card::before {
+      content: '';
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 3px;
+      background: transparent;
+      transition: all 0.35s ease;
+    }
+    .community-card.ig::before {
+      background: linear-gradient(90deg, #f09433, #e6683c, #dc2743, #cc2366, #bc1888);
+    }
+    .community-card.li::before {
+      background: linear-gradient(90deg, #0077b5, #00a0dc, #0077b5);
+    }
+    .community-card.gh::before {
+      background: linear-gradient(90deg, var(--luz), #ffd580, var(--luz));
+    }
+    .community-card:hover {
+      transform: translateY(-6px);
+      border-color: rgba(243, 237, 226, 0.35);
+      box-shadow: 0 24px 50px rgba(0, 0, 0, 0.65), 0 0 32px rgba(240, 168, 48, 0.1);
+    }
+    .community-card-icon {
+      width: 56px;
+      height: 56px;
+      border-radius: 16px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      margin-bottom: 22px;
+      transition: transform 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+    .community-card:hover .community-card-icon {
+      transform: scale(1.1) rotate(2deg);
+    }
+    .community-card-badge {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      font-weight: 700;
+      padding: 4px 10px;
+      border-radius: 999px;
+      display: inline-block;
+      margin-bottom: 14px;
+      align-self: flex-start;
+    }
+    .community-card-title {
+      font-family: var(--font-serif);
+      font-size: 24px;
+      font-weight: 700;
+      color: var(--papel);
+      margin-bottom: 8px;
+    }
+    .community-card-desc {
+      font-size: 13.5px;
+      line-height: 1.6;
+      color: var(--humo);
+      margin-bottom: 26px;
+      flex-grow: 1;
+    }
+    .community-card-action {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      padding: 12px 20px;
+      border-radius: var(--r-sm);
+      font-family: var(--font-sans);
+      font-size: 13px;
+      font-weight: 600;
+      letter-spacing: 0.02em;
+      transition: all 0.25s ease;
+      text-decoration: none;
+    }
+    .community-card-action:hover {
+      filter: brightness(1.15);
+      transform: translateY(-1px);
+    }
+
+    /* Footer B2B Luxury & Semántico (2 Niveles) */
+    footer.site-footer {
+      border-top: 1px solid var(--linea);
+      background: var(--noche-profunda, #0b080e);
+      color: var(--humo);
+      font-family: var(--font-sans);
+      padding: 56px 0 36px;
+      position: relative;
+      z-index: 10;
+    }
+
+    .footer-top {
+      display: grid;
+      grid-template-columns: 1.4fr 1.1fr 1.1fr;
+      gap: 36px;
+      align-items: flex-start;
+      padding-bottom: 36px;
+    }
+
+    .footer-brand .brand-logo {
+      font-family: var(--font-serif);
+      font-size: 26px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      color: var(--papel);
+      display: inline-block;
+      margin-bottom: 8px;
+    }
+    .footer-brand .brand-logo em {
+      font-style: italic;
+      color: var(--luz);
+    }
+    .footer-brand-tagline {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      color: var(--luz);
+      margin-bottom: 8px;
+      font-weight: 700;
+    }
+    .footer-brand-desc {
+      font-size: 13px;
+      line-height: 1.55;
+      color: var(--humo);
+      max-width: 320px;
+      margin: 0;
+    }
+
+    .footer-nav-title {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.12em;
+      color: var(--papel);
+      margin: 0 0 14px;
+    }
+    .footer-nav-links {
+      list-style: none;
+      padding: 0;
+      margin: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .footer-nav-links a {
+      color: var(--humo);
+      text-decoration: none;
+      font-size: 13px;
+      transition: all 0.2s ease;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .footer-nav-links a:hover {
+      color: var(--luz);
+      transform: translateX(3px);
+    }
+
+    .footer-contact-box {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .footer-scout-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 10px 14px;
+      border-radius: var(--r-sm);
+      background: rgba(46, 107, 84, 0.15);
+      border: 1px solid rgba(46, 107, 84, 0.4);
+      color: #8ce4be;
+      text-decoration: none;
+      font-size: 12px;
+      font-weight: 600;
+      transition: all 0.25s ease;
+      width: fit-content;
+    }
+    .footer-scout-badge:hover {
+      background: rgba(46, 107, 84, 0.28);
+      border-color: #8ce4be;
+      transform: translateY(-2px);
+    }
+    .footer-social-group {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .footer-social-icon {
+      width: 32px;
+      height: 32px;
+      border-radius: 50%;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid var(--linea);
+      color: var(--humo);
+      transition: all 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+      text-decoration: none;
+    }
+    .footer-social-icon:hover {
+      background: rgba(240, 168, 48, 0.16);
+      border-color: var(--luz);
+      color: var(--luz);
+      transform: translateY(-2px);
+    }
+
+    .footer-bottom {
+      border-top: 1px solid rgba(243, 237, 226, 0.08);
+      padding-top: 22px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 16px;
+      font-size: 12px;
+    }
+    .footer-meta-left {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+    .footer-meta-right {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      padding-right: 70px;
+    }
+
+    @media (max-width: 900px) {
+      .footer-top {
+        grid-template-columns: 1fr;
+        gap: 28px;
+      }
+      .footer-bottom {
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 14px;
+      }
+      .footer-meta-right {
+        padding-right: 70px;
+        width: 100%;
+        justify-content: space-between;
+      }
+    }
+
+    /* Modal Checkout */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(11, 8, 14, 0.88);
+      backdrop-filter: blur(14px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 1000;
+      padding: 20px;
+    }
+    .modal-backdrop.open {
+      display: flex;
+    }
+    .modal-card {
+      background: #1a1120;
+      border: 1px solid rgba(240, 168, 48, 0.38);
+      border-radius: 24px;
+      padding: 36px 30px;
+      max-width: 460px;
+      width: 100%;
+      position: relative;
+      box-shadow: 0 32px 80px rgba(0, 0, 0, 0.9), 0 0 50px rgba(240, 168, 48, 0.16);
+      animation: rondaDialogPop 0.28s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+    .modal-close {
+      position: absolute;
+      top: 18px;
+      right: 18px;
+      width: 32px;
+      height: 32px;
+      border-radius: 50%;
+      background: rgba(243, 237, 226, 0.06);
+      border: 1px solid rgba(243, 237, 226, 0.14);
+      color: var(--humo, #8c8378);
+      font-size: 14px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: all 0.2s ease;
+    }
+    .modal-close:hover {
+      background: rgba(240, 168, 48, 0.15);
+      color: var(--papel, #f3ede2);
+      border-color: rgba(240, 168, 48, 0.4);
+    }
+    @keyframes pulse-visit {
+      0% { box-shadow: 0 0 0 0 rgba(240, 168, 48, 0.4); }
+      70% { box-shadow: 0 0 0 6px rgba(240, 168, 48, 0); }
+      100% { box-shadow: 0 0 0 0 rgba(240, 168, 48, 0); }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- ==========================================================================
+       FONDO DE SCROLLYTELLING COMPLETO CON TUS 5 IMÁGENES REALES
+       ========================================================================== -->
+  <div id="scrolly-bg-viewport" aria-hidden="true">
+    
+    <!-- Acto 1 (19:40): Llegada al Bar & Check-in con Cóctel de Autor -->
+    <div class="bg-slide active" id="bg-act-1" style="background-image: linear-gradient(180deg, rgba(22, 16, 27, 0.45) 0%, rgba(11, 8, 14, 0.85) 100%), url('assets/img/acto-1-llegada.jpg');"></div>
+
+    <!-- Acto 2 (20:00): La Mesa de 6 Minutos Cara a Cara -->
+    <div class="bg-slide" id="bg-act-2" style="background-image: linear-gradient(180deg, rgba(22, 16, 27, 0.45) 0%, rgba(11, 8, 14, 0.85) 100%), url('assets/img/acto-2-conversacion.jpg');"></div>
+
+    <!-- Acto 3 (20:34): Campanazo & Rotación de Mesas -->
+    <div class="bg-slide" id="bg-act-3" style="background-image: linear-gradient(180deg, rgba(22, 16, 27, 0.45) 0%, rgba(11, 8, 14, 0.85) 100%), url('assets/img/acto-3-campanazo.jpg');"></div>
+
+    <!-- Acto 4 (21:30): Barra Abierta & Brindis Social -->
+    <div class="bg-slide" id="bg-act-4" style="background-image: linear-gradient(180deg, rgba(22, 16, 27, 0.45) 0%, rgba(11, 8, 14, 0.85) 100%), url('assets/img/acto-4-brindis.jpg');"></div>
+
+    <!-- Acto 5 (10:00 AM): Amanecer en Bogotá & Matches Mutuos -->
+    <div class="bg-slide" id="bg-act-5" style="background-image: linear-gradient(180deg, rgba(22, 16, 27, 0.45) 0%, rgba(11, 8, 14, 0.85) 100%), url('assets/img/acto-5-matches.jpg'), url('assets/img/acto-5-matches.jpg.jpeg');"></div>
+
+    <div class="bg-cinema-overlay"></div>
+  </div>
+
+  <!-- Header -->
+  <header class="site-header">
+    <div class="container nav-wrap">
+      <a href="#" class="brand-logo">R<em>O</em>NDA</a>
+      <button class="menu-toggle" onclick="toggleMenu()" aria-label="Menú">☰</button>
+      <ul class="nav-links" id="nav-links">
+        <li><a href="#historia" onclick="toggleMenu()">La Noche en 5 Actos</a></li>
+        <li><a href="#proximas-noches" onclick="toggleMenu()">Próximas noches</a></li>
+        <li><a href="#seguridad" onclick="toggleMenu()">Seguridad</a></li>
+        <li><a href="#comunidad" onclick="toggleMenu()">Comunidad</a></li>
+        <li><a href="#faq" onclick="toggleMenu()">Preguntas</a></li>
+        <li><a href="#para-bares" onclick="toggleMenu()">Para Bares</a></li>
+      </ul>
+      <button onclick="openWaitlist()" class="btn luz sm cta-desktop">Lista de Espera ➔</button>
+    </div>
+  </header>
+
+  <!-- Hero Section -->
+  <section class="hero">
+    <div class="container">
+      <!-- Hero content updated for B2C - rotator removed, copy simplified -->
+      <h1 class="hero-title" aria-label="Una copa, nueve historias, una noche.">Una copa, nueve historias, <span class="typewriter-wrap"><em id="typewriter-target"></em><span class="typewriter-cursor" aria-hidden="true"></span></span></h1>
+      <p class="hero-sub">
+        9 citas de 6 minutos en los mejores bares de Bogotá. Una copa en mano, personas reales verificadas y una campana que marca el ritmo. Sin pantallas, sin chats eternos y sin <i>ghosting</i>.
+      </p>
+      <div class="hero-cta-group">
+        <button onclick="openWaitlist()" class="btn luz">Unirme a la Lista de Espera ➔</button>
+        <a href="#historia" class="btn outline">Vive la historia de la noche ▾</a>
+      </div>
+      <div class="hero-trust">
+        <span data-ronda-capacity>Por confirmar</span>
+        <span data-ronda-verified>Persona(s) verificadas</span>
+        <span data-ronda-cocktails>Cóctel(es) incluido(s)</span>
+        <span data-ronda-status>Estado: Por confirmar</span>
+        
+      </div>
+    </div>
+  </section>
+
+  <!-- Scrollytelling en 5 Actos -->
+  <section class="scrolly-story" id="historia">
+    <div class="container">
+      <div class="section-head">
+        <p class="section-rotulo">Experiencia Inmersiva</p>
+        <h2 class="section-title">Tu noche en 5 actos</h2>
+        <p class="section-desc">Desplázate hacia abajo para ver cómo se transforma la atmósfera del bar minuto a minuto.</p>
+      </div>
+
+      <div class="story-timeline-track">
+        
+        <!-- Acto 1 -->
+        <div class="story-beat active" data-act="1">
+          <div class="beat-node-indicator"></div>
+          <div class="beat-timestamp">19:40 · Check-in en Barra</div>
+          <h3 class="beat-title">La llegada y el trago de bienvenida</h3>
+          <p class="beat-desc">
+            Cruzas las puertas del bar en Chapinero Alto. Las luces cálidas de tungsteno y el murmullo de la sala te reciben. El anfitrión escanea tu <b>Ticket de Reserva</b> digital y te entrega tu primer <b>Cóctel de Autor</b> junto con tu mesa inicial. Cero esperas, cero incomodidad.
+          </p>
+          <div class="beat-footer-pills">
+            <span class="beat-pill highlight">🍸 1er Cóctel de Autor servido</span>
+            <span class="beat-pill">Mesa 07 asignada</span>
+          </div>
+        </div>
+
+        <!-- Acto 2 -->
+        <div class="story-beat" data-act="2">
+          <div class="beat-node-indicator"></div>
+          <div class="beat-timestamp">20:00 · Mesa 07 · Ronda 1</div>
+          <h3 class="beat-title">La primera mirada cara a cara</h3>
+          <p class="beat-desc">
+            Tomas asiento. Frente a ti, alguien real, bien vestida/o y con la misma intención de conectar. Las preguntas rompehielos en tu celular eliminan la tensión en 10 segundos. Son 6 minutos de conversación fluida, risas genuinas y química en vivo.
+          </p>
+          <div class="beat-footer-pills">
+            <span class="beat-pill highlight">⏱️ 6 Minutos que vuelan</span>
+            <span class="beat-pill">Preguntas rompehielos en pantalla</span>
+          </div>
+        </div>
+
+        <!-- Acto 3 -->
+        <div class="story-beat" data-act="3">
+          <div class="beat-node-indicator"></div>
+          <div class="beat-timestamp">20:34 · ¡Campanazo! · Ronda 4</div>
+          <h3 class="beat-title">Suena la campana: hora de rotar</h3>
+          <p class="beat-desc">
+            El anfitrión hace sonar la campana de bronce en la barra. Tomas tu copa, miras tu teléfono y caminas hacia tu siguiente mesa. Todo fluye de forma natural: si hubo química, excelente; si no, en 6 minutos la conversación se renueva con alguien nuevo sin momentos incómodos.
+          </p>
+          <div class="beat-footer-pills">
+            <span class="beat-pill highlight">🔔 Rotación perfecta sin repetir mesas</span>
+            <span class="beat-pill">Paso a Mesa 03</span>
+          </div>
+        </div>
+
+        <!-- Acto 4 -->
+        <div class="story-beat" data-act="4">
+          <div class="beat-node-indicator"></div>
+          <div class="beat-timestamp">21:30 · Barra Principal</div>
+          <h3 class="beat-title">Brindis final y votación secreta</h3>
+          <p class="beat-desc">
+            Concluyen las 9 rondas. Emites tus votos (<i>Sí / No</i>) en privado desde tu teléfono con total discreción. La música sube, se abre la barra y el grupo se queda compartiendo su <b>cóctel de autor</b> en un ambiente relajado y distendido.
+          </p>
+          <div class="beat-footer-pills">
+            <span class="beat-pill highlight">🔒 Votación 100% secreta</span>
+            <span class="beat-pill">🍸 Brindis de cierre</span>
+          </div>
+        </div>
+
+        <!-- Acto 5 -->
+        <div class="story-beat" data-act="5">
+          <div class="beat-node-indicator"></div>
+          <div class="beat-timestamp">Día Siguiente · 10:00 AM</div>
+          <h3 class="beat-title">Tus matches y el bono para la 2ª cita</h3>
+          <p class="beat-desc">
+            Abres tu celular: tienes 3 coincidencias mutuas confirmadas. Recibes sus contactos directos de WhatsApp e Instagram junto a un <b>bono exclusivo de -25% de descuento</b> para invitar a tu match a cenar o tomar algo en el mismo bar de martes a jueves.
+          </p>
+          <div class="beat-footer-pills">
+            <span class="beat-pill highlight">🏷️ Cupón -25% en tu reserva</span>
+            <span class="beat-pill">Double Opt-In confirmado</span>
+          </div>
+        </div>
+
+      </div>
+    </div>
+  </section>
+
+  <!-- Parrilla de Eventos -->
+  <section class="events-section" id="proximas-noches">
+    <div class="container">
+      <div class="section-head">
+        <p class="section-rotulo">Calendario de Lanzamiento · Bogotá</p>
+        <h2 class="section-title">Próximas Noches Disponibles</h2>
+        <p class="section-desc">Cupos limitados. Capacidad configurable por evento.</p>
+      </div>
+
+      <div class="events-grid">
+        <div class="event-card" style="grid-column: 1 / -1; text-align: center; min-height: 180px;">
+          <div>
+            <span class="badge luz">Calendario en actualización</span>
+            <h3 class="event-venue" style="margin-top: 18px;">Próximas fechas por confirmar</h3>
+            <p class="event-address" style="margin: 12px auto 0; max-width: 620px;">
+              Estamos preparando las próximas experiencias RONDA. No publicaremos fechas ni cupos hasta que estén confirmados con los locales aliados.
+            </p>
+          </div>
+        </div>
+      </div></div>
+    </div>
+  </section>
+
+  <!-- Tabla Comparativa -->
+  <section class="comparison-section">
+    <div class="container">
+      <div class="section-head">
+        <p class="section-rotulo">El Fin del Swipe Infinito</p>
+        <h2 class="section-title">¿Por qué RONDA frente a las apps de citas?</h2>
+      </div>
+
+      <div class="table-wrap">
+        <table class="compare-table">
+          <thead>
+            <tr>
+              <th>Criterio</th>
+              <th>Apps Tradicionales (Tinder / Bumble)</th>
+              <th class="col-ronda">La Noche RONDA</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><b>Tiempo invertido</b></td>
+              <td>Semanas de chat superficial que se enfrían.</td>
+              <td class="col-ronda"><b>9 citas cara a cara en 90 minutos.</b></td>
+            </tr>
+            <tr>
+              <td><b>Veracidad</b></td>
+              <td>Fotos con filtros de hace años y perfiles falsos.</td>
+              <td class="col-ronda"><b>Personas reales presentes en el bar.</b></td>
+            </tr>
+            <tr>
+              <td><b>Incomodidad</b></td>
+              <td>Primeras citas de 2 horas sin química.</td>
+              <td class="col-ronda"><b>6 minutos:</b> si hay química se nota; si no, suena la campana y rotas.</td>
+            </tr>
+            <tr>
+              <td><b>Destino del dinero</b></td>
+              <td>Suscripciones mensuales por algoritmos opacos.</td>
+              <td class="col-ronda"><b>Pagas tu noche:</b> incluye tus Cócteles de Autor en un buen local.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- Seguridad -->
+  <section class="safety-section" id="seguridad">
+    <div class="container">
+      <div class="section-head">
+        <p class="section-rotulo">Entorno Seguro y Curado</p>
+        <h2 class="section-title">Tu tranquilidad es la prioridad absoluta</h2>
+        <p class="section-desc">Diseñamos cada detalle para que disfrutes de tu noche con total comodidad.</p>
+      </div>
+
+      <div class="safety-grid">
+        <div class="safety-card">
+          <h3>🔒 Votación 100% Secreta</h3>
+          <p>Nadie en la sala sabe si votaste Sí o No. Los resultados se calculan de forma privada y solo se revelan si la atracción fue mutua (*Double Opt-In*).</p>
+        </div>
+
+        <div class="safety-card">
+          <h3>🛡️ Botón de Asistencia Discreto</h3>
+          <p>Si en algún momento te sientes incómodo/a, puedes activar una alerta silenciosa desde tu pantalla para que el anfitrión del bar intervenga de manera natural.</p>
+        </div>
+
+        <div class="safety-card">
+          <h3>⚖️ Política Anti No-Show (1 Strike)</h3>
+          <p>Para proteger el equilibrio numérico de la sala, las inasistencias sin aviso de 24h pierden el ticket y acumulan una penalización de acceso.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- FAQ -->
+  <section class="faq-section" id="faq">
+    <div class="container">
+      <div class="section-head">
+        <p class="section-rotulo">Resolvemos tus dudas</p>
+        <h2 class="section-title">Preguntas Frecuentes</h2>
+      </div>
+
+      <div class="faq-list">
+        <div class="faq-item">
+          <div class="faq-q">¿Puedo asistir solo o sola? <span>+</span></div>
+          <div class="faq-a">El 90% de los participantes asiste sin acompañantes. La dinámica de la reserva y la bienvenida en barra está pensada precisamente para que te sientas integrado desde el minuto cero.</div>
+        </div>
+
+        <div class="faq-item">
+          <div class="faq-q">¿Qué incluye el valor de la entrada? <span>+</span></div>
+          <div class="faq-a" data-ronda-includes>Tu entrada incluye beneficios configurables por cohorte. Consulte los términos al reservar.</div>
+        </div>
+
+        <div class="faq-item">
+          <div class="faq-q">¿Qué pasa si soy tímido/a o no sé qué decir? <span>+</span></div>
+          <div class="faq-a">La aplicación muestra en tu pantalla preguntas rompehielos sugeridas en cada ronda. Además, como solo dura 6 minutos por persona, la conversación fluye de forma muy ligera y espontánea.</div>
+        </div>
+
+        <div class="faq-item">
+          <div class="faq-q">¿Cómo se procesa el pago? <span>+</span></div>
+          <div class="faq-a">Aceptamos pagos en pesos colombianos (COP) mediante <b>Nequi</b>. Al comprar tu pase recibirás un enlace de cobro seguro y el anfitrión verificará tu pago al llegar al evento.</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Para Bares -->
+  <section class="b2b-section" id="para-bares">
+    <div class="container">
+      <div class="b2b-card">
+        <div class="b2b-content">
+          <span class="badge luz" style="margin-bottom: 12px;">Para Bares & Gastrobares</span>
+          <h2>Llena tus martes y jueves con consumo garantizado</h2>
+          <p>
+            Tus costos de arriendo y personal son los mismos toda la semana. RONDA llena tus mesas en noches valle con 20 a 24 comensales calificados sin que tengas que gastar en publicidad.
+          </p>
+          <ul class="b2b-perks">
+            <li>Facturación asegurada por consumo en barra desde las 19:30.</li>
+            <li>Adquisición de clientes recurrentes mediante el bono de retorno de -25%.</li>
+            <li>Coordinación completa del evento por parte de nuestro software y anfitriones.</li>
+          </ul>
+        </div>
+        <div class="b2b-form">
+          <h3 style="font-family: var(--font-serif); font-size: 20px;">Postula tu Establecimiento</h3>
+          <input type="text" id="b2b-venue-name" placeholder="Nombre del Bar o Gastrobar" required>
+          <input type="text" id="b2b-venue-zone" placeholder="Zona (ej. Chapinero, Zona G, Usaquén)" required>
+          <input type="text" id="b2b-contact-name" placeholder="Nombre de contacto / Administrador" required>
+          <input type="tel" id="b2b-contact-phone" placeholder="WhatsApp de contacto (+57)" required>
+          <div style="margin: 4px 0 6px; font-size: 11px; color: var(--humo); display: flex; align-items: flex-start; gap: 8px; line-height: 1.35; text-align: left;">
+            <input type="checkbox" id="b2b-consent" style="margin-top: 2px; accent-color: var(--luz); cursor: pointer;">
+            <label for="b2b-consent" style="cursor: pointer;">
+              Autorizo de forma previa, expresa e informada el tratamiento de estos datos comerciales conforme a la <a href="/app#legal-privacidad" target="_blank" rel="noopener noreferrer" style="color: var(--luz); text-decoration: underline;">Política de Tratamiento de Datos (Ley 1581)</a>.
+            </label>
+          </div>
+          <button class="btn luz" onclick="submitB2BForm()">Solicitar Alianza Comercial ➔</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==========================================================================
+       SECCIÓN COMUNIDAD & CANALES OFICIALES DESTACADOS
+       ========================================================================== -->
+  <section class="community-section" id="comunidad">
+    <div class="container">
+      <div class="section-head" style="text-align: center; max-width: 680px; margin: 0 auto;">
+        <span class="badge luz" style="margin-bottom: 14px; text-transform: uppercase; font-size: 11px; letter-spacing: 0.1em;">✦ CANALES OFICIALES & COMUNIDAD</span>
+        <h2 class="section-title" style="font-size: clamp(30px, 4vw, 42px); line-height: 1.15; margin-bottom: 14px;">La Noche de Bogotá Ocurre Aquí</h2>
+        <p class="section-desc" style="font-size: 15px; color: var(--humo); line-height: 1.6;">
+          Sigue las historias de cada fecha, conoce las locaciones secretas en Chapinero y Zona G antes de la apertura y audita la ingeniería de nuestro motor de rotación.
+        </p>
+      </div>
+
+      <div class="community-grid">
+        <!-- Tarjeta Instagram -->
+        <div class="community-card ig">
+          <div>
+            <div class="community-card-icon" style="background: radial-gradient(circle at 30% 30%, #f09433 0%, #e6683c 25%, #dc2743 50%, #cc2366 75%, #bc1888 100%); box-shadow: 0 8px 24px rgba(220, 39, 67, 0.35);">
+              <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="20" x="2" y="2" rx="5" ry="5"/><path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z"/><line x1="17.5" x2="17.51" y1="6.5" y2="6.5"/></svg>
+            </div>
+            <span class="community-card-badge" style="background: rgba(220, 39, 67, 0.16); color: #ff6b8b; border: 1px solid rgba(220, 39, 67, 0.35);">📸 Atmósfera & Fechas</span>
+            <h3 class="community-card-title">Instagram</h3>
+            <p style="font-family: var(--font-mono); font-size: 11px; color: var(--luz); margin-top: -4px; margin-bottom: 12px; opacity: 0.9;">@ronda.bogota</p>
+            <p class="community-card-desc">
+              Historias exclusivas de los eventos, ambientación de las barras, cócteles de bienvenida y anuncio de apertura de cupos para los próximos encuentros.
+            </p>
+          </div>
+          <a href="#" target="_blank" rel="noopener noreferrer" class="community-card-action" style="background: linear-gradient(135deg, rgba(220,39,67,0.2) 0%, rgba(188,24,136,0.3) 100%); border: 1px solid rgba(220,39,67,0.45); color: #fff;">
+            Seguir en Instagram ➔
+          </a>
+        </div>
+
+        <!-- Tarjeta LinkedIn -->
+        <div class="community-card li">
+          <div>
+            <div class="community-card-icon" style="background: linear-gradient(135deg, #0077b5 0%, #004b7c 100%); box-shadow: 0 8px 24px rgba(0, 119, 181, 0.35);">
+              <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 8a6 6 0 0 1 6 6v7h-4v-7a2 2 0 0 0-2-2 2 2 0 0 0-2 2v7h-4v-7a6 6 0 0 1 6-6z"/><rect width="4" height="12" x="2" y="9"/><circle cx="4" cy="4" r="2"/></svg>
+            </div>
+            <span class="community-card-badge" style="background: rgba(0, 119, 181, 0.16); color: #4db3ff; border: 1px solid rgba(0, 119, 181, 0.35);">💼 Red Profesional & B2B</span>
+            <h3 class="community-card-title">LinkedIn</h3>
+            <p style="font-family: var(--font-mono); font-size: 11px; color: #4db3ff; margin-top: -4px; margin-bottom: 12px; opacity: 0.9;">RONDA System</p>
+            <p class="community-card-desc">
+              Cultura corporativa, modelo de reactivación comercial de bares en noches valle y conexión con nuestra red de solteros profesionales verificados.
+            </p>
+          </div>
+          <a href="#" target="_blank" rel="noopener noreferrer" class="community-card-action" style="background: linear-gradient(135deg, rgba(0,119,181,0.2) 0%, rgba(0,75,124,0.35) 100%); border: 1px solid rgba(0,119,181,0.45); color: #fff;">
+            Conectar en LinkedIn ➔
+          </a>
+        </div>
+
+        <!-- Tarjeta GitHub -->
+        <div class="community-card gh">
+          <div>
+            <div class="community-card-icon" style="background: linear-gradient(135deg, rgba(240,168,48,0.25) 0%, rgba(240,168,48,0.08) 100%); border: 1px solid rgba(240,168,48,0.4); box-shadow: 0 8px 24px rgba(240, 168, 48, 0.2);">
+              <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="var(--luz)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 22v-4a4.8 4.8 0 0 0-1-3.5c3 0 6-2 6-5.5.08-1.25-.27-2.48-1-3.5.28-1.15.28-2.35 0-3.5 0 0-1 0-3 1.5-2.64-.5-5.36-.5-8 0C6 2 5 2 5 2c-.3 1.15-.3 2.35 0 3.5A5.403 5.403 0 0 0 4 9c0 3.5 3 5.5 6 5.5-.39.49-.68 1.05-.85 1.65-.17.6-.22 1.23-.15 1.85v4"/><path d="M9 18c-4.51 2-5-2-7-2"/></svg>
+            </div>
+            <span class="community-card-badge" style="background: rgba(240, 168, 48, 0.14); color: var(--luz-brillo); border: 1px solid rgba(240, 168, 48, 0.35);">✦ Transparencia & Privacidad</span>
+            <h3 class="community-card-title">GitHub</h3>
+            <p style="font-family: var(--font-mono); font-size: 11px; color: var(--luz); margin-top: -4px; margin-bottom: 12px; opacity: 0.9;">FruityLoopsDev/ronda-app</p>
+            <p class="community-card-desc">
+              Tecnología propia diseñada para garantizar tu privacidad, organizar citas fluidas sin repeticiones y brindar una experiencia segura y confiable en cada noche.
+            </p>
+          </div>
+          <a href="https://github.com/ronda-app" target="_blank" rel="noopener noreferrer" class="community-card-action" style="background: linear-gradient(135deg, rgba(240,168,48,0.18) 0%, rgba(240,168,48,0.06) 100%); border: 1px solid rgba(240,168,48,0.45); color: var(--papel);">
+            Conoce Más en GitHub ➔
+          </a>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Footer -->
+  <footer class="site-footer">
+    <div class="container">
+      <!-- Nivel Superior: Marca, Navegación y Contacto Directo -->
+      <div class="footer-top">
+        
+        <!-- Columna 1: Marca & Misión -->
+        <div class="footer-brand">
+          <span class="brand-logo">R<em>O</em>NDA</span>
+          <div class="footer-brand-tagline">Citas Rápidas / Speed Dating · Bogotá, Colombia</div>
+          <p class="footer-brand-desc">
+            9 citas de 6 minutos en los mejores bares de Bogotá. Conoce profesionales de alto valor cara a cara, sin pantallas ni <i>ghosting</i>.
+          </p>
+        </div>
+
+        <!-- Columna 2: Navegación & Marco Legal -->
+        <div class="footer-nav-col">
+          <div class="footer-nav-title">Explora & Marco Legal</div>
+          <ul class="footer-nav-links">
+            <li><a href="#historia">La Historia de la Noche</a></li>
+            <li><a href="/partners">Para Bares y Gastrobares Aliados</a></li>
+            <li><a href="/invest">Pista Privada Inversionistas FFF</a></li>
+            <li><a href="/app#legal-terminos">Términos y Condiciones del Servicio</a></li>
+            <li><a href="/app#legal-privacidad">Política de Tratamiento de Datos (Ley 1581)</a></li>
+          </ul>
+        </div>
+
+        <!-- Columna 3: Contacto & Canales Oficiales -->
+        <div class="footer-contact-box">
+          <div class="footer-nav-title">Comunidad & Soporte</div>
+          <a href="https://wa.me/573026543854?text=Hola%20RONDA,%20tengo%20una%20pregunta%20sobre%20los%20eventos" target="_blank" rel="noopener noreferrer" class="footer-scout-badge">
+            <span>💬</span>
+            <span>Escríbenos por WhatsApp (+57 302 654 3854)</span>
+          </a>
+          <div style="font-size: 11px; color: var(--humo); font-family: var(--font-mono);">
+            Redes Oficiales de RONDA:
+          </div>
+          <div class="footer-social-group">
+            <a href="https://instagram.com/ronda.uno" target="_blank" rel="noopener noreferrer" title="Instagram de RONDA" aria-label="Instagram" class="footer-social-icon">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="20" x="2" y="2" rx="5" ry="5"/><path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z"/><line x1="17.5" x2="17.51" y1="6.5" y2="6.5"/></svg>
+            </a>
+            <a href="https://www.linkedin.com/company/ronda-app" target="_blank" rel="noopener noreferrer" title="LinkedIn de RONDA" aria-label="LinkedIn" class="footer-social-icon">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 8a6 6 0 0 1 6 6v7h-4v-7a2 2 0 0 0-2-2 2 2 0 0 0-2 2v7h-4v-7a6 6 0 0 1 6-6z"/><rect width="4" height="12" x="2" y="9"/><circle cx="4" cy="4" r="2"/></svg>
+            </a>
+            <a href="https://github.com/ronda-app" target="_blank" rel="noopener noreferrer" title="GitHub de RONDA" aria-label="GitHub" class="footer-social-icon">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 22v-4a4.8 4.8 0 0 0-1-3.5c3 0 6-2 6-5.5.08-1.25-.27-2.48-1-3.5.28-1.15.28-2.35 0-3.5 0 0-1 0-3 1.5-2.64-.5-5.36-.5-8 0C6 2 5 2 5 2c-.3 1.15-.3 2.35 0 3.5A5.403 5.403 0 0 0 4 9c0 3.5 3 5.5 6 5.5-.39.49-.68 1.05-.85 1.65-.17.6-.22 1.23-.15 1.85v4"/><path d="M9 18c-4.51 2-5-2-7-2"/></svg>
+            </a>
+          </div>
+        </div>
+      </div>
+
+      <!-- Nivel Inferior: Copyright, Métricas de Ingeniería y Contador sin colisión -->
+      <div class="footer-bottom">
+        <div class="footer-meta-left">
+          <span data-ronda-copyright style="color: var(--papel); font-weight: 500;">RONDA System © 2026</span>
+          <span style="color: var(--linea-fuerte);">·</span>
+          <span data-ronda-engineering-badge style="font-size: 10.5px; font-family: var(--font-mono, monospace); color: var(--luz, #F0A830); background: rgba(240,168,48,0.08); border: 1px solid rgba(240,168,48,0.22); padding: 2px 8px; border-radius: 4px; letter-spacing: 0.04em;">
+            ⚡ +<span data-ronda-hours>266</span>h de ingeniería · <span data-ronda-commits>105</span> deploys
+          </span>
+          <span style="opacity: 0.5; font-family: var(--font-mono, monospace); font-size: 11px;" data-ronda-version>v2.3.1-prod</span>
+        </div>
+
+        <div class="footer-meta-right">
+          <span style="font-size: 11.5px; color: var(--humo-claro);">Bogotá D.C.</span>
+          <span id="global-visit-counter" class="ronda-visit-counter-pill" title="Visitas verificadas en plataforma">
+            <span class="ronda-pulse-dot"></span>
+            <span>Visitas:</span>
+            <b class="ronda-visit-count-val" id="visit-count-num">1.240+</b>
+          </span>
+        </div>
+      </div>
+    </div>
+  </footer>
+
+  <!-- Modal Lista de Espera Exclusiva -->
+  <div id="waitlist-modal" class="modal-backdrop">
+    <div class="modal-card">
+      <button class="modal-close" onclick="closeWaitlist()">✕</button>
+      <span class="badge luz" style="margin-bottom: 8px; text-transform: uppercase; font-size: 10px; letter-spacing: 1px;">✦ PRÓXIMO LANZAMIENTO BOGOTÁ</span>
+      <h3 style="font-family: var(--font-serif); font-size: 24px; margin-bottom: 6px;">Lista de Espera Exclusiva</h3>
+      <p id="wl-modal-desc" style="font-size: 13px; color: var(--humo); margin-bottom: 18px; line-height: 1.4;">
+        RONDA reúne a solteros profesionales en experiencias gastronómicas curadas en Bogotá. Déjanos tus datos para recibir tu invitación prioritaria (vincular tu perfil de LinkedIn es opcional).
+      </p>
+
+      <form id="landing-waitlist-form" onsubmit="event.preventDefault(); submitWaitlist();" style="display: flex; flex-direction: column; gap: 14px;">
+        <div>
+          <label style="display: block; font-size: 11.5px; color: var(--humo); margin-bottom: 4px; font-family: var(--font-mono);">Nombre completo *</label>
+          <input type="text" id="wl-name" required placeholder="Tu nombre" style="width: 100%; padding: 12px 14px; background: rgba(22,16,27,0.6); border: 1px solid var(--linea); color: var(--papel); border-radius: 8px; font-family: inherit; font-size: 14px;">
+        </div>
+        <div>
+          <label style="display: block; font-size: 11.5px; color: var(--humo); margin-bottom: 4px; font-family: var(--font-mono);">URL de tu perfil de LinkedIn (Opcional)</label>
+          <input type="url" id="wl-linkedin" placeholder="https://linkedin.com/in/tu-perfil" style="width: 100%; padding: 12px 14px; background: rgba(22,16,27,0.6); border: 1px solid var(--linea); color: var(--papel); border-radius: 8px; font-family: inherit; font-size: 14px;">
+        </div>
+        <div>
+          <label style="display: block; font-size: 11.5px; color: var(--humo); margin-bottom: 4px; font-family: var(--font-mono);">WhatsApp (+57...) *</label>
+          <input type="tel" id="wl-phone" required placeholder="Ej. 3001234567" style="width: 100%; padding: 12px 14px; background: rgba(22,16,27,0.6); border: 1px solid var(--linea); color: var(--papel); border-radius: 8px; font-family: inherit; font-size: 14px;">
+        </div>
+        <div>
+          <label style="display: block; font-size: 11.5px; color: var(--humo); margin-bottom: 4px; font-family: var(--font-mono);">Correo electrónico *</label>
+          <input type="email" id="wl-email" required placeholder="tu@correo.com" style="width: 100%; padding: 12px 14px; background: rgba(22,16,27,0.6); border: 1px solid var(--linea); color: var(--papel); border-radius: 8px; font-family: inherit; font-size: 14px;">
+        </div>
+        <div style="font-size: 10.5px; color: var(--humo); text-align: left; display: flex; align-items: flex-start; gap: 8px; line-height: 1.35;">
+          <input type="checkbox" id="wl-consent" style="margin-top: 2px; accent-color: var(--luz); cursor: pointer;">
+          <label for="wl-consent" style="cursor: pointer;">
+            Autorizo de manera previa, expresa e informada a RONDA System a tratar mis datos personales para gestionar mi cupo en la lista de espera y contactarme con la invitación de apertura, conforme a la <a href="/app#legal-privacidad" target="_blank" rel="noopener noreferrer" style="color: var(--luz); text-decoration: underline;">Política de Tratamiento de Datos (Ley 1581 de 2012)</a>.
+          </label>
+        </div>
+        <button type="submit" id="btn-wl-submit" class="btn luz" style="width: 100%; margin-top: 6px; font-weight: 700;">
+          ✨ Unirme a la Lista de Espera
+        </button>
+      </form>
+
+      <div id="wl-success-box" style="display: none; background: rgba(46,107,84,0.18); border: 1px solid rgba(46,107,84,0.5); border-radius: 12px; padding: 22px 16px; text-align: center;">
+        <div style="font-size: 36px; margin-bottom: 8px;">🥂</div>
+        <h4 style="font-family: var(--font-serif); font-size: 20px; color: var(--papel); margin: 0 0 6px;">¡Estás en la Lista de Espera!</h4>
+        <p style="font-size: 13px; color: var(--humo); margin: 0 0 16px; line-height: 1.45;">
+          Hemos registrado tus datos. Te contactaremos vía WhatsApp con la invitación anticipada y exclusiva antes de abrir la sala al público general.
+        </p>
+        <div style="background: rgba(22,16,27,0.8); border: 1px dashed rgba(212,175,55,0.4); border-radius: 8px; padding: 12px;">
+          <p style="font-size: 12px; color: var(--luz); margin: 0 0 8px; font-weight: 700;">Sube 3 puestos invitando a un amigo:</p>
+          <div style="display: flex; gap: 8px;">
+            <input type="text" id="wl-ref-link" readonly value="..." style="flex: 1; padding: 8px 10px; background: rgba(0,0,0,0.3); border: 1px solid var(--linea); color: var(--papel); border-radius: 6px; font-size: 12px; font-family: var(--font-mono);">
+            <button type="button" onclick="copyRefLink()" style="background: var(--luz); color: var(--tinta); border: none; border-radius: 6px; padding: 0 14px; font-size: 12px; font-weight: 700; cursor: pointer;">Copiar</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  <!-- ==========================================================================
+       MODAL BIENVENIDA: CLUB FUNDADOR 100
+       ========================================================================== -->
+  <div id="modal-founder-welcome" class="modal-backdrop" style="z-index: 10000; padding: 18px;">
+    <div class="modal-founder-card" style="max-width: 520px; width: 100%; background: var(--barra); border: 1px solid rgba(240,168,48,0.38); border-radius: 20px; overflow: hidden; position: relative; box-shadow: 0 32px 80px rgba(0,0,0,0.9), 0 0 45px rgba(240,168,48,0.18);">
+      
+      <!-- Banner con la Imagen Generada -->
+      <div style="position: relative; height: 185px; width: 100%; background: url('/assets/img/founder-welcome-bg.jpg') center/cover no-repeat; border-bottom: 1px solid rgba(240,168,48,0.25);">
+        <div style="position: absolute; inset: 0; background: linear-gradient(180deg, rgba(22,16,27,0.25) 0%, rgba(22,16,27,0.85) 85%, var(--barra) 100%);"></div>
+        <button onclick="dismissFounderWelcome()" class="modal-close" aria-label="Cerrar modal" style="position: absolute; top: 12px; right: 12px; width: 30px; height: 30px; border-radius: 50%; background: rgba(14,10,18,0.75); border: 1px solid var(--linea); color: var(--papel); font-size: 14px; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; z-index: 10; transition: all 0.2s;">✕</button>
+        <div style="position: absolute; bottom: 14px; left: 22px; right: 22px; z-index: 2;">
+          <span style="display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; background: rgba(240,168,48,0.18); border: 1px solid rgba(240,168,48,0.45); color: var(--luz-brillo); font-family: var(--font-mono); font-size: 10px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase;">
+            🏆 CLUB FUNDADOR 100 · BOGOTÁ
+          </span>
+          <h3 style="font-family: var(--font-serif); font-size: 24px; color: var(--papel); margin-top: 6px; line-height: 1.15; text-shadow: 0 2px 10px rgba(0,0,0,0.8);">
+            Tu Moneda de Barra. Tu Lugar en la Noche.
+          </h3>
+        </div>
+      </div>
+
+      <!-- Cuerpo del Modal -->
+      <div style="padding: 22px 24px;">
+        <p style="font-size: 13px; line-height: 1.55; color: var(--humo); margin-bottom: 18px;">
+          Para los primeros <b>100 solteros profesionales verificados</b> en Bogotá, la noche inaugural no es un evento casual: es un pacto de honor analógico con privilegios vitalicios.
+        </p>
+
+        <!-- 3 Perks de Miembro Fundador -->
+        <div style="display: flex; flex-direction: column; gap: 9px; margin-bottom: 20px;">
+          <div style="display: flex; gap: 12px; align-items: flex-start; background: rgba(243,237,226,0.03); border: 1px solid var(--linea); border-radius: 10px; padding: 9px 12px;">
+            <span style="font-size: 18px; line-height: 1;">🪙</span>
+            <div>
+              <p style="font-size: 12px; font-weight: 700; color: var(--papel); margin-bottom: 2px;">La Moneda de Barra (45mm Latón Macizo)</p>
+              <p style="font-size: 11px; color: var(--humo); line-height: 1.35;">Troquelada con serial Nº 001/100. Al deslizarla en barra, reclamas tu Cóctel Cero de cortesía en cada evento.</p>
+            </div>
+          </div>
+
+          <div style="display: flex; gap: 12px; align-items: flex-start; background: rgba(243,237,226,0.03); border: 1px solid var(--linea); border-radius: 10px; padding: 9px 12px;">
+            <span style="font-size: 18px; line-height: 1;">⭐</span>
+            <div>
+              <p style="font-size: 12px; font-weight: 700; color: var(--papel); margin-bottom: 2px;">Insignia Dorada Vitalicia</p>
+              <p style="font-size: 11px; color: var(--humo); line-height: 1.35;">Prioridad absoluta de cupo 48h antes de abrir reservas al público general.</p>
+            </div>
+          </div>
+
+          <div style="display: flex; gap: 12px; align-items: flex-start; background: rgba(243,237,226,0.03); border: 1px solid var(--linea); border-radius: 10px; padding: 9px 12px;">
+            <span style="font-size: 18px; line-height: 1;">🥂</span>
+            <div>
+              <p style="font-size: 12px; font-weight: 700; color: var(--papel); margin-bottom: 2px;">Mesa de Honor en la Noche Cero</p>
+              <p style="font-size: 11px; color: var(--humo); line-height: 1.35;">Pase preferente en los gastrobares más cotizados de Chapinero Alto y Zona G.</p>
+            </div>
+          </div>
+        </div>
+
+        <!-- Indicador de Cupos Restantes -->
+        <div style="display: flex; align-items: center; justify-content: space-between; background: rgba(240,168,48,0.08); border: 1px dashed rgba(240,168,48,0.3); border-radius: 8px; padding: 8px 12px; margin-bottom: 16px;">
+          <span style="font-size: 11px; font-family: var(--font-mono); color: var(--luz);">🔥 Cupos Fundadores Restantes:</span>
+          <span style="font-family: var(--font-mono); font-weight: 700; font-size: 11.5px; color: var(--luz-brillo);"><span id="founder-spots-left">27</span> / 100</span>
+        </div>
+
+        <!-- Botones de Acción -->
+        <button onclick="claimFounderSpot()" class="btn luz" style="width: 100%; padding: 12px; font-size: 13px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; gap: 8px;">
+          Reclamar mi Cupo Fundador ➔
+        </button>
+        <button onclick="dismissFounderWelcome()" style="background: none; border: none; color: var(--humo); font-size: 11px; margin-top: 8px; width: 100%; cursor: pointer; text-decoration: underline; opacity: 0.8;">
+          Explorar la experiencia primero
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    function openFounderWelcome() {
+      const modal = document.getElementById('modal-founder-welcome');
+      if (modal) {
+        modal.classList.add('open');
+        modal.style.display = 'flex';
+      }
+    }
+
+    function dismissFounderWelcome() {
+      const modal = document.getElementById('modal-founder-welcome');
+      if (modal) {
+        modal.classList.remove('open');
+        modal.style.display = 'none';
+        try {
+          localStorage.setItem('ronda_founder_welcome_seen', 'true');
+        } catch (e) {}
+      }
+    }
+
+    function claimFounderSpot() {
+      dismissFounderWelcome();
+      openWaitlist('Club Fundador 100', 'Inaugural Bogotá');
+    }
+
+    function openWaitlist(venue, date) {
+      const modal = document.getElementById('waitlist-modal');
+      const desc = document.getElementById('wl-modal-desc');
+      if (desc && venue) {
+        desc.innerHTML = `Interés en <b>${venue}</b> (${date || 'Próxima fecha'}). Déjanos tus datos para asegurar tu cupo prioritario.`;
+      }
+      if (modal) modal.classList.add('open');
+    }
+
+    function closeWaitlist() {
+      const modal = document.getElementById('waitlist-modal');
+      if (modal) modal.classList.remove('open');
+    }
+
+    async function submitWaitlist() {
+      const nameEl = document.getElementById('wl-name');
+      const linkedinEl = document.getElementById('wl-linkedin');
+      const phoneEl = document.getElementById('wl-phone');
+      const emailEl = document.getElementById('wl-email');
+      const btn = document.getElementById('btn-wl-submit');
+
+      const name = nameEl ? nameEl.value.trim() : '';
+      const linkedin = linkedinEl ? linkedinEl.value.trim() : '';
+      const phone = phoneEl ? phoneEl.value.trim() : '';
+      const email = emailEl ? emailEl.value.trim() : '';
+      const consentChecked = document.getElementById('wl-consent')?.checked;
+
+      if (!name || !phone || !email) {
+        if (window.RondaDialog) {
+          RondaDialog.alert({ title: 'Datos Incompletos', message: 'Por favor ingresa tu nombre, WhatsApp y correo electrónico para unirte a la lista de espera.', icon: '⚠️' });
+        } else {
+          alert('Por favor ingresa tu nombre, WhatsApp y correo electrónico.');
+        }
+        return;
+      }
+
+      if (!consentChecked) {
+        if (window.RondaDialog) {
+          RondaDialog.alert({ title: 'Autorización Requerida', message: 'Debes autorizar el tratamiento de datos personales conforme a la Ley 1581 de 2012 para registrarte.', icon: '📋' });
+        } else {
+          alert('Debes autorizar el tratamiento de datos personales (Ley 1581 de 2012).');
+        }
+        return;
+      }
+
+      btn.textContent = 'Guardando...';
+      btn.disabled = true;
+
+      try {
+        const urlParams = new URLSearchParams(window.location.search);
+        const getParam = (k) => urlParams.get(k) || sessionStorage.getItem('ronda_' + k) || '';
+
+        const utmSource = getParam('utm_source') || 'direct';
+        const utmMedium = getParam('utm_medium') || 'web';
+        const utmCampaign = getParam('utm_campaign') || 'organic';
+        const utmContent = getParam('utm_content') || '';
+        const utmTerm = getParam('utm_term') || '';
+        const refCode = getParam('ref') || '';
+        const nowIso = new Date().toISOString();
+
+        const payload = {
+          fields: {
+            name: { stringValue: name },
+            linkedin: { stringValue: linkedin },
+            whatsapp: { stringValue: phone },
+            email: { stringValue: email },
+            source: { stringValue: 'landing_modal' },
+            utm_source: { stringValue: utmSource },
+            utm_medium: { stringValue: utmMedium },
+            utm_campaign: { stringValue: utmCampaign },
+            utm_content: { stringValue: utmContent },
+            utm_term: { stringValue: utmTerm },
+            referred_by: { stringValue: refCode },
+            consentAcceptedAt: { stringValue: nowIso },
+            consentVersion: { stringValue: '2026-12-v2.4' },
+            createdAt: { stringValue: nowIso }
+          }
+        };
+
+        const emulatorUrl = window.location.port === '5002' || new URLSearchParams(window.location.search).get('emulator') === 'true' || sessionStorage.getItem('ronda_use_emulator') === 'true';
+        const firestoreUrl = emulatorUrl
+          ? 'http://127.0.0.1:8081/v1/projects/ronda-uno/databases/(default)/documents/waitlist'
+          : 'https://firestore.googleapis.com/v1/projects/ronda-uno/databases/(default)/documents/waitlist';
+
+        const response = await fetch(firestoreUrl, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok || !data || !data.name) {
+          const detail = data?.error?.message || 'No fue posible guardar tu solicitud.';
+          throw new Error(detail);
+        }
+
+        const parts = data.name.split('/');
+        const docId = parts[parts.length - 1];
+        const refLinkInput = document.getElementById('wl-ref-link');
+        if (refLinkInput) {
+          refLinkInput.value = window.location.origin + window.location.pathname + '?ref=' + docId;
+        }
+
+        const formEl = document.getElementById('landing-waitlist-form');
+        const successEl = document.getElementById('wl-success-box');
+        if (formEl) formEl.style.display = 'none';
+        if (successEl) successEl.style.display = 'block';
+      } catch (err) {
+        console.error("Error al guardar en waitlist:", err);
+        btn.disabled = false;
+        btn.textContent = '✨ Unirme a la Lista de Espera';
+        const message = 'No pudimos registrar tus datos. Inténtalo de nuevo en unos minutos.';
+        if (window.RondaDialog) {
+          RondaDialog.alert({ title: 'No se pudo guardar', message, icon: '⚠️' });
+        } else {
+          alert(message);
+        }
+      }
+    }
+
+    function copyRefLink() {
+      const copyText = document.getElementById("wl-ref-link");
+      copyText.select();
+      copyText.setSelectionRange(0, 99999);
+      navigator.clipboard.writeText(copyText.value);
+      if (window.RondaDialog) {
+        RondaDialog.alert({ title: 'Enlace Copiado', message: '¡Enlace de invitación copiado al portapapeles! Compártelo para subir 3 puestos en la lista.', icon: '📋' });
+      } else {
+        alert("¡Enlace de invitación copiado!");
+      }
+    }
+
+    function submitB2BForm() {
+      const venue = document.getElementById('b2b-venue-name').value.trim();
+      const zone = document.getElementById('b2b-venue-zone').value.trim();
+      const contact = document.getElementById('b2b-contact-name').value.trim();
+      const phone = document.getElementById('b2b-contact-phone').value.trim();
+
+      if (!venue || !zone || !contact || !phone) {
+        if (window.RondaDialog) {
+          RondaDialog.alert({ title: 'Campos Incompletos', message: 'Por favor completa todos los campos para recibir la propuesta comercial para tu local.', icon: '⚠️' });
+        } else {
+          alert('Por favor completa todos los campos para recibir la propuesta comercial.');
+        }
+        return;
+      }
+      if (!document.getElementById('b2b-consent')?.checked) {
+        if (window.RondaDialog) {
+          RondaDialog.alert({ title: 'Autorización Requerida', message: 'Debes autorizar el tratamiento de datos conforme a la Ley 1581 de 2012.', icon: '📋' });
+        } else {
+          alert('Debes autorizar el tratamiento de datos conforme a la Ley 1581 de 2012.');
+        }
+        return;
+      }
+
+      const msg = encodeURIComponent(`Hola RONDA, soy ${contact} del local ${venue} en ${zone}. Quiero recibir información para llenar mi bar en días valle.`);
+      window.open(`https://wa.me/573026543854?text=${msg}`, '_blank');
+    }
+
+    // Intersection Observer para cambiar los fondos al hacer scroll
+    document.addEventListener("DOMContentLoaded", () => {
+      // Guardar atribución UTM si viene en la URL para persistencia durante la sesión
+      try {
+        const p = new URLSearchParams(window.location.search);
+        ['utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term', 'ref'].forEach(k => {
+          const v = p.get(k);
+          if (v) sessionStorage.setItem('ronda_' + k, v);
+        });
+      } catch (e) {}
+
+      // Autodisparo sutil del Modal Club Fundador 100 en primera visita
+      try {
+        const hasSeen = localStorage.getItem('ronda_founder_welcome_seen');
+        if (!hasSeen) {
+          setTimeout(() => {
+            openFounderWelcome();
+          }, 1800);
+        }
+      } catch (e) {}
+
+      // Rotador de Banner Hero (Solteros Alto Valor <-> Club Fundador 100)
+      (function initHeroRotator() {
+        const slides = document.querySelectorAll('.rotator-slide');
+        const pips = document.querySelectorAll('.rotator-pip');
+        if (slides.length < 2) return;
+        let currentIdx = 0;
+        let intervalId = null;
+
+        function goToSlide(nextIdx) {
+          if (nextIdx === currentIdx) return;
+          const prev = slides[currentIdx];
+          const next = slides[nextIdx];
+
+          prev.classList.remove('active');
+          prev.classList.add('exit');
+          pips[currentIdx]?.classList.remove('active');
+
+          setTimeout(() => {
+            prev.classList.remove('exit');
+          }, 600);
+
+          currentIdx = nextIdx;
+          next.classList.add('active');
+          pips[currentIdx]?.classList.add('active');
+        }
+
+        function nextSlide() {
+          const next = (currentIdx + 1) % slides.length;
+          goToSlide(next);
+        }
+
+        function startTimer() {
+          stopTimer();
+          intervalId = setInterval(nextSlide, 3800);
+        }
+
+        function stopTimer() {
+          if (intervalId) clearInterval(intervalId);
+        }
+
+        const badge = document.querySelector('.hero-rotator-badge');
+        if (badge) {
+          badge.addEventListener('mouseenter', stopTimer);
+          badge.addEventListener('mouseleave', startTimer);
+          badge.addEventListener('touchstart', stopTimer, { passive: true });
+        }
+
+        startTimer();
+      })();
+
+      const beats = document.querySelectorAll('.story-beat');
+      const bgSlides = document.querySelectorAll('.bg-slide');
+
+      if (beats.length > 0 && bgSlides.length > 0) {
+        const observer = new IntersectionObserver((entries) => {
+          entries.forEach(entry => {
+            if (entry.isIntersecting) {
+              const actNum = entry.target.getAttribute('data-act');
+              if (actNum) {
+                bgSlides.forEach(bg => bg.classList.remove('active'));
+                beats.forEach(b => b.classList.remove('active'));
+                
+                const targetBg = document.getElementById('bg-act-' + actNum);
+                if (targetBg) targetBg.classList.add('active');
+                entry.target.classList.add('active');
+              }
+            }
+          });
+        }, { threshold: 0.6, rootMargin: "-10% 0px -40% 0px" });
+
+        beats.forEach(beat => observer.observe(beat));
+      }
+
+      // FAQ Accordion
+      const faqItems = document.querySelectorAll('.faq-item');
+      faqItems.forEach(item => {
+        item.addEventListener('click', () => {
+          const isOpen = item.classList.contains('open');
+          faqItems.forEach(i => i.classList.remove('open'));
+          if (!isOpen) {
+            item.classList.add('open');
+          }
+        });
+      });
+
+      // Typewriter Effect para el Hero
+      const typewriterEl = document.getElementById('typewriter-target');
+      if (typewriterEl) {
+        const phrases = [
+          "una noche.",
+          "cero pantallas.",
+          "cero ghosting.",
+          "pura química.",
+          "conexiones reales."
+        ];
+        let phraseIndex = 0;
+        let charIndex = 0;
+        let isDeleting = false;
+        let typingSpeed = 95;
+
+        function typeLoop() {
+          const currentPhrase = phrases[phraseIndex];
+
+          if (isDeleting) {
+            charIndex--;
+            typewriterEl.textContent = currentPhrase.substring(0, charIndex);
+            typingSpeed = 50;
+          } else {
+            charIndex++;
+            typewriterEl.textContent = currentPhrase.substring(0, charIndex);
+            typingSpeed = 90 + Math.random() * 30;
+          }
+
+          if (!isDeleting && charIndex === currentPhrase.length) {
+            // Pausa al terminar de escribir la frase
+            typingSpeed = 2300;
+            isDeleting = true;
+          } else if (isDeleting && charIndex === 0) {
+            // Cambiar a la siguiente frase
+            isDeleting = false;
+            phraseIndex = (phraseIndex + 1) % phrases.length;
+            typingSpeed = 400;
+          }
+
+          setTimeout(typeLoop, typingSpeed);
+        }
+
+        // Iniciar ciclo tras una pequeña pausa inicial
+        setTimeout(typeLoop, 500);
+      }
+
+      // Contador de visitas dinámico (Simulado para marketing)
+      const visitCountEl = document.getElementById('visit-count');
+      if (visitCountEl) {
+        let baseVisits = 120 + Math.floor(Math.random() * 40);
+        visitCountEl.textContent = baseVisits;
+        
+        setInterval(() => {
+          if (Math.random() > 0.6) {
+            baseVisits += Math.floor(Math.random() * 3) + 1;
+            visitCountEl.textContent = baseVisits;
+          }
+        }, 3500);
+      }
+
+      // Contador global persistente conectado a Firestore
+      async function trackRealVisit() {
+        const globalCounterEl = document.querySelector('#global-visit-counter .ronda-visit-count-val') || 
+                                document.querySelector('#global-visit-counter b') || 
+                                document.querySelector('#global-visit-counter span:last-child');
+        if (!globalCounterEl) return;
+
+        const isLocal = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
+        const firebaseUrl = isLocal ? 'http://127.0.0.1:8081' : 'https://firestore.googleapis.com';
+        const baseVisits = 1240;
+
+        try {
+          const commitVisit = async () => {
+            const payload = {
+              writes: [{
+                transform: {
+                  document: 'projects/ronda-uno/databases/(default)/documents/stats/visits',
+                  fieldTransforms: [{
+                    fieldPath: 'count',
+                    increment: { integerValue: '1' }
+                  }]
+                }
+              }]
+            };
+
+            const res = await fetch(`${firebaseUrl}/v1/projects/ronda-uno/databases/(default)/documents:commit`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(payload)
+            });
+
+            if (res.ok) {
+              const data = await res.json();
+              if (data.writeResults && data.writeResults[0] && data.writeResults[0].transformResults) {
+                const newCount = parseInt(data.writeResults[0].transformResults[0].integerValue, 10);
+                const displayVal = baseVisits + newCount;
+                globalCounterEl.textContent = displayVal.toLocaleString('es-CO');
+                sessionStorage.setItem('ronda_real_visit', 'true');
+                return true;
+              }
+            }
+            return false;
+          };
+
+          const hasVisited = sessionStorage.getItem('ronda_real_visit');
+          if (!hasVisited) {
+            if (await commitVisit()) return;
+          }
+
+          // Consulta de visitas actuales
+          const res = await fetch(`${firebaseUrl}/v1/projects/ronda-uno/databases/(default)/documents/stats/visits`);
+          if (res.ok) {
+            const data = await res.json();
+            if (data.fields && data.fields.count) {
+              const currentCount = parseInt(data.fields.count.integerValue, 10);
+              const displayVal = baseVisits + currentCount;
+              globalCounterEl.textContent = displayVal.toLocaleString('es-CO');
+              return;
+            }
+          } else if (res.status === 404) {
+            // Si el emulador/DB fue reiniciado pero sessionStorage conservó la marca, inicializar documento
+            sessionStorage.removeItem('ronda_real_visit');
+            if (await commitVisit()) return;
+          }
+        } catch (e) {
+          console.warn('Contador de visitas en fallback:', e);
+        }
+
+        if (!globalCounterEl.textContent || globalCounterEl.textContent === '...' || globalCounterEl.textContent === '0') {
+          globalCounterEl.textContent = baseVisits.toLocaleString('es-CO') + '+';
+        }
+      }
+
+      trackRealVisit();
+    });
+
+    function toggleMenu() {
+      const navLinks = document.getElementById('nav-links');
+      if (window.innerWidth <= 768) {
+        navLinks.classList.toggle('mobile-open');
+      }
+    }
+  </script>
+<script type="module" src="/src/entry-footer.ts"></script>
+</body>
+</html>
+
+

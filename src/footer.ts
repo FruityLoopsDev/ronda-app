@@ -77,6 +77,7 @@ export function getRondaFooterHtml(): string {
               <a href="/partners" style="color: var(--humo, #8c8378); text-decoration: none; transition: color 0.2s;">Para Bares Aliados (Partners)</a>
               <a href="/invest" style="color: var(--humo, #8c8378); text-decoration: none; transition: color 0.2s;">Pista Inversionistas FFF</a>
               <a href="/app#legal-terminos" style="color: var(--humo, #8c8378); text-decoration: none; transition: color 0.2s;">Términos y Condiciones</a>
+              <a href="/app#politica-cookies" style="color: var(--humo, #8c8378); text-decoration: none; transition: color 0.2s;">Política de Cookies y Tecnologías de Rastreo</a>
               <a href="/app#legal-privacidad" style="color: var(--humo, #8c8378); text-decoration: none; transition: color 0.2s;">Política de Privacidad (Ley 1581)</a>
             </div>
           </div>
@@ -239,6 +240,8 @@ export function getRondaAppFooterHtml(): string {
         </span>
         <span style="opacity: 0.3;">·</span>
         <a href="#legal-terminos" onclick="const m=document.getElementById('modal-legal-terminos'); if(m){m.style.display='flex';} return false;" style="color: var(--humo, #8c8378); text-decoration: underline; font-size: 11px;">Términos</a>
+        <span style="opacity: 0.3;">·</span>
+        <a href="#politica-cookies" onclick="const m=document.getElementById('modal-politica-cookies'); if(m){m.style.display='flex';} return false;" style="color: var(--humo, #8c8378); text-decoration: underline; font-size: 11px;">Cookies</a>
         <span style="opacity: 0.3;">·</span>
         <a href="#legal-privacidad" onclick="const m=document.getElementById('modal-legal-privacidad'); if(m){m.style.display='flex';} return false;" style="color: var(--humo, #8c8378); text-decoration: underline; font-size: 11px;">Privacidad</a>
       </div>

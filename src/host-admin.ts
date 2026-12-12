@@ -135,7 +135,7 @@ export class HostAdminController {
   private async resolveAuthorizedVenues() {
     const allVenues = await DB.getVenues();
 
-    const isSuper = this.currentUser?.role === 'superadmin' || (this.currentUser?.customClaims?.role === 'superadmin');
+    const isSuper = this.currentUser?.role === 'superadmin' || ((this.currentUser as any)?.customClaims?.role === 'superadmin');
 
     if (isSuper) {
       this.authorizedVenues = allVenues;
@@ -2318,7 +2318,7 @@ export class HostAdminController {
 
     const activeMatches: any[] = [];
     const recordedPairs: { a: RRParticipant; b: RRParticipant }[] = [];
-    const resting: { uid: string; name: string }[] = [];
+    const resting: { uid: string; name: string; tags?: string[]; linkedinVerified?: boolean }[] = [];
 
     for (const t of roundResult.tables) {
       if (t.a && t.b) {

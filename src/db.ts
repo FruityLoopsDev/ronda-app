@@ -160,7 +160,8 @@ export interface User {
       time: string;
       discountCode: string;
       status: 'pending' | 'confirmed';
-    };
+    } | null;
+    activeMatches?: any[];
     matches: {
       id: string;
       name: string;
@@ -294,7 +295,8 @@ export interface RondaEvent {
       time: string;
       discountCode: string;
       status: 'pending' | 'confirmed';
-    };
+    } | null;
+    activeMatches?: any[];
     matches: {
       id: string;
       name: string;
@@ -1877,7 +1879,7 @@ export class DatabaseInterface {
       return snap.docs.map(d => ({
         id: d.id,
         ...(d.data() as any)
-      }) as WaitlistEntry[]);
+      })) as unknown as WaitlistEntry[];
     } catch (err) {
       console.error('[DB] Error obteniendo waitlist entries:', err);
       return [];
@@ -1935,7 +1937,7 @@ export class DatabaseInterface {
       return snap.docs.map(d => ({
         id: d.id,
         ...(d.data() as any)
-      }) as LandingWaitlistEntry[]);
+      })) as unknown as LandingWaitlistEntry[];
     } catch (err) {
       console.error('[DB] Error obteniendo landing_waitlist entries:', err);
       return [];
