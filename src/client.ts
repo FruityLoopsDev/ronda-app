@@ -5,6 +5,7 @@ import { downloadICSFile, escapeHtml } from './utils.js';
 import { sanitizeCocktailPhotoUrl } from './night-menu.js';
 import { RondaDialog } from './dialog.js';
 import { Payment } from './payment.js';
+import { buildRondaEmailHtml, sendRondaEmailSafe } from './services/mailer.js';
 import { isWompiEnabled, generateNequiReference, CONCIERGE_WHATSAPP } from './config/payment.js';
 import { PrivacyPolicy } from './privacy-policy.js';
 import notifications from './notifications.js';
@@ -966,6 +967,19 @@ document.getElementById('btn-chat-send')?.addEventListener('click', () => {
         user.paymentReviewId = review.reviewId;
         user.paymentReference = res.reference;
         user.paymentSubmittedAt = res.submittedAt;
+        if (user.email) {
+          void sendRondaEmailSafe({
+            to: user.email,
+            subject: `Comprobante Nequi recibido — ${venueName}`,
+            html: buildRondaEmailHtml(
+              'Comprobante Nequi recibido',
+              `<p>Hola <strong>${escapeHtml(user.name || 'Miembro RONDA')}</strong>, recibimos tu nuevo comprobante para <strong>${escapeHtml(venueName)}</strong>.</p>
+               <p><strong>Referencia:</strong> ${escapeHtml(res.reference)}<br />
+                  <strong>Monto:</strong> $${amountCop.toLocaleString('es-CO')} COP</p>
+               <p>Nuestro equipo lo validará pronto y te notificaremos apenas quede confirmado tu cupo.</p>`
+            )
+          });
+        }
         this.showToast('Nuevo comprobante Nequi enviado para verificación.');
         this.renderDiscoveryFeed();
       } catch (err: any) {
@@ -1325,6 +1339,20 @@ document.getElementById('btn-chat-send')?.addEventListener('click', () => {
             activeReservation: user.activeReservation
           });
           user.paymentReviewId = review.reviewId;
+          if (user.email) {
+            void sendRondaEmailSafe({
+              to: user.email,
+              subject: `Cupo reservado (en verificación) — ${evt.venueName}`,
+              html: buildRondaEmailHtml(
+                'Tu comprobante Nequi está en revisión',
+                `<p>Hola <strong>${escapeHtml(user.name || 'Miembro RONDA')}</strong>, reservamos tu cupo en <strong>${escapeHtml(evt.venueName)}</strong> mientras validamos tu transferencia Nequi.</p>
+                 <p><strong>Referencia:</strong> ${escapeHtml(nequiResult.reference)}<br />
+                    <strong>Monto:</strong> $${amountCop.toLocaleString('es-CO')} COP<br />
+                    <strong>Fecha:</strong> ${escapeHtml(evt.dayDate || '')}<br />
+                    <strong>Trago elegido:</strong> ${escapeHtml(drink.name)}</p>`
+              )
+            });
+          }
           this.closeEventModal();
           this.showToast(`Comprobante Nequi enviado. Tu cupo queda reservado mientras validamos tu transferencia.`);
           window.dispatchEvent(new CustomEvent('view:switch', { detail: 'view-client' }));
@@ -1399,6 +1427,21 @@ document.getElementById('btn-chat-send')?.addEventListener('click', () => {
             paymentPending: false,
             paymentMethod: 'wompi'
           });
+          if (user.email) {
+            void sendRondaEmailSafe({
+              to: user.email,
+              subject: `Reserva confirmada — ${evt.venueName}`,
+              html: buildRondaEmailHtml(
+                '¡Tu reserva está confirmada!',
+                `<p>Hola <strong>${escapeHtml(user.name || 'Miembro RONDA')}</strong>, tu pago fue aprobado y tu cupo está confirmado.</p>
+                 <p><strong>Lugar:</strong> ${escapeHtml(evt.venueName)}<br />
+                    <strong>Dirección:</strong> ${escapeHtml(evt.venueAddress || '')}<br />
+                    <strong>Fecha:</strong> ${escapeHtml(evt.dayDate || '')}<br />
+                    <strong>Código de reserva:</strong> ${escapeHtml(evt.bookingCode || '')}<br />
+                    <strong>Trago de bienvenida:</strong> ${escapeHtml(drink.name)}</p>`
+              )
+            });
+          }
           this.closeEventModal();
 
           this.showToast(`¡Pago aprobado! Reserva confirmada en ${evt.venueName} con ${drink.name}.`);

@@ -1,6 +1,8 @@
 import { onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut, getIdToken, setPersistence, browserSessionPersistence, sendPasswordResetEmail } from "firebase/auth";
 import { RondaServices } from "./firebase-config.js";
 import { DB, User } from "./db.js";
+import { escapeHtml } from "./utils.js";
+import { buildRondaEmailHtml, sendRondaEmailSafe } from "./services/mailer.js";
 
 function normalizeGenderValue(g?: string): string {
   if (!g) return '';
@@ -251,6 +253,19 @@ export class AuthService {
 
       await DB.saveUser(newProfile);
       console.log("[Auth] Registro y perfil creados exitosamente.");
+
+      if (canonicalEmail) {
+        const displayName = escapeHtml(newProfile.name || 'Invitado RONDA');
+        void sendRondaEmailSafe({
+          to: canonicalEmail,
+          subject: 'Bienvenido a RONDA — Tu cuenta está lista',
+          html: buildRondaEmailHtml(
+            `¡Hola, ${newProfile.name || 'Invitado RONDA'}!`,
+            `<p>Tu cuenta en <strong>RONDA</strong> fue creada con éxito.</p>
+             <p>Hola <strong>${displayName}</strong>, ya puedes completar tu verificación de perfil y explorar las próximas experiencias en Bogotá.</p>`
+          )
+        });
+      }
 
       // Si onAuthStateChanged ya se disparó y consumió _pendingProfile, bien.
       // Si no, emitimos auth:login explícitamente.

@@ -23,7 +23,8 @@ import {
   type QueryDocumentSnapshot,
 } from 'firebase/firestore';
 import { RondaServices } from '../firebase-config.js';
-import type { User } from '../db.js';
+import { DB, type User } from '../db.js';
+import { buildRondaEmailHtml, sendRondaEmailSafe } from '../services/mailer.js';
 import { RondaDialog } from '../dialog.js';
 import { Auth } from '../auth.js';
 import { escapeHtml } from '../utils.js';
@@ -491,12 +492,38 @@ export class KycPanel implements SuperAdminPanel {
   // ==========================================================================
   // Decisiones
   // ==========================================================================
+  private async notifyUserByEmail(
+    userId: string,
+    subject: string,
+    title: string,
+    bodyHtml: string
+  ): Promise<void> {
+    try {
+      const targetUser = await DB.getUser(userId);
+      if (!targetUser?.email) return;
+      const greeting = `<p>Hola <strong>${escapeHtml(targetUser.name || 'Miembro RONDA')}</strong>,</p>`;
+      await sendRondaEmailSafe({
+        to: targetUser.email,
+        subject,
+        html: buildRondaEmailHtml(title, `${greeting}${bodyHtml}`)
+      });
+    } catch {
+      // Notificación secundaria: no debe bloquear la decisión KYC.
+    }
+  }
+
   private async approveCase(reviewId: string, userId: string, card?: Element): Promise<void> {
     if (!reviewId || !userId) { if (card) this.releaseCard(card); return; }
     try {
       const reviewer = Auth.currentUser?.uid;
       if (!reviewer) throw new Error('Se requiere una sesión staff autenticada.');
       await applyKycDecision(RondaServices.db, { reviewId, userId, reviewerUid: reviewer, decision: 'approved' });
+      void this.notifyUserByEmail(
+        userId,
+        'Verificación de identidad aprobada — RONDA',
+        '¡Tu verificación KYC fue aprobada!',
+        '<p>Tu identidad ha sido verificada y tu cuenta ahora cuenta con acceso <strong>Tier 2</strong> en RONDA.</p>'
+      );
       this.photos.delete(reviewId);
       if (this.total !== null) this.total = Math.max(0, this.total - 1);
       await RondaDialog.alert({ title: 'KYC Aprobado', message: 'Usuario elevado a Tier 2. Datos biométricos del caso purgados; auditoría conservada.', icon: '✅' });
@@ -523,6 +550,12 @@ export class KycPanel implements SuperAdminPanel {
       const reviewer = Auth.currentUser?.uid;
       if (!reviewer) throw new Error('Se requiere una sesión staff autenticada.');
       await applyKycDecision(RondaServices.db, { reviewId, userId, reviewerUid: reviewer, decision: 'needs_info', adminNotes: note.trim().slice(0, 400) });
+      void this.notifyUserByEmail(
+        userId,
+        'Necesitamos información adicional — Verificación RONDA',
+        'Tu verificación requiere un paso adicional',
+        `<p>Nuestro equipo solicitó información adicional para completar tu verificación:</p><p><strong>${escapeHtml(note.trim().slice(0, 400))}</strong></p><p>Ingresa a la app para actualizar y reenviar tu solicitud.</p>`
+      );
       this.photos.delete(reviewId);
       if (this.total !== null) this.total = Math.max(0, this.total - 1);
       await RondaDialog.alert({ title: 'Información solicitada', message: 'El usuario verá la nota y podrá reenviar su solicitud.', icon: '📝' });
@@ -554,6 +587,12 @@ export class KycPanel implements SuperAdminPanel {
       const reviewer = Auth.currentUser?.uid;
       if (!reviewer) throw new Error('Se requiere una sesión staff autenticada.');
       await applyKycDecision(RondaServices.db, { reviewId, userId, reviewerUid: reviewer, decision: 'rejected', adminNotes: rawReason });
+      void this.notifyUserByEmail(
+        userId,
+        'Actualización sobre tu verificación de identidad — RONDA',
+        'No pudimos aprobar tu verificación KYC',
+        `<p>Tu solicitud de verificación fue rechazada.</p>${rawReason ? `<p><strong>Motivo:</strong> ${escapeHtml(rawReason)}</p>` : ''}<p>Puedes intentar de nuevo desde tu perfil en la app.</p>`
+      );
       this.photos.delete(reviewId);
       if (this.total !== null) this.total = Math.max(0, this.total - 1);
       await RondaDialog.alert({ title: 'KYC Rechazado', message: 'Caso marcado como rechazado. Datos biométricos purgados; auditoría conservada.', icon: '✕' });

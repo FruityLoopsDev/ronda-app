@@ -15,6 +15,7 @@ import { DB, type NequiPaymentReview } from '../db.js';
 import { RondaDialog } from '../dialog.js';
 import { Auth } from '../auth.js';
 import { escapeHtml, formatDateTime } from '../utils.js';
+import { buildRondaEmailHtml, sendRondaEmailSafe } from '../services/mailer.js';
 import type { SuperAdminPanel } from './context.js';
 
 export type PaymentsStatusFilter = 'all' | 'pending' | 'approved' | 'rejected';
@@ -431,6 +432,17 @@ export class NequiPaymentsPanel implements SuperAdminPanel {
     try {
       const reviewerUid = Auth.currentUser?.uid || 'superadmin';
       await DB.resolveNequiPaymentReview(review.reviewId, 'approved', reviewerUid);
+      if (review.userEmail) {
+        void sendRondaEmailSafe({
+          to: review.userEmail,
+          subject: `Pago aprobado — Cupo confirmado en ${review.venueName || 'RONDA'}`,
+          html: buildRondaEmailHtml(
+            '¡Tu pago Nequi fue aprobado!',
+            `<p>Hola <strong>${escapeHtml(review.userName || 'Miembro RONDA')}</strong>, confirmamos tu transferencia por <strong>${formatCop(review.amountCop)} COP</strong> (ref: <strong>${escapeHtml(review.reference || '')}</strong>).</p>
+             <p>Tu cupo en <strong>${escapeHtml(review.venueName || 'el evento RONDA')}</strong> está confirmado. ¡Nos vemos en la ronda!</p>`
+          )
+        });
+      }
     } catch (err: any) {
       console.error('[NequiPaymentsPanel] Error aprobando pago:', err);
       await RondaDialog.alert({
@@ -451,6 +463,19 @@ export class NequiPaymentsPanel implements SuperAdminPanel {
     try {
       const reviewerUid = Auth.currentUser?.uid || 'superadmin';
       await DB.resolveNequiPaymentReview(review.reviewId, 'rejected', reviewerUid, reason.trim());
+      if (review.userEmail) {
+        const cleanReason = reason.trim();
+        void sendRondaEmailSafe({
+          to: review.userEmail,
+          subject: `Actualización sobre tu pago Nequi — ${review.venueName || 'RONDA'}`,
+          html: buildRondaEmailHtml(
+            'No pudimos validar tu comprobante Nequi',
+            `<p>Hola <strong>${escapeHtml(review.userName || 'Miembro RONDA')}</strong>, no fue posible aprobar tu comprobante (ref: <strong>${escapeHtml(review.reference || '')}</strong>) para <strong>${escapeHtml(review.venueName || 'el evento RONDA')}</strong>.</p>
+             ${cleanReason ? `<p><strong>Motivo:</strong> ${escapeHtml(cleanReason)}</p>` : ''}
+             <p>Puedes reenviar un nuevo comprobante desde tu perfil en la app o contactarnos por soporte.</p>`
+          )
+        });
+      }
     } catch (err: any) {
       console.error('[NequiPaymentsPanel] Error rechazando pago:', err);
       await RondaDialog.alert({
