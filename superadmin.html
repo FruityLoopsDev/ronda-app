@@ -32,7 +32,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:ital,opsz,wght@0,6..96,400..900;1,6..96,400..900&family=Space+Grotesk:wght@400;500;700&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet">
   
   <link rel="stylesheet" href="/assets/ronda-tokens.css">
-  <link rel="stylesheet" href="/css/styles.css">
+  <link rel="stylesheet" href="/css/styles.css?v=2.3.2">
   <!-- El diálogo lo aporta src/dialog.ts vía entry-superadmin.ts (fuente única).
        Antes se cargaba aquí la copia legacy /assets/ronda-dialog.js, que quedaba
        pisada por el módulo y duplicaba la implementación. -->
@@ -439,6 +439,170 @@
       .sa-quick-link:focus-visible {
         outline: 2px solid var(--luz);
         outline-offset: 2px;
+      }
+
+      /* Política de verificación (operador) en KYC Panel */
+      .sa-verif-field {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+      }
+      .sa-verif-label {
+        font-family: var(--font-mono);
+        font-size: 10px;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.08em;
+        color: var(--humo);
+      }
+      #sa-verif-policy select.ronda-input-premium,
+      #sa-verif-policy textarea.ronda-input-premium {
+        padding: 10px 12px;
+        font-size: 13px;
+        border-radius: 10px;
+        line-height: 1.45;
+      }
+      #sa-verif-policy select.ronda-input-premium {
+        padding-right: 36px;
+        cursor: pointer;
+      }
+      #sa-verif-policy textarea.ronda-input-premium {
+        resize: vertical;
+        min-height: 76px;
+        font-family: var(--font-body, 'Space Grotesk', sans-serif);
+      }
+      .sa-verif-method-item {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 9px 12px;
+        border-radius: 10px;
+        background: rgba(243, 237, 226, 0.03);
+        border: 1px solid rgba(243, 237, 226, 0.08);
+        font-size: 12.5px;
+        color: var(--papel);
+        cursor: pointer;
+        transition: border-color 0.18s ease, background 0.18s ease;
+        user-select: none;
+      }
+      .sa-verif-method-item:hover {
+        border-color: rgba(240, 168, 48, 0.35);
+        background: rgba(240, 168, 48, 0.06);
+      }
+      .sa-verif-method-item:has(input:checked) {
+        border-color: rgba(240, 168, 48, 0.32);
+        background: rgba(240, 168, 48, 0.05);
+      }
+      .sa-verif-method {
+        accent-color: var(--luz, #f0a830);
+        width: 15px;
+        height: 15px;
+        margin: 0;
+        cursor: pointer;
+        flex-shrink: 0;
+      }
+      .sa-verif-method-icon {
+        font-size: 14px;
+        line-height: 1;
+        flex-shrink: 0;
+      }
+      .sa-verif-footer {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 10px;
+        flex-wrap: wrap;
+        padding-top: 12px;
+        border-top: 1px dashed var(--linea);
+        margin-top: 2px;
+      }
+
+      /* SuperAdmin: tarjeta de fecha y checkbox de eventos */
+      .sa-event-date-tile {
+        width: 56px;
+        min-width: 56px;
+        border-radius: 10px;
+        overflow: hidden;
+        border: 1px solid rgba(240, 168, 48, 0.28);
+        background: linear-gradient(180deg, rgba(240, 168, 48, 0.12) 0%, rgba(20, 15, 26, 0.92) 100%);
+        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.22);
+        text-align: center;
+        flex-shrink: 0;
+        user-select: none;
+      }
+      .sa-event-date-tile.is-cancelled {
+        opacity: 0.65;
+        border-color: rgba(239, 68, 68, 0.28);
+        background: linear-gradient(180deg, rgba(239, 68, 68, 0.1) 0%, rgba(20, 15, 26, 0.92) 100%);
+      }
+      .sa-event-date-top {
+        background: rgba(240, 168, 48, 0.16);
+        border-bottom: 1px solid rgba(240, 168, 48, 0.2);
+        padding: 3px 4px;
+        font-family: var(--font-mono);
+        font-size: 9px;
+        font-weight: 700;
+        letter-spacing: 0.1em;
+        text-transform: uppercase;
+        color: var(--luz);
+        line-height: 1.2;
+      }
+      .sa-event-date-tile.is-cancelled .sa-event-date-top {
+        background: rgba(239, 68, 68, 0.14);
+        border-bottom-color: rgba(239, 68, 68, 0.2);
+        color: #f87171;
+      }
+      .sa-event-date-body {
+        padding: 5px 4px 6px;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+      }
+      .sa-event-date-day {
+        font-family: var(--font-display);
+        font-size: 20px;
+        font-weight: 700;
+        line-height: 1.05;
+        color: var(--papel);
+      }
+      .sa-event-date-month {
+        font-family: var(--font-mono);
+        font-size: 9px;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        color: var(--humo);
+        margin-top: 2px;
+        line-height: 1;
+      }
+      .sa-event-select-cb {
+        appearance: none;
+        -webkit-appearance: none;
+        width: 17px;
+        height: 17px;
+        border-radius: 5px;
+        border: 1.5px solid rgba(243, 237, 226, 0.28);
+        background: rgba(243, 237, 226, 0.04);
+        cursor: pointer;
+        flex-shrink: 0;
+        display: inline-grid;
+        place-content: center;
+        transition: border-color 0.16s ease, background 0.16s ease;
+      }
+      .sa-event-select-cb:hover {
+        border-color: rgba(240, 168, 48, 0.6);
+      }
+      .sa-event-select-cb:checked {
+        background: var(--luz, #f0a830);
+        border-color: var(--luz, #f0a830);
+      }
+      .sa-event-select-cb:checked::after {
+        content: '';
+        width: 9px;
+        height: 5px;
+        border-left: 2px solid #140f1a;
+        border-bottom: 2px solid #140f1a;
+        transform: rotate(-45deg) translate(1px, -1px);
       }
 
       .ronda-input {
@@ -1863,10 +2027,30 @@
           </ul>
         </div>
 
+        <!-- Grupo 3.5: Adquisición -->
+        <div class="admin-nav-group">
+          <div class="admin-nav-group-label">Adquisición</div>
+          <ul class="admin-nav-list">
+            <li>
+              <button class="admin-nav-item" data-section="acquisition">
+                <span class="admin-nav-icon">📈</span>
+                <span>Dashboard de Adquisición</span>
+              </button>
+            </li>
+          </ul>
+        </div>
+
         <!-- Grupo 4: Finanzas -->
         <div class="admin-nav-group">
           <div class="admin-nav-group-label">Finanzas</div>
           <ul class="admin-nav-list">
+            <li>
+              <button class="admin-nav-item" data-section="payments">
+                <span class="admin-nav-icon">💳</span>
+                <span>Historial de Pagos</span>
+                <span id="sa-nav-payments-badge" style="display:none; margin-left:auto; font-size:10px; font-family:var(--font-mono); font-weight:700; background:rgba(240,168,48,0.2); color:#f0a830; border:1px solid rgba(240,168,48,0.45); padding:1px 7px; border-radius:999px;">0</span>
+              </button>
+            </li>
             <li>
               <button class="admin-nav-item" data-section="treasury">
                 <span class="admin-nav-icon">💸</span>

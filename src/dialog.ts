@@ -355,6 +355,119 @@ export class RondaDialog {
   }
 }
 
+const DEFAULT_CANCEL_REASONS = [
+  'Baja convocatoria / aforo mínimo no alcanzado',
+  'Fuerza mayor o incidente en el establecimiento',
+  'Reprogramación de fecha con el establecimiento',
+  'Error de programación o evento duplicado'
+];
+
+/**
+ * Formulario de selección simple para elegir el motivo de cancelación de una noche.
+ * Reutilizable en Host Admin y Superadmin siguiendo el estándar de modales RONDA.
+ */
+export function promptCancelEventReason(
+  eventId: string,
+  options: { isSuperadmin?: boolean } = {}
+): Promise<string | null> {
+  return new Promise((resolve) => {
+    const existing = document.getElementById('ronda-cancel-event-modal');
+    if (existing) existing.remove();
+
+    const title = options.isSuperadmin ? 'Cancelar Evento (Superadmin)' : 'Cancelar Noche';
+    const radiosHtml = DEFAULT_CANCEL_REASONS.map(
+      (reason, idx) => `
+        <label style="display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:10px;border:1px solid var(--linea, rgba(243,237,226,0.14));background:#0e0a12;color:var(--papel, #f3ede2);font-size:13px;cursor:pointer;">
+          <input type="radio" name="rce-reason" value="${escapeHtml(reason)}" ${idx === 0 ? 'checked' : ''} style="accent-color:#f0a830;cursor:pointer;margin:0;">
+          <span>${escapeHtml(reason)}</span>
+        </label>
+      `
+    ).join('');
+
+    const overlay = document.createElement('div');
+    overlay.id = 'ronda-cancel-event-modal';
+    overlay.style.cssText = 'position:fixed;inset:0;z-index:10300;display:flex;align-items:center;justify-content:center;background:rgba(10,7,14,.88);backdrop-filter:blur(8px);padding:24px;';
+    overlay.innerHTML = `
+      <div style="background:#1a1120;border:1px solid rgba(240,168,48,.35);border-radius:24px;padding:24px;max-width:480px;width:100%;box-shadow:0 30px 70px rgba(0,0,0,.85);box-sizing:border-box;">
+        <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px;">
+          <span style="font-size:20px;">⚠️</span>
+          <h3 style="font-family:var(--font-display, serif);font-size:18px;color:var(--papel, #f3ede2);margin:0;">${title}</h3>
+        </div>
+        <p style="font-size:12.5px;color:var(--humo, #a89bb0);margin:0 0 16px;line-height:1.45;">
+          ¿Seguro que deseas cancelar <strong style="color:var(--papel, #f3ede2);">${escapeHtml(eventId)}</strong>? Se cancelarán las reservas activas asociadas.
+        </p>
+        <form id="rce-form" style="display:flex;flex-direction:column;gap:8px;">
+          <label style="display:block;margin-bottom:2px;font-size:11px;font-family:var(--font-mono, monospace);color:var(--humo, #a89bb0);text-transform:uppercase;">Motivo de cancelación</label>
+          ${radiosHtml}
+          <label style="display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:10px;border:1px solid var(--linea, rgba(243,237,226,0.14));background:#0e0a12;color:var(--papel, #f3ede2);font-size:13px;cursor:pointer;">
+            <input type="radio" name="rce-reason" value="__other__" style="accent-color:#f0a830;cursor:pointer;margin:0;">
+            <span>Otro motivo</span>
+          </label>
+          <div id="rce-other-wrap" style="display:none;margin-top:4px;">
+            <label for="rce-other-input" style="display:block;margin-bottom:6px;font-size:11px;font-family:var(--font-mono, monospace);color:var(--humo, #a89bb0);text-transform:uppercase;">Especifica el motivo (5 a 240 caracteres)</label>
+            <input id="rce-other-input" type="text" maxlength="240" placeholder="Ej. Cierre inesperado por mantenimiento..." style="width:100%;box-sizing:border-box;color-scheme:dark;padding:10px 12px;border-radius:10px;border:1px solid var(--linea, rgba(243,237,226,0.14));background:#0e0a12;color:var(--papel, #f3ede2);font-size:13px;">
+          </div>
+          <div id="rce-err" style="display:none;font-size:11.5px;color:#f87171;margin-top:2px;"></div>
+          <div style="display:flex;gap:10px;justify-content:flex-end;margin-top:12px;">
+            <button type="button" id="rce-cancel" style="padding:10px 16px;font-size:13px;border-radius:10px;background:rgba(255,255,255,0.06);color:var(--humo, #a89bb0);border:1px solid var(--linea, rgba(243,237,226,0.14));cursor:pointer;">Volver</button>
+            <button type="submit" id="rce-confirm" style="padding:10px 18px;font-size:13px;font-weight:700;border-radius:10px;background:rgba(239,68,68,0.18);color:#f87171;border:1px solid rgba(239,68,68,0.45);cursor:pointer;">✕ Confirmar Cancelación</button>
+          </div>
+        </form>
+      </div>
+    `;
+
+    document.body.appendChild(overlay);
+
+    const form = document.getElementById('rce-form') as HTMLFormElement;
+    const otherWrap = document.getElementById('rce-other-wrap') as HTMLDivElement;
+    const otherInput = document.getElementById('rce-other-input') as HTMLInputElement;
+    const errEl = document.getElementById('rce-err') as HTMLDivElement;
+    const cancelBtn = document.getElementById('rce-cancel') as HTMLButtonElement;
+
+    const cleanup = (val: string | null) => {
+      document.removeEventListener('keydown', onKeyDown);
+      overlay.remove();
+      resolve(val);
+    };
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') cleanup(null);
+    };
+    document.addEventListener('keydown', onKeyDown);
+
+    overlay.addEventListener('click', (e) => {
+      if (e.target === overlay) cleanup(null);
+    });
+    cancelBtn.addEventListener('click', () => cleanup(null));
+
+    form.querySelectorAll('input[name="rce-reason"]').forEach((radio) => {
+      radio.addEventListener('change', () => {
+        const selected = (form.querySelector('input[name="rce-reason"]:checked') as HTMLInputElement | null)?.value;
+        errEl.style.display = 'none';
+        if (selected === '__other__') {
+          otherWrap.style.display = 'block';
+          otherInput.focus();
+        } else {
+          otherWrap.style.display = 'none';
+        }
+      });
+    });
+
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const selected = (form.querySelector('input[name="rce-reason"]:checked') as HTMLInputElement | null)?.value || '';
+      const finalReason = selected === '__other__' ? otherInput.value.trim() : selected.trim();
+      if (finalReason.length < 5 || finalReason.length > 240) {
+        errEl.textContent = 'El motivo debe tener entre 5 y 240 caracteres.';
+        errEl.style.display = 'block';
+        otherInput.focus();
+        return;
+      }
+      cleanup(finalReason);
+    });
+  });
+}
+
 if (typeof window !== 'undefined') {
   (window as any).RondaDialog = RondaDialog;
   // Fallback seguro: intercepta llamadas nativas alert() para mostrarlas con la estética Night & Amber

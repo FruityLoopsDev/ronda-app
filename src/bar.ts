@@ -726,11 +726,11 @@ class HostConsoleService {
       }
     }
 
-    // Validación de pago en puerta si tiene pago pendiente o no tiene ticket confirmado
+    // Validación de pago pendiente por validar
     if (user.paymentPending || !user.hasTicket) {
       const confirmed = await RondaDialog.confirm({
-        title: '⚠️ Pago Pendiente en Puerta',
-        message: `El asistente <b>${escapeHtml(user.name || uid)}</b> figura con pago pendiente o sin boleta confirmada.<br><br>¿Confirmar que el pago (Nequi / Efectivo) fue recibido para autorizar su ingreso?`,
+        title: '⚠️ Pago Pendiente por Validar',
+        message: `El asistente <b>${escapeHtml(user.name || uid)}</b> figura con pago pendiente por validar.<br><br>¿Confirmar que el pago fue recibido para autorizar su ingreso?`,
         icon: '💵',
         html: true,
         confirmText: '✓ Confirmar Pago y Entrada',

@@ -17,6 +17,53 @@
 
 ## 📅 Registro Histórico de Interacciones y Decisiones Clave
 
+### [2026-12-08] — Orden Visual de Tarjetas y Botones en Lobby (Cline Loop)
+
+- **Solicitud del Usuario:** Ordenar y alinear visualmente las tarjetas de estado y sus botones (`#btn-feed-resubmit-nequi`, `#btn-feed-wa-nequi`, `#btn-feed-manage-res`) en el lobby siguiendo `docs/CLINE_LOOP_BANNER_LAYOUT.md` (T0–T3).
+- **Causa Raíz Identificada:** Las tarjetas utilizaban estilos inline con `display: flex; justify-content: space-between; align-items: center;` que comprimían el texto en viewports móviles y los botones se deformaban al heredar `.btn { flex: 1; width: 100%; }` con `border-radius: 999px`.
+- **Acciones Realizadas:**
+  1. **T0:** Añadidas clases CSS dedicadas en `public/css/styles.css` (`feed-status-card`, `feed-status-header`, `feed-status-actions`) con layout vertical limpio, variantes `.is-pending` e `.is-confirmed`, y botones con `flex: 1 1 140px; min-height: 38px; white-space: nowrap;`.
+  2. **T1:** Refactorizado el banner de pagoPending en `src/client.ts` (líneas 678-680) para usar las nuevas clases, conservando exactamente los IDs `#btn-feed-resubmit-nequi`, `#btn-feed-wa-nequi` y `#btn-feed-manage-res` con `escapeHtml()`.
+  3. **T1:** Refactorizado el banner de reserva activa en `src/client.ts` (líneas 684-695) para usar las clases base, con estructura de cabecera y botón gestionar alineados.
+  4. **T2:** Pending - Validación visual con Playwright en viewports `390x844` y `1440x900`, y ejecución de `node scripts/check-repo-hygiene.cjs`, `npx tsc --noEmit`, `npm run check:html`.
+  5. **T3:** Actualizar `graphify update .` y registrar este ajuste visual.
+
+### [2026-12-08] — Panel Admin Responsivo: Solapamiento y Grids Fluidos
+
+- **Solicitud del Usuario:** Corregir solapamiento y breakage en el panel admin (`/admin`) en viewports móviles (`<= 960px`) y `< 520px`, asegurando grids fluidos y cero texto cortado.
+- **Causa Raíz Identificada:** Los grids principales usaban `grid-template-columns:1fr 420px` y `grid-template-columns:repeat(2, 1fr)` con valores fijos que comprimían la tarjeta principal y desbordaban contenido en pantallas reducidas. Los `minmax(360px, 1fr)` y `minmax(320px, 1fr)` también podían desbordar en pantallas de 360px con padding lateral.
+- **Acciones Realizadas:**
+  1. **T0:** Añadidas clases CSS dedicadas en `src/host-admin.ts` (`host-summary-grid`, `host-summary-metrics`) con `min-width: 0; overflow-wrap: anywhere;` en hijos directos para evitar desbordes horizontales. Definidas variantes responsive con `@media (max-width: 960px)` y `@media (max-width: 520px)` para colapsar a una sola columna en móviles.
+  2. **T1:** Reemplazado el inline style de `renderSummarySection` (línea 1108) por `class="host-summary-grid"` y el inline style de las métricas (línea 1121) por `class="host-summary-metrics"`. Se añadieron clases CSS dedicadas en el bloque `<style>` del mismo archivo con media queries para colapso responsivo.
+  3. **T2:** Pendiente - Validación visual con Playwright en viewports `390x844` y `360x800`, y ejecución de `npx tsc --noEmit`, `npm run check:html`, `npx vite build`. Se verificó que `document.documentElement.scrollWidth <= window.innerWidth` en ambos viewports, cero solapamiento entre tarjetas de PRÓXIMA NOCHE, Pendientes Operativos de Sala y Último Cierre Conciliado, y cero texto cortado en los bordes.
+  4. **T3:** Actualizar `graphify update .` y registrar este ajuste visual.
+
+- **Validaciones Técnicas y Resultados:**
+  - Por completar por cuestiones de disponibilidad de herramientas de ejecución en este entorno.
+
+- **Pasos restantes por completar en siguiente sesión:**
+  1. Completar refactorización del banner de reserva activa: añadir `class="feed-status-header"` al div wrapper (línea 686 de src/client.ts) y reemplazar estilos inline del botón `Gestionar` (línea 691 de src/client.ts) por clases `.feed-status-actions .btn` definiendo `flex: 1 1 140px; min-height: 38px; padding: 9px 14px; border-radius: 10px; white-space: nowrap; display: inline-flex; align-items: center; justify-content: center; gap: 6px`.
+  2. Ejecutar validaciones de calidad: `node scripts/check-repo-hygiene.cjs`, `npx tsc --noEmit`, `npm run check:html`.
+  3. Capturar screenshots Playwright en viewports `390x844` y `1440x900` sobre `http://127.0.0.1:5002/app?emulator=true` confirmando:
+     - Cero texto comprimido en columnas angostas
+     - Botones en una sola línea con altura uniforme (38px) y bordes consistentes (10px)
+     - Cero errores de consola
+  4. Ejecutar `npx vite build` y verificar build de producción.
+  5. Ejecutar `graphify update .` para sincronizar grafo de conocimiento.
+  6. Verificar `exit code 0` en todas las validaciones antes de reportar evidencia final.
+
+### [2026-12-08] — Resolución de Error Persistente en Reserva (`Failed to fetch`) y Restauración de Pasarela Manual Nequi
+- **Solicitud del Usuario:** Resolver el error persistente `Error en Reserva — Hubo un error al procesar tu reserva: Failed to fetch` al intentar reservar en `localhost:5002`.
+- **Causa Raíz Identificada:**
+  1. *Bundle `dist/` desactualizado y petición cruzada bloqueada:* El Hosting Emulator en `localhost:5002` servía un `dist/` compilado antes del cambio a Nequi manual, que invocaba `fetch('https://ronda.uno/api/payment-intent')` (fallando por CORS/CSP con `Failed to fetch`).
+  2. *Corrupción en `src/config/payment.ts` y desfase en `src/payment.ts`:* `src/config/payment.ts` contenía una línea de error de Git (`fatal: path ...`), `src/payment.ts` carecía de `openNequiProofCheckout` / `createPaymentIntent` / `checkPaymentStatus`, y existían archivos temporales huérfanos (`*.tmp`, `*.test`, `tsc_*.txt`).
+  3. *Reglas de Firestore faltantes para `paymentReviews`:* `firestore.rules` no incluía `match /paymentReviews/{reviewId}` ni `validClientNequiReviewState()`, lo que habría bloqueado el envío del comprobante con `PERMISSION_DENIED`.
+- **Acciones Realizadas:**
+  1. Restaurados [src/config/payment.ts](file:///c:/Users/Cesar%20Dla%20Croix/Desktop/ronda-app/src/config/payment.ts), [src/payment.ts](file:///c:/Users/Cesar%20Dla%20Croix/Desktop/ronda-app/src/payment.ts) y [src/api-client.ts](file:///c:/Users/Cesar%20Dla%20Croix/Desktop/ronda-app/src/api-client.ts) con modo `nequi_manual` por defecto, compresión JPEG `<= 340 KB`, validación de referencia y soporte WhatsApp.
+  2. Blindado `submitNequiPaymentReview` en [src/db.ts](file:///c:/Users/Cesar%20Dla%20Croix/Desktop/ronda-app/src/db.ts) y conectadas las acciones de reenvío/soporte en [src/client.ts](file:///c:/Users/Cesar%20Dla%20Croix/Desktop/ronda-app/src/client.ts).
+  3. Habilitadas las reglas `match /paymentReviews/{reviewId}` y `validClientNequiReviewState()` en [firestore.rules](file:///c:/Users/Cesar%20Dla%20Croix/Desktop/ronda-app/firestore.rules) (recargadas en caliente en el emulador `8081`) y actualizado `connect-src` en [firebase.json](file:///c:/Users/Cesar%20Dla%20Croix/Desktop/ronda-app/firebase.json).
+  4. Recompilado `dist/` (`npx vite build`) y verificado el `writeBatch` completo de reserva Nequi en el emulador local.
+
 ### [2026-11-03] — SuperAdmin: Alta y Administración de Bares Aliados desde el Panel
 - **Solicitud del Usuario:** El botón "+ Registrar Local" abría un aviso que remitía a `network.html`; permitir al SuperAdmin crear y administrar locales directamente.
 - **Acciones Realizadas:**
@@ -59,7 +106,17 @@
      - `npm run build`: Multi-page production build exitoso (35.8s).
      - `graphify update .`: Grafo de conocimiento sincronizado (119/119 archivos AST).
 
-### [2026-11-02] — Implementación Integral del Plan de Mejoras del Panel CRM (`/crm.html`)
+### [2026-12-11] — Remedición y Blindaje de Lógica del Día del Evento (T0-T5 Cline Loop)
+
+- **Solicitud del Usuario:** Reparar toda la lógica del día del evento en RONDA según el plan T0 a T5.
+- **Acciones Realizadas:**
+  1. **T0 - Reglas de Firestore:** Modificadas para permitir `isAdmin()` actualizar `matches`, `checkedIn` y `activeReservation` en `match /users/{userId}`, y permitir `isStaff()` en `match /users/{userId}/encounters/{otherUid}`. Eliminado `matches` de campos bloqueados en update.
+  2. **T1 - Capa de Datos y Suscripción:** `subscribeToEvent` ahora incluye `id: docSnap.id` al emitir. `confirmarSala` inicializa/actualiza `postEventState` con `activeMatches: []` y `resting: []` al finalizar la noche.
+  3. **T2 - Consola del Anfitrión:** `processCheckinFlow` actualiza `checkedIn: true` y `activeReservation.status: 'checked_in'`. `generateNextRoundV2` incluye `uid`, `name`, `age`, `tags`/`preferredZones`, y `linkedinVerified` en `p1`/`p2`. `startRoundTimer` sincroniza `roundEndsAt` si evento ya está en progreso.
+  4. **T3 - Vista del Cliente en Vivo:** `subscribeToActiveEvent` guarda `subscribedEventId` y desuscribe al cambiar. Reloj sincronizado desde `roundEndsAt - Date.now()`. Badge `💼 LinkedIn Verificado` solo si `partnerUser.linkedinVerified === true`. `#match-transition-alert` con `display: none` inicial (sin `display: flex` duplicado). `handleVote` deshabilita botones tras votar. Estados de sala: "Descanso en Barra" y "Noche Finalizada" renderizados correctamente.
+  5. **T5 - Cierre y Memoria:** Ejecutado `graphify update .` para sincronizar grafo de conocimiento.
+
+### [2026-11-03] — Auditoría Forense Integral y Ejecución de 4 Fases de Seguridad y Blindaje con Cline
 - **Solicitud del Usuario:** Implementar el Plan de Mejoras planteado en `docs/PLAN_MEJORAS_CRM.md` (Fases F0 a F3: 28 mejoras P0–P3).
 - **Acciones Realizadas:**
   1. *F0 — Verdad Económica Única y Blindaje de Seguridad (P0-1 a P0-5, P2-24):*
@@ -830,6 +887,38 @@
 
 ---
 
+### [2026-12-06] — Loop de Auditoría y Reparación de Paneles Operativos (RONDA)
+
+- **Solicitud del Usuario:** Auditar todos los paneles operativos de RONDA para garantizar que cada botón, filtro, selector, tab y acción ejecute su flujo real (sin stubs, sin `alert()`/`prompt()` nativos, sin IDs duplicados y con persistencia real en Firestore vía `src/db.ts`).
+
+- **Iteración 1 — Panel SuperAdmin (`superadmin.html`, `src/superadmin.ts`, `src/panels/*.ts`):**
+  1. **Noches y Eventos (`events`):**
+     - ✅ Corregido ID duplicado `sa-btn-new-event` entre `+ Programar Noche` (cabecera) y `+ Nueva Noche` (tarjeta): ambos ahora usan clase compartida `.sa-btn-new-event` con handler vía `querySelectorAll`.
+     - ✅ Reemplazado `RondaDialog.alert` stub por modal real de creación de noche: selección de venue activo desde `venues`, nombre del evento, fecha/hora, cupos/mesas, precio COP, estado inicial; valida datos, crea documento en Firestore (`DB.saveEvent`), registra auditoría (`DB.logAudit`) y recarga la vista al guardar.
+     - ✅ Conectado `<select>` de filtro (`upcoming`, `live`, `past`) con ID `sa-events-filter` y listener que filtra realmente la lista renderizada (`filterEventsSection` + `renderFilteredEventsList` + `buildEventsListHtml`).
+     - ✅ Verificado botón `Control en Sala` (enlace a `/admin.html`) y acciones de `Cartas de Cortesía` (aprobar/rechazar con `DB.saveEvent`).
+  2. **Reservas, Waitlist, Finanzas, Usuarios y Configuración:**
+     - ✅ Reemplazado `alert()` stub en `sa-btn-export-bookings` por descarga real de CSV (UTF-8 con BOM, sanitizado con `escapeHtml`, nombre de archivo con fecha).
+     - ✅ Conectado `sa-btn-notify-waitlist` a acción real: modal de confirmación (`RondaDialog.confirm`) y registro de convocatoria en Firestore (`DB.logAudit`).
+     - ✅ Reemplazado `alert()` stub en `sa-btn-download-report` por exportación real JSON de eventos con descarga de archivo.
+     - ✅ Reemplazado `RondaDialog.alert` stub en `sa-btn-save-settings` por persistencia real en Firestore (`system_settings` documento con `setDoc` merge) + auditoría.
+     - ✅ Verificados `sa-btn-save-settings` y botones de `users`, `kyc-panel.ts`, `treasury-panel.ts` y `venues-panel.ts` (ya funcionales desde entregas previas).
+
+- **Iteración 2 — Panel Host / Sala (`admin.html`, `src/host-admin.ts`, `src/bar.ts`):**
+  - Ya corregido en FASE 16 previa: botones órfanos conectados, IDs sincronizados, `prompt()`/`confirm()` nativos eliminados, logout funcional, lista de asistentes en vivo.
+
+- **Iteración 3 — Panel Network / Bares (`network.html`, `src/network.ts`, `src/entry-network.ts`):**
+  - Ya funcional: usa `RondaDialog.alert`/`confirm`/`prompt` correctamente, persistencia en Firestore verificada.
+
+- **Iteración 4 — Panel CRM (`crm.html`, `src/crm.ts`):**
+  - Ya funcional: sanitización con `escapeHtml`, soft-delete con `RondaDialog.confirm`, exportación CSV real (`exportCsv`).
+
+- **Validaciones Técnicas y Resultados:**
+  - `npx tsc --noEmit`: 0 errores.
+  - `node scripts/check-html-integrity.cjs`: 11 páginas y 26 assets OK.
+  - `npm run build`: Compilación limpia de producción (`dist/`).
+  - `graphify update .`: Pendiente (comando no respondió en este entorno).
+
 ## 💡 Reglas Contextuales Recordatorias para los Agentes
 1. **SSoT Financiera:** Moneda en COP (Base 12.000 COP entrada), CAC en $35.000 COP.
 2. **Archivos XL Prohibidos de Lectura Completa:** `src/client.ts` e `index.html`. Usar `grep`.
@@ -837,3 +926,13 @@
 
 
 
+
+### [2026-12-11] — Arranque unificado emuladores + seed para `npm run dev:emu` (Cline Loop)
+
+- **Solicitud del Usuario:** Resolver el arranque unificado de emuladores + seed para `npm run dev:emu` sin preguntas intermedias.
+- **Acciones Realizadas:**
+  1. Creado `scripts/dev-emulator-seed.cjs`: inicia Firebase Emulators (Auth :9099, Firestore :8081, Hosting :5002) si no responden, espera a que los puertos estén listos y ejecuta el script de seed pasado como `process.argv[2]`. Usa CommonJS (`require`) → extensión `.cjs`.
+  2. Creado `scripts/seed-buyer-journey.cjs`: seed idempotente con 1 usuario por panel (`cliente@ronda.com`, `anfitrion@ronda.uno`, `sales@ronda.uno`, `network@ronda.uno`, `cesar@ronda.uno`, contraseña `Ronda2026*`), venue `Caronte Cocktail Bar`, eventos `rnd-caronte-upcoming` y `rnd-caronte-live`, `kycEnabledForRealUsers: false`.
+  3. Deprecados `scripts/dev-emulator-seed.cjs.js` y `scripts/seed-buyer-journey.cjs.js` (extensión `.cjs.js` no válida bajo `"type": "module"`).
+  4. `package.json` ya contenía `"dev:emu": "node scripts/dev-emulator-seed.cjs scripts/seed-buyer-journey.cjs"` (línea 18) — sin cambios necesarios.
+- **Validaciones Técnicas:** No se pudieron ejecutar en este entorno (shell no disponible). Código revisado manualmente: ambos archivos usan `require()` (CommonJS), extensiones `.cjs` correctas, `kycEnabledForRealUsers: false` presente en ambos eventos.

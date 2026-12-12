@@ -18,6 +18,10 @@ RONDA es mantenido por un equipo de IA. Deriva el trabajo a la herramienta adecu
   Consulta documentación actualizada (Wompi, Vite, Polygon, Firebase) ANTES de implementar integraciones externas.
 - **DeepSeek Harness (Vía OmniRoute/MCP):** *Algoritmista Matemático.*
   Encargado exclusivamente del razonamiento profundo y matemáticas discretas del motor de matching (`src/mem-rr-v2/`).
+- **GitHub Copilot:** *Asistente Inline & Boilerplate / Revisor de PRs & Diffs / Generador de Tests Rápidos.*
+  Autocompletado en tiempo real, tipado TypeScript, primera pasada de code review en GitHub y unit tests rápidos.
+- **ChatGPT:** *QA & Red-Teaming de Prompts / Auditor de Producto & UX / Copywriter & Growth.*
+  Detección de casos borde, fricción en flujos de usuario, microcopy de UI, landings y mensajes de crecimiento.
 
 ## 2. Técnicas Obligatorias de Ahorro de Tokens
 - **grep > read**: Localiza símbolos con `grep -n` y abre solo el rango necesario (`read` con `offset`/`limit`).

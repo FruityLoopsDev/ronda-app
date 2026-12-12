@@ -11,19 +11,108 @@ import { escapeHtml } from './utils.js';
 
 /** Carta por defecto de la alianza mientras el local no configure la suya. */
 export const DEFAULT_NIGHT_COCKTAILS: NightMenuCocktail[] = [
-  { name: 'Penicillin Ahumado', ingredients: 'Whisky escocés, jengibre, miel, limón' },
-  { name: 'Caronte Sour', ingredients: 'Pisco acholado, infusión botánica, angostura' }
+  { name: 'Penicillin Ahumado', ingredients: 'Whisky escocés, jengibre, miel, limón', emoji: '🍸', photoUrl: undefined },
+  { name: 'Caronte Sour', ingredients: 'Pisco acholado, infusión botánica, angostura', emoji: '🍸', photoUrl: undefined }
 ];
 
 export const DEFAULT_DRINK_PRICE_COP = 45000;
+
+// Emojis de coctelería para selector rápido
+export const COCKTAIL_EMOJI_PRESETS = ['🍸', '🥃', '🍹', '🍷', '🥂', '🍾', '🍋', '🌿', '🔥', '🫧', '🧊', '🫖'];
+
+/** Recorta y valida un emoji: máximo 8 chars, debe ser un emoji válido o fallback. */
+function sanitizeCocktailEmoji(raw: unknown): string {
+  if (typeof raw !== 'string') return '🍸';
+  const trimmed = raw.trim();
+  // Los emojis suelen tener 1-2 chars en longitud de código, pero aceptamos hasta 8 por seguridad
+  if (trimmed.length === 0 || trimmed.length > 8) return '🍸';
+  // Verificar que sea un emoji válido (código Unicode en rangos de emoji)
+  const codePoints = [...trimmed].map(c => c.codePointAt(0));
+  const first = codePoints[0];
+  // Rangos de emoji principales: 0x1F300-0x1F5FF, 0x1F600-0x1F64F, 0x1F680-0x1F6FF, etc.
+  const isEmoji = typeof first === 'number' && (
+    (first >= 0x1F300 && first <= 0x1FAFF) ||
+    (first >= 0x2600 && first <= 0x27BF)
+  );
+  if (!isEmoji) return '🍸';
+  return trimmed;
+}
+
+/** Valida y sanitiza una URL de foto de cóctel.
+ *  Allowlist: data:image/(jpeg|png|webp);base64,... o https://...
+ *  Longitud máxima: 80,000 caracteres. */
+export function sanitizeCocktailPhotoUrl(raw: unknown): string | undefined {
+  if (typeof raw !== 'string') return undefined;
+  const url = raw.trim();
+  if (url.length === 0 || url.length > 80000) return undefined;
+  // Patrones permitidos
+  const dataPattern = /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/;
+  const httpsPattern = /^https:\/\/[^\s"'<>]+$/;
+  if (dataPattern.test(url) || httpsPattern.test(url)) return url;
+  // Rechazar javascript:, data:image/svg+xml, etc.
+  if (url.startsWith('javascript:') || url.startsWith('data:image/svg+xml')) return undefined;
+  return undefined;
+}
+
+/** Comprime una imagen subida a Canvas y devuelve data URL JPEG.
+ *  Máx. 320×320px, calidad 0.78. Si el resultado supera 65,000 chars,
+ *  re-comprime con calidad 0.62. */
+async function compressCocktailPhoto(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = async (readerEvent) => {
+      const image = new Image();
+      image.onload = () => {
+        const canvas = document.createElement('canvas');
+        let width = image.width;
+        let height = image.height;
+
+        // Redimensionar a máximo 320×320 manteniendo aspecto
+        if (width > height) {
+          if (width > 320) {
+            height = Math.round((height * 320) / width);
+            width = 320;
+          }
+        } else {
+          if (height > 320) {
+            width = Math.round((width * 320) / height);
+            height = 320;
+          }
+        }
+
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) return reject(new Error('No se pudo obtener contexto 2D del canvas'));
+        ctx.drawImage(image, 0, 0, width, height);
+        let dataUrl = canvas.toDataURL('image/jpeg', 0.78);
+
+        // Verificar longitud; si excede 65,000 chars, re-comprimir con calidad menor
+        if (dataUrl.length > 65000) {
+          canvas.width = width;
+          canvas.height = height;
+          ctx.drawImage(image, 0, 0, width, height);
+          dataUrl = canvas.toDataURL('image/jpeg', 0.62);
+        }
+        resolve(dataUrl);
+      };
+      image.onerror = reject;
+      image.src = readerEvent.target?.result as string;
+    };
+    reader.onerror = reject;
+    reader.readAsDataURL(file);
+  });
+}
 
 function sanitizeCocktails(list: unknown): NightMenuCocktail[] {
   if (!Array.isArray(list)) return [];
   return list
     .filter((c): c is NightMenuCocktail => !!c && typeof c.name === 'string' && c.name.trim().length > 0)
     .map((c) => {
+      const emoji = sanitizeCocktailEmoji(c.emoji);
+      const photoUrl = sanitizeCocktailPhotoUrl(c.photoUrl);
       const ingredients = typeof c.ingredients === 'string' ? c.ingredients.trim() : '';
-      return ingredients ? { name: c.name.trim(), ingredients } : { name: c.name.trim() };
+      return ingredients ? { name: c.name.trim(), emoji, ingredients, photoUrl } : { name: c.name.trim(), emoji, photoUrl };
     });
 }
 
@@ -181,13 +270,17 @@ export function openNightMenuEditorModal(options: NightMenuEditorOptions): void 
   overlay.style.cssText = 'position:fixed;inset:0;z-index:10200;display:flex;align-items:center;justify-content:center;background:rgba(10,7,14,.88);backdrop-filter:blur(8px);padding:16px;font-family:var(--font-body,"Space Grotesk",sans-serif);';
 
   const renderDrinkRow = (cocktail: NightMenuCocktail, idx: number, canDelete: boolean) => `
-    <div class="ronda-menu-drink-row" style="background:rgba(243,237,226,.03);border:1px solid var(--linea,rgba(243,237,226,.12));border-radius:12px;padding:12px;display:flex;flex-direction:column;gap:8px;">
+    <div class="ronda-menu-drink-row" data-photo-url="${escapeHtml(cocktail.photoUrl || '')}" style="background:rgba(243,237,226,.03);border:1px solid var(--linea,rgba(243,237,226,.12));border-radius:12px;padding:12px;display:flex;flex-direction:column;gap:8px;">
       <div style="display:flex;justify-content:space-between;align-items:center;">
         <span style="font-size:11px;font-family:var(--font-mono,'JetBrains Mono',monospace);color:var(--luz,#f0a830);text-transform:uppercase;font-weight:700;">Bebida #${idx + 1}</span>
         ${canDelete ? `<button type="button" class="ronda-menu-remove-drink" data-idx="${idx}" style="background:none;border:none;color:#f87171;font-size:11px;cursor:pointer;padding:2px 6px;">✕ Quitar</button>` : ''}
       </div>
-      <input type="text" class="ronda-menu-name-input" value="${escapeHtml(cocktail.name)}" placeholder="Nombre del cóctel o bebida (ej. Penicillin Ahumado)" maxlength="80" style="width:100%;box-sizing:border-box;padding:9px 12px;border:1px solid var(--linea,rgba(243,237,226,.15));border-radius:10px;background:#0e0a12;color:var(--papel,#f3ede2);font-size:13px;" />
+      <div style="display:flex;gap:8px;align-items:center;">
+        <input type="text" class="emoji-input" value="${escapeHtml(cocktail.emoji || '🍸')}" maxlength="8" title="Emoji de bebida" style="width:46px;text-align:center;box-sizing:border-box;padding:9px 4px;border:1px solid var(--linea,rgba(243,237,226,.15));border-radius:10px;background:#0e0a12;color:var(--papel,#f3ede2);font-size:16px;" />
+        <input type="text" class="ronda-menu-name-input" value="${escapeHtml(cocktail.name)}" placeholder="Nombre del cóctel o bebida (ej. Penicillin Ahumado)" maxlength="80" style="flex:1;box-sizing:border-box;padding:9px 12px;border:1px solid var(--linea,rgba(243,237,226,.15));border-radius:10px;background:#0e0a12;color:var(--papel,#f3ede2);font-size:13px;" />
+      </div>
       <input type="text" class="ronda-menu-ing-input" value="${escapeHtml(cocktail.ingredients || '')}" placeholder="Ingredientes / notas (ej. Whisky escocés, jengibre, miel, limón)" maxlength="160" style="width:100%;box-sizing:border-box;padding:9px 12px;border:1px solid var(--linea,rgba(243,237,226,.15));border-radius:10px;background:#0e0a12;color:var(--papel,#f3ede2);font-size:12.5px;" />
+      <input type="file" class="ronda-menu-photo-input" accept="image/*" style="display:none;" />
     </div>
   `;
 
@@ -247,12 +340,17 @@ export function openNightMenuEditorModal(options: NightMenuEditorOptions): void 
   let drafts: NightMenuCocktail[] = baseCocktails.length > 0 ? baseCocktails : [{ name: '', ingredients: '' }];
 
   const syncDraftsFromDom = () => {
-    const rows = Array.from(listEl.querySelectorAll('.ronda-menu-drink-row'));
+    const rows = Array.from(listEl.querySelectorAll('.ronda-menu-drink-row')) as HTMLElement[];
     if (rows.length === 0) return;
     drafts = rows.map((row) => {
       const name = (row.querySelector('.ronda-menu-name-input') as HTMLInputElement | null)?.value || '';
+      const emoji = (row.querySelector('.emoji-input') as HTMLInputElement | null)?.value || '';
+      const photoInput = row.querySelector('.ronda-menu-photo-input') as HTMLInputElement | null;
+      const imgEl = row.querySelector('span img') as HTMLImageElement | null;
+      const existingPhoto = row.dataset.photoUrl || imgEl?.src || undefined;
+      const photoUrl = photoInput?.files && photoInput.files.length > 0 ? undefined : existingPhoto;
       const ingredients = (row.querySelector('.ronda-menu-ing-input') as HTMLInputElement | null)?.value || '';
-      return { name, ingredients };
+      return { name, emoji, photoUrl, ingredients };
     });
   };
 
@@ -301,8 +399,10 @@ export function openNightMenuEditorModal(options: NightMenuEditorOptions): void 
     const cleanedCocktails: NightMenuCocktail[] = drafts
       .map((c) => {
         const name = c.name.trim();
+        const emoji = sanitizeCocktailEmoji(c.emoji);
+        const photoUrl = sanitizeCocktailPhotoUrl(c.photoUrl);
         const ingredients = (c.ingredients || '').trim();
-        return ingredients ? { name, ingredients } : { name };
+        return ingredients ? { name, emoji, ingredients, photoUrl } : { name, emoji, photoUrl };
       })
       .filter((c) => c.name.length > 0);
 

@@ -33,7 +33,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:ital,opsz,wght@0,6..96,400;0,6..96,700;1,6..96,400&family=Space+Grotesk:wght@400;500;700&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet">
   
   <link rel="stylesheet" href="/assets/ronda-tokens.css">
-  <link rel="stylesheet" href="/css/styles.css">
+  <link rel="stylesheet" href="/css/styles.css?v=2.3.2">
 
       <!-- Estilos centralizados y cacheados en /css/styles.css y /assets/ronda-tokens.css -->
     </head>
@@ -146,50 +146,63 @@
     </div>
   </div>
 
-  <!-- Modal: Completar Perfil -->
+  <!-- Modal: Verificación de Identidad Configurable por el Operador (sin duplicar formulario de perfil) -->
   <div id="modal-profile" class="modal-overlay">
-    <div class="tel" style="position: relative;">
+    <div class="tel" style="position: relative; width: 100%; max-width: 410px; max-height: 92vh; overflow-y: auto; scrollbar-width: none;">
       <button id="btn-close-modal-profile" title="Cerrar" style="position: absolute; top: 12px; right: 16px; background: transparent; border: none; color: var(--humo); font-size: 22px; cursor: pointer; z-index: 10;">✕</button>
       <div class="tel-in" style="min-height: auto; padding: 20px;">
-        <div class="status"><span>RONDA</span><span>Perfil</span></div>
-        <div class="pant text-center" style="text-align: center; padding: 0;">
-          <h3 class="logo" style="font-size: 32px; margin-bottom: 10px;">R<em>O</em>NDA</h3>
-          <p class="detalle" style="margin-bottom: 20px;">Por favor, completa tus datos para ingresar al evento.</p>
-          <div class="acciones" style="flex-direction: column; gap: 10px;">
-            <input type="text" id="profile-name" placeholder="Nombre completo" style="padding: 12px; border-radius: 8px; border: 1px solid var(--linea); background: rgba(243,237,226,.06); color: var(--papel); outline: none; font-family: 'Space Grotesk', sans-serif;">
-            <input type="number" id="profile-age" placeholder="Edad" min="18" max="99" style="padding: 12px; border-radius: 8px; border: 1px solid var(--linea); background: rgba(243,237,226,.06); color: var(--papel); outline: none; font-family: 'Space Grotesk', sans-serif;">
-            
-            <select id="profile-gender">
-              <option value="" disabled selected>Mi género</option>
-              <option value="M">Masculino</option>
-              <option value="F">Femenino</option>
-              <option value="X">No binario</option>
-            </select>
-            
-            <div style="display: flex; gap: 8px; align-items: center;">
-              <input type="url" id="profile-linkedin" placeholder="https://linkedin.com/in/tu-perfil" style="flex: 1; padding: 12px; border-radius: 8px; border: 1px solid var(--linea); background: rgba(243,237,226,.06); color: var(--papel); outline: none; font-family: 'Space Grotesk', sans-serif; font-size: 13px;">
-              <button type="button" id="btn-verify-profile-linkedin" class="btn luz" style="padding: 12px 14px; font-size: 12px; border-radius: 8px; white-space: nowrap; font-weight: 700;">Validar 🔗</button>
-            </div>
-            <p style="font-size: 11px; color: var(--humo); margin-bottom: 4px; font-weight: 500; text-align: left;">💼 Opcional · Valida tu perfil profesional de LinkedIn para obtener tu insignia verificada.</p>
-            <p id="linkedin-verify-status" style="font-size: 10.5px; color: var(--humo); margin: -4px 0 4px; text-align: left;"></p>
+        <div class="status"><span>RONDA</span><span>Verificación</span></div>
+        <div class="pant" style="text-align: left; padding: 0;">
+          <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 6px;">
+            <h3 style="font-family: var(--font-display); font-size: 24px; margin: 0; color: var(--papel);">Verificación de Admisión</h3>
+            <span id="verification-modal-badge" class="chip gris" style="font-size: 10px; padding: 3px 9px;">No iniciado</span>
+          </div>
+          <p id="verification-modal-desc" class="detalle" style="margin-bottom: 14px; font-size: 12px; line-height: 1.45; color: var(--humo);">
+            Elige cualquiera de los métodos habilitados por el operador. La verificación es progresiva y no bloquea explorar la cartelera.
+          </p>
 
-            <div id="kyc-container" style="margin-top: 6px; border: 1px dashed var(--linea); padding: 10px; border-radius: 8px; position: relative;">
-              <p style="font-size: 11px; color: var(--luz); margin-bottom: 5px; font-weight: 700;">🔐 Verificación de Identidad para tu Seguridad</p>
-              <div id="kyc-camera-wrapper" style="position: relative; width: 100%; aspect-ratio: 4/3; max-height: 280px; border-radius: 8px; overflow: hidden; background: #0b0b0b; display: none; align-items: center; justify-content: center; margin: 8px 0;"><video id="kyc-video" style="width: 100%; height: 100%; object-fit: cover; display: block; transform: scaleX(-1);" autoplay playsinline></video><canvas id="kyc-canvas" style="position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; display: block;"></canvas></div>
-              <!-- Canvas integrado en kyc-camera-wrapper -->
-                            <!-- Consentimiento Expreso Ley 1581 Verificación de Identidad -->
-              <div style="margin: 8px 0; font-size: 10px; color: var(--humo); text-align: left; display: flex; align-items: flex-start; gap: 6px; line-height: 1.35;">
-                <input type="checkbox" id="kyc-biometric-consent" style="margin-top: 2px; accent-color: var(--luz); cursor: pointer;">
-                <label for="kyc-biometric-consent" style="cursor: pointer;">
-                  Autorizo de manera previa, expresa, libre e informada a RONDA System a tratar mis <b>datos personales sensibles de biometría facial</b> e imagen de documento con la única finalidad de prevenir suplantación y verificar mi identidad y mayoría de edad. La comparación facial ocurre localmente en mi navegador (sin guardar vectores biométricos en servidores); solo si fallan 2 intentos automáticos se remite evidencia acotada a revisión humana confidencial, la cual se purga de inmediato tras la decisión (máx. 30 días calendario si quedara pendiente). <b>Carácter facultativo (Art. 6 Ley 1581): no estoy obligado(a) a autorizar este tratamiento</b>; si declino, no se activará la cámara y podré solicitar validación presencial de documento original en puerta escribiendo a <span style="color: var(--luz);">legal@ronda.uno</span>. Consulta la <a href="#legal-privacidad" style="color: var(--luz); text-decoration: underline;">Política de Tratamiento de Datos (v2.4)</a>.
-                </label>
-              </div>
-              <button id="btn-start-kyc" class="btn" style="width: 100%; font-size: 12px; margin-bottom: 5px;">📸 Iniciar Verificación de Identidad</button>
-              <p id="kyc-status" style="font-size: 10px; color: var(--humo);">Solteros profesionales verificados con LinkedIn + rostro verificado</p>
-            </div>
+          <!-- Trazabilidad de decisión del operador (cuando aplique) -->
+          <div id="verification-trace-box" style="display: none; background: rgba(240,168,48,0.08); border: 1px solid rgba(240,168,48,0.3); border-radius: 10px; padding: 10px 12px; margin-bottom: 12px; font-size: 11px; color: var(--papel); line-height: 1.4;"></div>
 
-            <button id="btn-save-profile" class="btn ambar" style="margin-top: 10px;">Guardar Perfil</button>
-            <button id="btn-skip-profile" class="btn" style="background: transparent; border: none; color: var(--humo); font-size: 12px; margin-top: 4px;">Continuar a la app por ahora</button>
+          <!-- Lista dinámica de métodos habilitados por el operador -->
+          <div id="kyc-methods-section" style="margin-bottom: 12px;">
+            <p style="font-size: 10.5px; font-family: var(--font-mono); color: var(--luz); text-transform: uppercase; letter-spacing: 0.06em; margin: 0 0 8px; font-weight: 700;">
+              Métodos habilitados por el operador
+            </p>
+            <div id="kyc-methods-list" style="display: flex; flex-direction: column; gap: 8px;"></div>
+          </div>
+
+          <!-- Formulario ligero para métodos sin documentos sensibles (Presencial / Anfitrión / LinkedIn / Profesional) -->
+          <div id="kyc-method-form" style="display: none; background: rgba(243,237,226,0.04); border: 1px solid var(--linea); border-radius: 12px; padding: 12px; margin-bottom: 10px;">
+            <label id="kyc-method-input-label" for="kyc-method-input" style="display: block; font-size: 11px; font-family: var(--font-mono); color: var(--papel); margin-bottom: 6px;">Detalle para el operador</label>
+            <input type="text" id="kyc-method-input" class="ronda-input-premium" placeholder="Información para validación" style="margin-bottom: 8px;">
+            <p id="kyc-method-hint" style="font-size: 10.5px; color: var(--humo); margin: 0 0 10px; line-height: 1.35;">
+              Tu solicitud quedará en estado <b>Pendiente de revisión</b> hasta que el operador registre su aprobación. No se almacenan fotografías ni documentos sensibles.
+            </p>
+            <button type="button" id="btn-submit-verification-method" class="btn ambar" style="width: 100%; font-size: 12px; font-weight: 700; padding: 11px;">
+              Enviar solicitud de verificación
+            </button>
+          </div>
+
+          <!-- Flujo opcional con cámara local (solo visible si el operador habilita biometric_selfie y el usuario lo elige) -->
+          <div id="kyc-container" style="display: none; margin-top: 6px; border: 1px dashed var(--linea); padding: 10px; border-radius: 8px; position: relative;">
+            <p style="font-size: 11px; color: var(--luz); margin-bottom: 5px; font-weight: 700;">📸 Verificación Biométrica Local (Opcional)</p>
+            <div id="kyc-camera-wrapper" style="position: relative; width: 100%; max-width: 248px; aspect-ratio: 3/4; max-height: 330px; border-radius: 14px; overflow: hidden; background: #0b0b0b; display: none; align-items: center; justify-content: center; margin: 10px auto; border: 1px solid rgba(240,168,48,0.32); box-shadow: 0 0 32px rgba(243,237,226,0.14);"><video id="kyc-video" style="width: 100%; height: 100%; object-fit: cover; display: block; transform: scaleX(-1); filter: brightness(1.22) contrast(1.06);" autoplay playsinline></video><canvas id="kyc-canvas" style="position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; display: block;"></canvas></div>
+            <!-- Consentimiento Expreso Ley 1581 Verificación de Identidad -->
+            <div style="margin: 8px 0; font-size: 10px; color: var(--humo); text-align: left; display: flex; align-items: flex-start; gap: 6px; line-height: 1.35;">
+              <input type="checkbox" id="kyc-biometric-consent" style="margin-top: 2px; accent-color: var(--luz); cursor: pointer;">
+              <label for="kyc-biometric-consent" style="cursor: pointer;">
+                Autorizo de manera previa, expresa, libre e informada a RONDA System a tratar mis <b>datos personales sensibles de biometría facial</b> e imagen de documento con la única finalidad de prevenir suplantación y verificar mi identidad y mayoría de edad. La comparación facial ocurre localmente en mi navegador (sin guardar vectores biométricos en servidores); solo si fallan 2 intentos automáticos se remite evidencia acotada a revisión humana confidencial, la cual se purga de inmediato tras la decisión (máx. 30 días calendario si quedara pendiente). <b>Carácter facultativo (Art. 6 Ley 1581): no estoy obligado(a) a autorizar este tratamiento</b>; si declino, puedo elegir revisión presencial u otro método habilitado por el operador. Consulta la <a href="#legal-privacidad" style="color: var(--luz); text-decoration: underline;">Política de Tratamiento de Datos (v2.4)</a>.
+              </label>
+            </div>
+            <button id="btn-start-kyc" class="btn" style="width: 100%; font-size: 12px; margin-bottom: 5px;">📸 Iniciar Verificación con Cámara</button>
+          </div>
+
+          <p id="kyc-status" style="font-size: 11px; color: var(--humo); margin: 8px 0 4px; line-height: 1.4;"></p>
+
+          <div class="acciones" style="flex-direction: column; gap: 6px; margin-top: 10px;">
+            <button id="btn-save-profile" class="btn" style="width: 100%; border-color: var(--linea); color: var(--papel);">Listo · Volver</button>
+            <button id="btn-skip-profile" class="btn" style="background: transparent; border: none; color: var(--humo); font-size: 12px;">Seguir explorando eventos</button>
           </div>
         </div>
       </div>
@@ -209,106 +222,59 @@
   </header>
 
   
-  <!-- Vista: Login / Auth / Lista de Espera -->
-  <section id="view-auth" class="panel on">
-    <div class="auth-card" style="margin-top: 20px;">
-      
-      <!-- FORM LISTA DE ESPERA (Flujo Principal Sin Fricción) -->
-      <div id="waitlist-container" style="text-align: left;">
-        <span class="badge luz" style="margin-bottom: 8px; text-transform: uppercase; font-size: 10px; letter-spacing: 1px;">✦ PRÓXIMO LANZAMIENTO BOGOTÁ</span>
-        <h3 style="font-family: var(--font-serif); font-size: 24px; margin-bottom: 6px; color: var(--papel);">Lista de Espera Exclusiva</h3>
-        <p class="detalle" style="margin-bottom: 18px; font-size: 13px; color: var(--humo); line-height: 1.45;">
-          RONDA reúne a solteros profesionales de alto valor en experiencias gastronómicas y citas de 6 minutos en Bogotá. Déjanos tus datos para recibir tu invitación prioritaria antes de abrir salas al público general.
-        </p>
+  <!-- Vista: Autenticación Sencilla y Registro Único (solo cuando una acción requiere cuenta) -->
+  <section id="view-auth" class="panel">
+    <div class="auth-card" style="margin-top: 14px;">
+      <button type="button" id="btn-auth-back-catalog" class="auth-explore-banner">
+        <span class="auth-explore-left">
+          <span class="auth-explore-icon" aria-hidden="true">✨</span>
+          <span class="auth-explore-copy">
+            <strong>Explorar eventos</strong>
+            <small>Ver cartelera de noches disponibles</small>
+          </span>
+        </span>
+        <span class="auth-explore-arrow" aria-hidden="true">→</span>
+      </button>
 
-        <div id="auth-waitlist-form" class="acciones" style="flex-direction: column; gap: 14px; text-align: left;">
-          <div>
-            <label style="display: block; font-size: 11.5px; color: var(--humo); margin-bottom: 4px; font-family: var(--font-mono);">Nombre completo *</label>
-            <input type="text" id="auth-wl-name" required placeholder="Tu nombre y apellido" style="width: 100%; padding: 12px 14px; background: rgba(22,16,27,0.6); border: 1px solid var(--linea); color: var(--papel); border-radius: 8px; font-family: inherit; font-size: 14px;">
-          </div>
-          <div>
-            <label style="display: block; font-size: 11.5px; color: var(--humo); margin-bottom: 4px; font-family: var(--font-mono);">WhatsApp (+57...) *</label>
-            <input type="tel" id="auth-wl-phone" required placeholder="Ej. 3001234567" style="width: 100%; padding: 12px 14px; background: rgba(22,16,27,0.6); border: 1px solid var(--linea); color: var(--papel); border-radius: 8px; font-family: inherit; font-size: 14px;">
-          </div>
-          <div>
-            <label style="display: block; font-size: 11.5px; color: var(--humo); margin-bottom: 4px; font-family: var(--font-mono);">Correo electrónico *</label>
-            <input type="email" id="auth-wl-email" required placeholder="tu@correo.com" style="width: 100%; padding: 12px 14px; background: rgba(22,16,27,0.6); border: 1px solid var(--linea); color: var(--papel); border-radius: 8px; font-family: inherit; font-size: 14px;">
-          </div>
-          <div>
-            <label style="display: block; font-size: 11.5px; color: var(--luz); margin-bottom: 4px; font-family: var(--font-mono); font-weight: 600;">
-              💼 Perfil o Usuario de LinkedIn (Opcional · Prioridad VIP ⚡)
-            </label>
-            <input type="text" id="auth-wl-linkedin" placeholder="linkedin.com/in/tu-perfil o tu usuario" style="width: 100%; padding: 12px 14px; background: rgba(22,16,27,0.6); border: 1px solid var(--linea); color: var(--papel); border-radius: 8px; font-family: inherit; font-size: 14px;">
-            <span style="font-size: 11px; color: var(--humo); display: block; margin-top: 4px; line-height: 1.35;">
-              Vincúlalo ahora o más adelante para desbloquear tu insignia <b>Verificado</b> y acceso preferente.
-            </span>
-          </div>
-          <div style="font-size: 10.5px; color: var(--humo); text-align: left; display: flex; align-items: flex-start; gap: 8px; line-height: 1.35;">
-            <input type="checkbox" id="auth-wl-consent" style="margin-top: 2px; accent-color: var(--luz); cursor: pointer;">
-            <label for="auth-wl-consent" style="cursor: pointer;">
-              Autorizo de manera previa, expresa e informada a RONDA System a tratar mis datos personales para gestionar mi registro en la lista de espera y enviarme la invitación de apertura, conforme a la <a href="#legal-privacidad" onclick="const m=document.getElementById('modal-legal-privacidad'); if(m){m.style.display='flex';} return false;" style="color: var(--luz); text-decoration: underline;">Política de Tratamiento de Datos (Ley 1581 de 2012)</a>.
-            </label>
-          </div>
-          <button id="btn-submit-auth-waitlist" class="btn luz" style="width: 100%; margin-top: 6px; font-weight: 700;">
-            ✨ Unirme a la Lista de Espera
-          </button>
-        </div>
+      <!-- Banner contextual de la acción que el usuario estaba realizando -->
+      <div id="auth-context-banner" style="display: none; background: rgba(240,168,48,0.1); border: 1px solid rgba(240,168,48,0.35); border-radius: 12px; padding: 10px 12px; margin-bottom: 14px; font-size: 12px; color: var(--papel); line-height: 1.4; text-align: left;"></div>
 
-        <div id="auth-waitlist-success" style="display: none; background: rgba(46,107,84,0.18); border: 1px solid rgba(46,107,84,0.5); border-radius: 12px; padding: 22px 16px; text-align: center; margin-top: 14px;">
-          <div style="font-size: 36px; margin-bottom: 8px;">🥂</div>
-          <h4 style="font-family: var(--font-serif); font-size: 20px; color: var(--papel); margin: 0 0 6px;">¡Estás en la Lista de Espera!</h4>
-          <p style="font-size: 13px; color: var(--humo); margin: 0 0 12px; line-height: 1.45;">
-            Hemos registrado tus datos. Te contactaremos vía WhatsApp con la invitación anticipada y exclusiva antes de abrir la sala al público general.
-          </p>
-          <div id="auth-wl-boost-card" class="waitlist-boost-card" style="display: none;">
-            <p style="font-size: 12px; color: var(--luz); font-weight: 700; margin: 0 0 6px;">⚡ ¿Deseas acelerar tu acceso?</p>
-            <p style="font-size: 11.5px; color: var(--humo); margin: 0 0 10px; line-height: 1.4;">
-              Los solteros que vinculan su perfil profesional de LinkedIn reciben prioridad de asignación y la insignia <b>Verificado</b> para el primer evento.
-            </p>
-            <div style="display: flex; gap: 8px;">
-              <input type="text" id="auth-wl-boost-linkedin" placeholder="linkedin.com/in/tu-perfil o usuario" style="flex: 1; padding: 10px 12px; background: rgba(0,0,0,0.4); border: 1px solid var(--linea); color: var(--papel); border-radius: 8px; font-size: 12.5px;">
-              <button type="button" id="btn-submit-boost-linkedin" class="btn ambar" style="font-size: 11.5px; padding: 10px 14px; font-weight: 700; white-space: nowrap;">
-                Vincular
-              </button>
-            </div>
-            <div id="auth-wl-boost-success" style="display: none; color: #79D3AC; font-size: 11.5px; font-weight: 600; margin-top: 8px; text-align: center;">
-              ✓ ¡Perfil vinculado con éxito! Prioridad VIP activada.
-            </div>
-          </div>
-        </div>
-
-        <div style="margin-top: 24px; padding-top: 16px; border-top: 1px solid var(--linea); font-size: 11.5px; color: var(--humo);">
-          <span>¿Equipo o anfitrión? </span>
-          <button id="btn-toggle-admin-login" type="button" style="background: none; border: none; color: var(--luz); cursor: pointer; text-decoration: underline; font-family: inherit; font-size: 11.5px; padding: 0;">
-            Acceso a pruebas
-          </button>
-        </div>
+      <!-- Tabs directas: Iniciar Sesión / Crear Cuenta -->
+      <div id="auth-mode-tabs" style="display: grid; grid-template-columns: 1fr 1fr; gap: 6px; background: rgba(0,0,0,0.28); padding: 4px; border-radius: 12px; border: 1px solid var(--linea); margin-bottom: 16px;">
+        <button type="button" id="btn-tab-login" class="btn ambar" style="font-size: 12px; padding: 9px; border-radius: 9px; font-weight: 700;">Iniciar Sesión</button>
+        <button type="button" id="btn-tab-register" class="btn" style="font-size: 12px; padding: 9px; border-radius: 9px; background: transparent; border: none; color: var(--humo);">Crear Cuenta</button>
       </div>
 
-      <!-- FORM LOGIN INTERNO (Para pruebas / administradores) -->
-      <form id="login-form" class="acciones" style="flex-direction: column; display: none;" onsubmit="event.preventDefault();">
-        <h4 style="font-family: var(--font-display); font-size: 20px; color: var(--papel); margin-bottom: 4px;">Acceso del Equipo</h4>
-        <p class="detalle" style="margin-bottom: 16px; font-size: 11.5px;">Acceso para pruebas y administración.</p>
-        <input type="email" id="login-email" placeholder="Correo electrónico" class="ronda-input">
+      <!-- FORM LOGIN DIRECTO -->
+      <form id="login-form" class="acciones" style="flex-direction: column; display: flex; text-align: left;" onsubmit="event.preventDefault();">
+        <h4 style="font-family: var(--font-display); font-size: 22px; color: var(--papel); margin: 0 0 4px;">Bienvenido de vuelta</h4>
+        <p class="detalle" style="margin-bottom: 14px; font-size: 12px; color: var(--humo);">Ingresa con tu correo para gestionar tus reservas y perfil.</p>
+        <input type="email" id="login-email" placeholder="Correo electrónico" class="ronda-input" autocomplete="email">
         <input type="password" id="login-password" placeholder="Contraseña" class="ronda-input" autocomplete="current-password">
         <div style="text-align: right; margin-top: -4px; margin-bottom: 8px;">
           <button type="button" id="btn-login-forgot" style="background: none; border: none; color: var(--luz); font-size: 11px; font-family: var(--font-mono); cursor: pointer; text-decoration: underline; padding: 0;">
             ¿Olvidaste tu contraseña?
           </button>
         </div>
-        <button type="submit" id="btn-real-login" class="btn ambar" style="margin-top: 2px;">Ingresar</button>
-        <button type="button" id="btn-back-to-waitlist" class="btn" style="background: transparent; margin-top: 8px; font-size: 12px; border: none; color: var(--humo);">← Volver a Lista de Espera</button>
-        <button type="button" id="btn-show-register" class="btn" style="background: transparent; margin-top: 6px; font-size: 11px; border: none; color: rgba(243,237,226,0.4);">Registro interno</button>
+        <button type="submit" id="btn-real-login" class="btn ambar" style="margin-top: 2px; font-weight: 700;">Ingresar</button>
+        <button type="button" id="btn-show-register" class="btn" style="background: transparent; margin-top: 8px; font-size: 12px; border: none; color: var(--luz);">¿Nuevo en RONDA? Crear cuenta en 1 paso →</button>
       </form>
 
-      <!-- FORM REGISTRO SUTIL (2 PASOS) -->
-      <form id="register-form" class="acciones" style="flex-direction: column; display: none;" onsubmit="event.preventDefault();">
-        
-        <!-- Paso 1 -->
+      <!-- FORM REGISTRO ÚNICO (1 solo formulario conciso, sin pedir datos dos veces) -->
+      <form id="register-form" class="acciones" style="flex-direction: column; display: none; text-align: left;" onsubmit="event.preventDefault();">
+        <h4 style="font-family: var(--font-display); font-size: 22px; color: var(--papel); margin: 0 0 4px;">Crea tu cuenta</h4>
+        <p style="font-size: 12px; margin-bottom: 14px; color: var(--humo); line-height: 1.4;">Completa tus datos una sola vez. Tu perfil quedará listo para todas las noches RONDA.</p>
+
         <div id="reg-step-1">
-          <input type="email" id="reg-email" placeholder="Correo electrónico" class="ronda-input">
+          <label style="font-size: 11px; color: var(--humo); font-family: var(--font-mono); display: block; margin-bottom: 4px;">Nombre completo *</label>
+          <input type="text" id="reg-name" placeholder="Tu nombre y apellido" class="ronda-input" autocomplete="name">
+
+          <label style="font-size: 11px; color: var(--humo); font-family: var(--font-mono); display: block; margin-bottom: 4px;">Correo electrónico *</label>
+          <input type="email" id="reg-email" placeholder="tu@correo.com" class="ronda-input" autocomplete="email">
+
+          <label style="font-size: 11px; color: var(--humo); font-family: var(--font-mono); display: block; margin-bottom: 4px;">Contraseña *</label>
           <div style="position: relative; width: 100%;">
-            <input type="password" id="reg-password" placeholder="Crea una contraseña" class="ronda-input" autocomplete="new-password" style="padding-right: 40px; margin-bottom: 4px;">
+            <input type="password" id="reg-password" placeholder="Mínimo 6 caracteres" class="ronda-input" autocomplete="new-password" style="padding-right: 40px; margin-bottom: 4px;">
             <button type="button" id="btn-toggle-reg-password" style="position: absolute; right: 12px; top: 21px; transform: translateY(-50%); background: none; border: none; color: var(--humo); cursor: pointer; padding: 4px; font-size: 14px;" title="Mostrar / Ocultar contraseña">👁️</button>
           </div>
           <div style="display: flex; justify-content: space-between; align-items: center; margin: 2px 0 10px; font-size: 11px;">
@@ -317,72 +283,126 @@
             </button>
             <span id="reg-pwd-copied" style="color: #79D3AC; font-size: 10px; font-family: var(--font-mono); display: none;">✓ Copiada</span>
           </div>
-          <button type="button" id="btn-next-step" class="btn ambar" style="margin-top: 4px; width: 100%;">Continuar</button>
         </div>
 
-        <!-- Paso 2 -->
-        <div id="reg-step-2" style="display: none; text-align: left;">
-          <p style="font-size: 11.5px; margin-bottom: 12px; color: var(--humo);">Último paso para completar tu perfil</p>
-          <input type="text" id="reg-name" placeholder="Tu Nombre (Ej. Juan)" class="ronda-input">
-          
-          <!-- Fecha de Nacimiento y Cálculo de Zodíaco en Vivo -->
+        <div id="reg-step-2" style="display: block; text-align: left;">
+          <!-- Fecha de Nacimiento para validar elegibilidad (+18) -->
           <div style="margin-bottom: 10px;">
-            <label style="font-size: 11px; color: var(--humo); font-family: var(--font-mono); display: block; margin-bottom: 4px;">Fecha de Nacimiento</label>
-            <input type="date" id="reg-birthdate" class="ronda-input" style="margin-bottom: 4px;" max="2008-01-01">
-            <div id="reg-zodiac-preview" style="font-family: var(--font-mono); font-size: 11.5px; color: var(--luz); background: rgba(240,168,48,0.1); border: 1px solid rgba(240,168,48,0.25); padding: 5px 10px; border-radius: 8px; display: none; margin-top: 4px; align-items: center; gap: 6px;">
-              <!-- e.g. 🎂 29 años · ♏ Escorpio -->
-            </div>
+            <label style="font-size: 11px; color: var(--humo); font-family: var(--font-mono); display: block; margin-bottom: 4px;">Fecha de nacimiento (+18) *</label>
+            <input type="date" id="reg-birthdate" class="ronda-input" style="margin-bottom: 4px;" max="2008-12-31">
+            <div id="reg-zodiac-preview" style="font-family: var(--font-mono); font-size: 11.5px; color: var(--luz); background: rgba(240,168,48,0.1); border: 1px solid rgba(240,168,48,0.25); padding: 5px 10px; border-radius: 8px; display: none; margin-top: 4px; align-items: center; gap: 6px;"></div>
           </div>
 
           <div style="display: flex; gap: 10px; margin-bottom: 10px;">
-            <select id="reg-gender" class="ronda-input" style="flex: 1;">
-              <option value="" disabled selected>Género</option>
-              <option value="Hombre">Hombre</option>
-              <option value="Mujer">Mujer</option>
-              <option value="Otro">Otro</option>
-            </select>
-            <select id="reg-interest" class="ronda-input" style="flex: 1;">
-              <option value="" disabled selected>Busco conocer</option>
-              <option value="Mujeres">Mujeres</option>
-              <option value="Hombres">Hombres</option>
-              <option value="Ambos">Ambos</option>
-            </select>
+            <div style="flex: 1;">
+              <label style="font-size: 11px; color: var(--humo); font-family: var(--font-mono); display: block; margin-bottom: 4px;">Género *</label>
+              <select id="reg-gender" class="ronda-input" style="margin-bottom: 0;">
+                <option value="" disabled selected>Seleccionar</option>
+                <option value="Hombre">Hombre</option>
+                <option value="Mujer">Mujer</option>
+                <option value="Otro">Otro</option>
+              </select>
+            </div>
+            <div style="flex: 1;">
+              <label style="font-size: 11px; color: var(--humo); font-family: var(--font-mono); display: block; margin-bottom: 4px;">Busco conocer *</label>
+              <select id="reg-interest" class="ronda-input" style="margin-bottom: 0;">
+                <option value="" disabled selected>Seleccionar</option>
+                <option value="Mujeres">Mujeres</option>
+                <option value="Hombres">Hombres</option>
+                <option value="Ambos">Ambos</option>
+              </select>
+            </div>
+          </div>
+
+          <div style="margin-bottom: 8px;">
+            <label style="font-size: 11px; color: var(--humo); font-family: var(--font-mono); display: block; margin-bottom: 4px;">Ocupación / Profesión (Opcional)</label>
+            <input type="text" id="reg-profession" placeholder="Ej. Arquitectura, Finanzas, Medicina..." class="ronda-input" style="margin-bottom: 6px;">
           </div>
 
           <div style="margin-bottom: 10px;">
-            <label style="font-size: 11px; color: var(--luz); font-family: var(--font-mono); display: block; margin-bottom: 4px; font-weight: 700;">💼 Perfil de LinkedIn (Opcional · Recomendado)</label>
+            <label style="font-size: 11px; color: var(--humo); font-family: var(--font-mono); display: block; margin-bottom: 4px;">Perfil de LinkedIn (Opcional)</label>
             <input type="url" id="reg-linkedin" placeholder="https://linkedin.com/in/tu-perfil" class="ronda-input" style="margin-bottom: 2px;">
-            <span style="font-size: 9.5px; color: var(--humo); display: block; line-height: 1.3;">RONDA valida perfiles profesionales. Puedes enlazar tu LinkedIn ahora o más tarde desde tu perfil.</span>
           </div>
 
-          <div style="margin-top: 12px; margin-bottom: 8px; font-size: 10.5px; color: var(--humo); text-align: left; display: flex; align-items: flex-start; gap: 8px; line-height: 1.35;">
+          <div style="margin-top: 10px; margin-bottom: 8px; font-size: 10.5px; color: var(--humo); text-align: left; display: flex; align-items: flex-start; gap: 8px; line-height: 1.35;">
             <input type="checkbox" id="reg-terms-consent" style="margin-top: 2px; accent-color: var(--luz); cursor: pointer;">
             <label for="reg-terms-consent" style="cursor: pointer;">
-              He leído y acepto los <a href="#legal-terminos" style="color: var(--luz); text-decoration: underline;">Términos y Condiciones</a>. Autorizo de forma previa, expresa e informada a RONDA System a tratar mis datos personales generales (incluyendo su transmisión internacional segura a encargados tecnológicos como Google Firebase y Vercel) para crear mi cuenta y prestarme el servicio, conforme a la <a href="#legal-privacidad" style="color: var(--luz); text-decoration: underline;">Política de Tratamiento de Datos (v2.4)</a> y la Ley 1581 de 2012. La autorización facultativa sobre datos sensibles biométricos se solicita por separado.
+              He leído y acepto los <a href="#legal-terminos" style="color: var(--luz); text-decoration: underline;">Términos y Condiciones</a>. Autorizo de forma previa, expresa e informada a RONDA System a tratar mis datos personales generales (incluyendo su transmisión internacional segura a encargados tecnológicos como Google Firebase y Vercel) para crear mi cuenta y prestarme el servicio, conforme a la <a href="#legal-privacidad" style="color: var(--luz); text-decoration: underline;">Política de Tratamiento de Datos (v2.4)</a> y la Ley 1581 de 2012.
             </label>
           </div>
 
-          <button type="button" id="btn-real-register" class="btn ambar" style="margin-top: 15px; width: 100%;">Crear Cuenta y Entrar</button>
+          <button type="button" id="btn-real-register" class="btn ambar" style="margin-top: 12px; width: 100%; font-weight: 700;">Crear Cuenta y Continuar</button>
         </div>
 
-        <button type="button" id="btn-show-login" class="btn" style="background: transparent; margin-top: 10px; font-size: 18px; line-height: 1; padding: 6px; color: var(--humo); border: none;" title="Atrás">←</button>
+        <button type="button" id="btn-show-login" class="btn" style="background: transparent; margin-top: 8px; font-size: 12px; padding: 6px; color: var(--humo); border: none;">¿Ya tienes cuenta? Iniciar sesión</button>
       </form>
+
+      <!-- Opción secundaria discreta: Lista de espera por WhatsApp sin crear cuenta -->
+      <div style="margin-top: 18px; padding-top: 14px; border-top: 1px dashed var(--linea); text-align: center;">
+        <button type="button" id="btn-toggle-waitlist-box" style="background: none; border: none; color: var(--humo); font-size: 11px; cursor: pointer; text-decoration: underline; font-family: inherit;">
+          ¿Prefieres solo recibir alertas por WhatsApp sin crear cuenta? Lista de espera
+        </button>
+      </div>
+
+      <div id="waitlist-container" style="display: none; text-align: left; margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--linea);">
+        <h4 style="font-family: var(--font-serif); font-size: 18px; margin: 0 0 6px; color: var(--papel);">Alertas de Nuevas Fechas</h4>
+        <div id="auth-waitlist-form" class="acciones" style="flex-direction: column; gap: 10px; text-align: left;">
+          <input type="text" id="auth-wl-name" placeholder="Tu nombre y apellido *" class="ronda-input" style="margin-bottom: 0;">
+          <input type="tel" id="auth-wl-phone" placeholder="WhatsApp (+57...) *" class="ronda-input" style="margin-bottom: 0;">
+          <input type="email" id="auth-wl-email" placeholder="Correo electrónico *" class="ronda-input" style="margin-bottom: 0;">
+          <input type="text" id="auth-wl-linkedin" placeholder="LinkedIn (Opcional)" class="ronda-input" style="margin-bottom: 0;">
+          <div style="font-size: 10.5px; color: var(--humo); text-align: left; display: flex; align-items: flex-start; gap: 8px; line-height: 1.35;">
+            <input type="checkbox" id="auth-wl-consent" style="margin-top: 2px; accent-color: var(--luz); cursor: pointer;">
+            <label for="auth-wl-consent" style="cursor: pointer;">
+              Autorizo a RONDA System a tratar mis datos para enviarme invitaciones de próximas fechas conforme a la <a href="#legal-privacidad" onclick="const m=document.getElementById('modal-legal-privacidad'); if(m){m.style.display='flex';} return false;" style="color: var(--luz); text-decoration: underline;">Política de Tratamiento de Datos (Ley 1581 de 2012)</a>.
+            </label>
+          </div>
+          <button id="btn-submit-auth-waitlist" class="btn luz" style="width: 100%; font-weight: 700;">✨ Recibir Invitaciones</button>
+        </div>
+        <div id="auth-waitlist-success" style="display: none; background: rgba(46,107,84,0.18); border: 1px solid rgba(46,107,84,0.5); border-radius: 12px; padding: 16px; text-align: center; margin-top: 10px;">
+          <h4 style="font-family: var(--font-serif); font-size: 18px; color: var(--papel); margin: 0 0 4px;">¡Registrado en Alertas!</h4>
+          <p style="font-size: 12px; color: var(--humo); margin: 0;">Te avisaremos cuando abramos nuevas salas.</p>
+          <div id="auth-wl-boost-card" style="display: none;"></div>
+        </div>
+      </div>
 
     </div>
   </section>
 
-  <!-- Vista: Lobby / Discovery (Esta Semana) -->
-  <section id="view-lobby" class="panel">
-    <div class="cab-pant" style="display: flex; justify-content: space-between; align-items: center; margin: 6px 0 18px;">
-      <h3 style="font-family: var(--font-display); font-size: 30px; font-weight: 700; margin: 0; color: var(--papel); letter-spacing: -0.01em;">Esta semana</h3>
-      <span class="chip gris" style="font-size: 11px; padding: 5px 12px;">25–34 · Zona G</span>
+  <!-- Vista: Catálogo de Eventos / Discovery (Entrada Principal Sin Bloqueos) -->
+  <section id="view-lobby" class="panel on">
+    <div class="cab-pant" style="display: flex; justify-content: space-between; align-items: flex-end; margin: 6px 0 14px; gap: 10px; flex-wrap: wrap;">
+      <div>
+        <span style="font-family: var(--font-mono); font-size: 10px; color: var(--luz); text-transform: uppercase; letter-spacing: 0.12em; display: block; margin-bottom: 2px;">Cartelera Bogotá</span>
+        <h3 style="font-family: var(--font-display); font-size: 28px; font-weight: 700; margin: 0; color: var(--papel); letter-spacing: -0.01em;">Próximas Noches</h3>
+      </div>
+      <span id="catalog-count-chip" class="chip gris" style="font-size: 10.5px; padding: 5px 11px;">Exploración libre</span>
     </div>
 
-    <!-- Widget de Onboarding Gamificado: Pasaporte a la Noche -->
-    <div id="onboarding-passport-container" style="margin-bottom: 20px;"></div>
+    <!-- Filtros del Catálogo (Funciona para visitantes y usuarios registrados) -->
+    <div id="catalog-filters-bar" style="display: flex; flex-direction: column; gap: 8px; margin-bottom: 16px; background: rgba(243,237,226,0.03); border: 1px solid var(--linea); border-radius: 14px; padding: 10px 12px;">
+      <div style="display: flex; gap: 8px; align-items: center;">
+        <input type="search" id="catalog-search-input" placeholder="🔍 Buscar bar, zona o día..." style="flex: 1; padding: 8px 11px; border-radius: 9px; border: 1px solid var(--linea); background: rgba(0,0,0,0.28); color: var(--papel); font-size: 12px; outline: none; font-family: inherit;">
+        <select id="catalog-filter-status" aria-label="Filtrar por disponibilidad" style="padding: 8px 10px; border-radius: 9px; border: 1px solid var(--linea); background: rgba(22,16,27,0.92); color: var(--papel); font-size: 11.5px; outline: none; font-family: var(--font-mono);">
+          <option value="all">Todos</option>
+          <option value="available">Con cupos</option>
+          <option value="waitlist">Lista espera</option>
+        </select>
+      </div>
+      <div id="catalog-zone-pills" style="display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px;">
+        <button type="button" class="chip ambar catalog-zone-pill" data-zone="all" style="cursor: pointer; border: none; font-size: 10.5px; padding: 4px 10px; white-space: nowrap;">Todas las zonas</button>
+        <button type="button" class="chip gris catalog-zone-pill" data-zone="Zona G" style="cursor: pointer; border: none; font-size: 10.5px; padding: 4px 10px; white-space: nowrap;">Zona G</button>
+        <button type="button" class="chip gris catalog-zone-pill" data-zone="Chapinero Alto" style="cursor: pointer; border: none; font-size: 10.5px; padding: 4px 10px; white-space: nowrap;">Chapinero Alto</button>
+        <button type="button" class="chip gris catalog-zone-pill" data-zone="Quinta Camacho" style="cursor: pointer; border: none; font-size: 10.5px; padding: 4px 10px; white-space: nowrap;">Quinta Camacho</button>
+        <button type="button" class="chip gris catalog-zone-pill" data-zone="Usaquén" style="cursor: pointer; border: none; font-size: 10.5px; padding: 4px 10px; white-space: nowrap;">Usaquén</button>
+      </div>
+    </div>
+
+    <!-- Resumen discreto y no bloqueante del perfil/verificación solo para usuarios autenticados -->
+    <div id="onboarding-passport-container" style="margin-bottom: 16px;"></div>
 
     <div id="discovery-feed">
-      <!-- Renderizado dinámicamente con las clases oficiales desde client.ts -->
+      <!-- Renderizado dinámicamente desde client.ts -->
     </div>
 
     <div class="aviso" style="margin-top: 16px;">
@@ -486,22 +506,64 @@
       <button class="profile-tab-btn" data-tab="passport" style="flex: 1;">🎫 Pasaporte & Pases</button>
     </div>
 
-    <!-- TAB 1: SOBRE MÍ -->
+    <!-- TAB 1: PERFIL ESTRUCTURADO EN SECCIONES CLARAS -->
     <div id="tab-content-about" class="profile-tab-content active">
-      <div style="background: rgba(28, 19, 36, 0.65); backdrop-filter: blur(12px); border: 1px solid var(--linea); border-radius: var(--r); padding: 18px; font-size: 12.5px;">
-        <div class="kv"><span>Género</span><b id="about-gender">No especificado</b></div>
-        <div class="kv"><span>Interés</span><b id="about-orientation">No especificado</b></div>
-        <div class="kv"><span>Signo Zodíaco</span><b id="about-zodiac">No especificado</b></div>
-        <div class="kv"><span>Barrios frecuentes</span><b id="about-zones">No especificado</b></div>
-        <div class="kv"><span>Cóctel de Autor</span><b id="about-cocktail">No especificado</b></div>
-        <div class="kv" id="profile-row-linkedin" style="display: none;">
-          <span>Perfil LinkedIn</span>
-          <b><a id="profile-linkedin-link" href="#" target="_blank" style="color: var(--luz); text-decoration: underline;">Ver Perfil ↗</a></b>
+      <div style="display: flex; flex-direction: column; gap: 12px; font-size: 12.5px;">
+
+        <!-- 1. Estado de Verificación de Identidad -->
+        <div id="profile-verification-card" style="background: rgba(28, 19, 36, 0.72); border: 1px solid var(--linea); border-radius: var(--r); padding: 14px 16px;">
+          <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 6px;">
+            <span style="font-family: var(--font-mono); font-size: 10.5px; color: var(--luz); text-transform: uppercase; font-weight: 700; letter-spacing: 0.06em;">🛡️ Estado de Verificación</span>
+            <span id="profile-verification-chip" class="chip gris" style="font-size: 9.5px; padding: 3px 8px;">No iniciado</span>
+          </div>
+          <p id="profile-verification-desc" style="font-size: 11.5px; color: var(--humo); margin: 0 0 10px; line-height: 1.4;">
+            Consulta o inicia tu verificación según los métodos habilitados por el operador.
+          </p>
+          <div id="profile-verification-trace" style="display: none; font-size: 10.5px; font-family: var(--font-mono); color: var(--papel); background: rgba(0,0,0,0.25); padding: 7px 10px; border-radius: 8px; margin-bottom: 10px;"></div>
+          <button type="button" id="btn-profile-open-verification" class="btn ambar" style="width: 100%; font-size: 11.5px; padding: 9px 12px; font-weight: 700;">
+            Gestionar Verificación de Identidad
+          </button>
         </div>
-        <div class="rule" style="margin: 12px 0 10px;"></div>
-        <p style="font-size: 11.5px; color: var(--humo); margin: 4px 0 0; line-height: 1.45;">
-          ✨ <i>En las rondas de 6 minutos, estos datos ayudan a romper el hielo naturalmente sin preguntas aburridas.</i>
-        </p>
+
+        <!-- 2. Información Personal -->
+        <div style="background: rgba(28, 19, 36, 0.65); border: 1px solid var(--linea); border-radius: var(--r); padding: 14px 16px;">
+          <span style="font-family: var(--font-mono); font-size: 10.5px; color: var(--luz); text-transform: uppercase; font-weight: 700; letter-spacing: 0.06em; display: block; margin-bottom: 8px;">👤 Información Personal</span>
+          <div class="kv"><span>Correo de cuenta</span><b id="about-email">No especificado</b></div>
+          <div class="kv"><span>Nacimiento / Edad</span><b id="about-birthdate">No especificado</b></div>
+          <div class="kv"><span>Género</span><b id="about-gender">No especificado</b></div>
+          <div class="kv"><span>Signo Zodíaco</span><b id="about-zodiac">No especificado</b></div>
+        </div>
+
+        <!-- 3. Preferencias -->
+        <div style="background: rgba(28, 19, 36, 0.65); border: 1px solid var(--linea); border-radius: var(--r); padding: 14px 16px;">
+          <span style="font-family: var(--font-mono); font-size: 10.5px; color: var(--luz); text-transform: uppercase; font-weight: 700; letter-spacing: 0.06em; display: block; margin-bottom: 8px;">🍸 Preferencias</span>
+          <div class="kv"><span>Me interesa conocer</span><b id="about-orientation">No especificado</b></div>
+          <div class="kv"><span>Barrios frecuentes</span><b id="about-zones">No especificado</b></div>
+          <div class="kv"><span>Cóctel de Autor</span><b id="about-cocktail">No especificado</b></div>
+        </div>
+
+        <!-- 4. Información Profesional -->
+        <div style="background: rgba(28, 19, 36, 0.65); border: 1px solid var(--linea); border-radius: var(--r); padding: 14px 16px;">
+          <span style="font-family: var(--font-mono); font-size: 10.5px; color: var(--luz); text-transform: uppercase; font-weight: 700; letter-spacing: 0.06em; display: block; margin-bottom: 8px;">💼 Información Profesional</span>
+          <div class="kv"><span>Ocupación / Sector</span><b id="about-profession">No especificado</b></div>
+          <div class="kv" id="profile-row-linkedin">
+            <span>Perfil LinkedIn</span>
+            <b><a id="profile-linkedin-link" href="#" target="_blank" style="color: var(--luz); text-decoration: underline;">No vinculado</a></b>
+          </div>
+        </div>
+
+        <!-- 5. Reservas y Compras Activas -->
+        <div style="background: rgba(28, 19, 36, 0.65); border: 1px solid var(--linea); border-radius: var(--r); padding: 14px 16px;">
+          <span style="font-family: var(--font-mono); font-size: 10.5px; color: var(--luz); text-transform: uppercase; font-weight: 700; letter-spacing: 0.06em; display: block; margin-bottom: 8px;">🎟️ Reservas y Compras</span>
+          <div id="profile-reservations-summary" style="font-size: 12px; color: var(--humo);">Sin reservas activas en este momento.</div>
+        </div>
+
+        <!-- 6. Historial de Eventos -->
+        <div style="background: rgba(28, 19, 36, 0.65); border: 1px solid var(--linea); border-radius: var(--r); padding: 14px 16px;">
+          <span style="font-family: var(--font-mono); font-size: 10.5px; color: var(--luz); text-transform: uppercase; font-weight: 700; letter-spacing: 0.06em; display: block; margin-bottom: 8px;">🏛️ Historial de Eventos</span>
+          <div id="profile-events-history-summary" style="font-size: 12px; color: var(--humo);">Tu historial se construirá con tus asistencias confirmadas en sala.</div>
+        </div>
+
       </div>
     </div>
 
@@ -720,6 +782,11 @@
           <div class="edit-form-group">
             
             <div class="edit-field">
+              <label>Correo de la cuenta (sincronizado)</label>
+              <input type="email" id="edit-email" class="ronda-input-premium" readonly style="opacity: 0.72; cursor: not-allowed;" title="Sincronizado con tu cuenta de autenticación">
+            </div>
+
+            <div class="edit-field">
               <label>Nombre completo</label>
               <input type="text" id="edit-name" class="ronda-input-premium" placeholder="Tu nombre">
             </div>
@@ -730,18 +797,23 @@
             </div>
 
             <div style="display: flex; gap: 10px;">
-              <div class="edit-field" style="flex: 1;">
+              <div class="edit-field" style="flex: 1.2;">
+                <label>Fecha de nacimiento</label>
+                <input type="date" id="edit-birthdate" class="ronda-input-premium" max="2008-12-31">
+              </div>
+              <div class="edit-field" style="flex: 0.8;">
                 <label>Edad</label>
                 <input type="number" id="edit-age" class="ronda-input-premium" min="18" max="99">
               </div>
-              <div class="edit-field" style="flex: 1;">
-                <label>Género</label>
-                <select id="edit-gender" class="ronda-input-premium">
-                  <option value="Hombre">Hombre</option>
-                  <option value="Mujer">Mujer</option>
-                  <option value="Otro">Otro</option>
-                </select>
-              </div>
+            </div>
+
+            <div class="edit-field">
+              <label>Género</label>
+              <select id="edit-gender" class="ronda-input-premium">
+                <option value="Hombre">Hombre</option>
+                <option value="Mujer">Mujer</option>
+                <option value="Otro">Otro</option>
+              </select>
             </div>
 
             <div class="edit-field">
@@ -751,6 +823,11 @@
                 <option value="Hombres">Hombres</option>
                 <option value="Ambos">Ambos (Todos)</option>
               </select>
+            </div>
+
+            <div class="edit-field">
+              <label>Ocupación / Profesión</label>
+              <input type="text" id="edit-profession" class="ronda-input-premium" placeholder="Ej. Arquitectura, Finanzas, Tecnología...">
             </div>
 
             <div class="edit-field">
@@ -856,6 +933,16 @@
             </ul>
           </div>
 
+          <!-- Condiciones de Admisión y Verificación Configuradas por el Operador -->
+          <div id="modal-event-verification-box" style="background: rgba(240,168,48,0.07); border: 1px solid rgba(240,168,48,0.28); border-radius: var(--r); padding: 12px 14px; margin-bottom: 14px;">
+            <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 4px;">
+              <span style="font-size: 10.5px; font-family: var(--font-mono); color: var(--luz); text-transform: uppercase; font-weight: 700;">🛡️ Admisión del Evento</span>
+              <span id="modal-event-user-verif-chip" class="chip gris" style="font-size: 9.5px; padding: 2px 8px;">Visitante</span>
+            </div>
+            <p id="modal-event-verif-rule" style="font-size: 11.5px; color: var(--papel); font-weight: 600; margin: 0 0 4px;"></p>
+            <p id="modal-event-verif-methods" style="font-size: 11px; color: var(--humo); margin: 0; line-height: 1.4;"></p>
+          </div>
+
           <!-- Precio y Desglose -->
           <div style="display: flex; justify-content: space-between; align-items: flex-end; padding: 4px 6px 14px;">
             <div>
@@ -869,9 +956,12 @@
             </span>
           </div>
 
-          <!-- Botón de Confirmación -->
+          <!-- Botón de Confirmación / Acción Contextual -->
           <button id="btn-confirm-event-booking" class="btn ambar" style="width: 100%; font-size: 13px; padding: 14px; font-weight: 700; display: flex; align-items: center; justify-content: center; gap: 8px;">
             🎟️ Reservar y Elegir Trago
+          </button>
+          <button type="button" id="btn-continue-exploring-events" class="btn" style="width: 100%; margin-top: 8px; font-size: 11.5px; padding: 9px; background: transparent; border: 1px solid var(--linea); color: var(--humo);">
+            Seguir explorando eventos
           </button>
 
           <!-- Regla de Asistencia -->
@@ -1004,21 +1094,35 @@
   </div>
 
   <!-- Modal: Pase QR Pantalla Completa (Badge) -->
-  <div id="modal-full-qr" class="modal-overlay" style="z-index: 10000; background: #000;">
-    <div style="width: 100%; height: 100%; display: flex; flex-direction: column; justify-content: center; align-items: center; padding: 20px;">
+  <div id="modal-full-qr" class="modal-overlay" style="z-index: 10000; background: radial-gradient(circle at top, #1f1328 0%, #07050a 72%);">
+    <div style="width: 100%; height: 100%; display: flex; flex-direction: column; justify-content: center; align-items: center; padding: 20px; position: relative;">
       <button id="btn-close-qr" class="modal-icon-btn" style="position: absolute; top: 20px; right: 20px; background: rgba(255,255,255,0.15); font-size: 24px; width: 44px; height: 44px; color: #fff;">✕</button>
-      
-      <h3 style="font-family: var(--font-display); font-size: 28px; color: var(--luz); margin-bottom: 6px; letter-spacing: 0.1em; text-align: center;">RONDA PASSPORT</h3>
-      <p style="color: var(--humo); font-size: 14px; font-family: var(--font-mono); margin-bottom: 40px; text-transform: uppercase;">Beneficio: -25% en Bares</p>
 
-      <div style="background: #fff; padding: 24px; border-radius: 20px; box-shadow: 0 0 40px rgba(240,168,48,0.3);">
-        <!-- Simulación de código QR grande -->
-        <div style="display: grid; grid-template-columns: repeat(12, 1fr); gap: 2px; width: 220px; height: 220px;">
-          <div style="grid-column: span 12; display: flex; flex-wrap: wrap; gap: 2px;" id="big-qr-grid"></div>
+      <span id="passport-modal-status-pill" style="font-family: var(--font-mono); font-size: 10.5px; letter-spacing: 0.14em; text-transform: uppercase; padding: 5px 12px; border-radius: 999px; background: rgba(46,107,84,0.2); border: 1px solid rgba(121,211,172,0.4); color: #79D3AC; margin-bottom: 12px;">PASAPORTE ACTIVO</span>
+
+      <h3 style="font-family: var(--font-display); font-size: 28px; color: var(--luz); margin: 0 0 6px; letter-spacing: 0.1em; text-align: center;">RONDA PASSPORT</h3>
+      <p id="passport-modal-benefit" style="color: var(--humo); font-size: 13px; font-family: var(--font-mono); margin: 0 0 24px; text-transform: uppercase; text-align: center; max-width: 320px;">Beneficio: -25% en Bares</p>
+
+      <div id="passport-modal-qr-card" style="background: #fff; padding: 18px; border-radius: 20px; box-shadow: 0 0 42px rgba(240,168,48,0.28); display: flex; flex-direction: column; align-items: center; justify-content: center; min-width: 244px; min-height: 244px;">
+        <div id="big-qr-grid" style="display: flex; align-items: center; justify-content: center; width: 212px; height: 212px;"></div>
+        <div id="passport-modal-locked-box" style="display: none; flex-direction: column; align-items: center; justify-content: center; text-align: center; width: 224px; padding: 12px 8px; gap: 10px;">
+          <div style="font-size: 36px;">🔒</div>
+          <b id="passport-locked-title" style="color: #180f20; font-size: 14px; font-family: var(--font-display);">Pasaporte Bloqueado</b>
+          <span id="passport-locked-desc" style="color: #55485f; font-size: 11.5px; line-height: 1.4;">Verifica tu identidad para activar tu código QR.</span>
+          <button type="button" id="btn-passport-modal-cta" class="btn ambar" style="font-size: 12px; padding: 9px 14px; border-radius: 999px; font-weight: 700; width: 100%;">Activar Pasaporte</button>
         </div>
       </div>
-      
-      <p style="color: rgba(255,255,255,0.7); font-size: 12px; margin-top: 30px; text-align: center; max-width: 280px; line-height: 1.5;">
+
+      <div style="margin-top: 18px; display: flex; flex-direction: column; align-items: center; gap: 4px;">
+        <div id="passport-modal-holder" style="font-size: 13px; font-weight: 700; color: var(--papel); letter-spacing: 0.02em;">Miembro RONDA</div>
+        <div style="display: flex; align-items: center; gap: 10px; font-family: var(--font-mono); font-size: 11.5px; color: var(--luz);">
+          <span id="passport-modal-code">RND-0000</span>
+          <span style="color: rgba(255,255,255,0.25);">·</span>
+          <span id="passport-modal-clock" style="color: #79D3AC;">--:--:--</span>
+        </div>
+      </div>
+
+      <p id="passport-modal-instructions" style="color: rgba(255,255,255,0.72); font-size: 12px; margin-top: 16px; text-align: center; max-width: 290px; line-height: 1.5;">
         Presenta este código al mesero para validar tu estatus RONDA y aplicar el descuento de la comunidad.
       </p>
     </div>

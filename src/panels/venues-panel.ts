@@ -10,12 +10,12 @@
  */
 import { deleteField } from 'firebase/firestore';
 import { DB } from '../db.js';
-import type { Venue } from '../db.js';
+import type { Venue, NightMenuCocktail } from '../db.js';
 import { RondaDialog } from '../dialog.js';
 import { Auth } from '../auth.js';
 import { escapeHtml } from '../utils.js';
 import { checkTerritorialExclusivity } from '../territorial.js';
-import { DEFAULT_ECONOMICS } from '../config/b2b-policies.js';
+import { DEFAULT_NIGHT_COCKTAILS } from '../night-menu.js';
 import type { SuperAdminPanel } from './context.js';
 
 /** Centro de referencia de Bogotá para un local nuevo (editable en el formulario). */
@@ -51,6 +51,7 @@ export class VenuesPanel implements SuperAdminPanel {
   private filter: 'all' | 'active' | 'paused' = 'all';
   private modalInjected = false;
   private saving = false;
+  private pendingCocktails: NightMenuCocktail[] = [];
 
   async render(stage: HTMLElement): Promise<void> {
     this.ensureModal();
@@ -360,8 +361,8 @@ export class VenuesPanel implements SuperAdminPanel {
               </label>
               <label style="display:flex; flex-direction:column; gap:5px; font-size:10.5px; color:var(--humo); font-family:var(--font-mono); text-transform:uppercase;">
                 Paquete de barra (COP)
-                <input id="sa-venue-price" class="ronda-input" type="number" min="0" step="500" style="margin-bottom:0;" placeholder="Ej. 22500">
-                <span id="sa-venue-price-hint" style="font-size:10px; color:var(--humo); font-family:var(--font-mono); text-transform:none; letter-spacing:0;">Tope de política: ${formatCop(DEFAULT_ECONOMICS.bar_package_cap_cop)} COP</span>
+                <input id="sa-venue-price" class="ronda-input" type="number" min="0" step="500" style="margin-bottom:0;" placeholder="Ej. 50000">
+                <span id="sa-venue-price-hint" style="font-size:10px; color:var(--humo); font-family:var(--font-mono); text-transform:none; letter-spacing:0;">Valor libre por asistente (COP). Sin tope de política.</span>
               </label>
               <label style="display:flex; flex-direction:column; gap:5px; font-size:10.5px; color:var(--humo); font-family:var(--font-mono); text-transform:uppercase;">
                 Estado
@@ -382,6 +383,13 @@ export class VenuesPanel implements SuperAdminPanel {
                 UID del dueño (opcional)
                 <input id="sa-venue-owner" class="ronda-input" style="margin-bottom:0;" placeholder="Firebase Auth UID del responsable del local" maxlength="128">
               </label>
+              <div style="grid-column:1 / -1; display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; padding:12px 14px; border-radius:12px; background:rgba(243,237,226,0.03); border:1px solid var(--linea);">
+                <div style="min-width:0; flex:1;">
+                  <span style="display:block; font-size:10.5px; color:var(--humo); font-family:var(--font-mono); text-transform:uppercase; letter-spacing:0.06em;">Carta de cócteles del local</span>
+                  <span id="sa-venue-cocktails-summary" style="display:block; font-size:12px; color:var(--papel); margin-top:3px;">Sin carta cargada</span>
+                </div>
+                <button type="button" id="sa-venue-cocktails-btn" class="btn" style="width:auto; flex:0 0 auto; font-size:11.5px; padding:8px 14px; background:rgba(240,168,48,0.12); border:1px solid rgba(240,168,48,0.35); color:var(--luz); font-weight:700;">🍸 Cargar carta de cócteles</button>
+              </div>
             </div>
 
             <div id="sa-venue-exclusivity" style="display:none; margin-top:14px; border-radius:10px; padding:11px 13px; font-size:11.5px; line-height:1.5; font-family:var(--font-mono);"></div>
@@ -400,11 +408,17 @@ export class VenuesPanel implements SuperAdminPanel {
     document.getElementById('sa-venue-close')?.addEventListener('click', () => this.closeModal());
     document.getElementById('sa-venue-cancel')?.addEventListener('click', () => this.closeModal());
     document.getElementById('sa-venue-save')?.addEventListener('click', () => void this.save());
+    document.getElementById('sa-venue-cocktails-btn')?.addEventListener('click', () => this.openCocktailsModal());
     document.getElementById('sa-venue-overlay')?.addEventListener('click', (e) => {
       if ((e.target as HTMLElement).id === 'sa-venue-overlay') this.closeModal();
     });
     document.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape' && this.isModalOpen()) this.closeModal();
+      if (e.key !== 'Escape') return;
+      if (document.getElementById('sa-venue-cocktails-overlay')) {
+        document.getElementById('sa-venue-cocktails-overlay')?.remove();
+        return;
+      }
+      if (this.isModalOpen()) this.closeModal();
     });
 
     ['sa-venue-name', 'sa-venue-zone', 'sa-venue-address', 'sa-venue-nit', 'sa-venue-tables', 'sa-venue-price', 'sa-venue-owner']
@@ -449,6 +463,11 @@ export class VenuesPanel implements SuperAdminPanel {
     const status = document.getElementById('sa-venue-status') as HTMLSelectElement | null;
     if (status) status.value = venue?.status === 'inactive' ? 'inactive' : 'active';
 
+    this.pendingCocktails = Array.isArray(venue?.cocktails)
+      ? venue.cocktails.filter((c) => c && typeof c.name === 'string' && c.name.trim()).map((c) => ({ ...c }))
+      : [];
+    this.renderCocktailsSummary();
+
     overlay.style.display = 'flex';
     this.refreshFormState();
     overlay.scrollTop = 0;
@@ -488,18 +507,6 @@ export class VenuesPanel implements SuperAdminPanel {
   private refreshFormState(): void {
     const parsed = this.readForm();
     const status = (document.getElementById('sa-venue-status') as HTMLSelectElement | null)?.value === 'inactive' ? 'inactive' : 'active';
-    const price = inputNumber('sa-venue-price');
-
-    const priceHint = document.getElementById('sa-venue-price-hint');
-    if (priceHint) {
-      if (Number.isFinite(price) && price > DEFAULT_ECONOMICS.bar_package_cap_cop) {
-        priceHint.textContent = `⚠️ Supera el tope de política (${formatCop(DEFAULT_ECONOMICS.bar_package_cap_cop)} COP). El motor B2B rechazará el hito.`;
-        priceHint.style.color = '#ff8ca8';
-      } else {
-        priceHint.textContent = `Tope de política: ${formatCop(DEFAULT_ECONOMICS.bar_package_cap_cop)} COP`;
-        priceHint.style.color = 'var(--humo)';
-      }
-    }
 
     this.renderExclusivity(parsed, status);
 
@@ -627,6 +634,8 @@ export class VenuesPanel implements SuperAdminPanel {
     else if (!isNew) patch.bar_package_price_cop = deleteField() as unknown as number;
     if (ownerUid) patch.ownerUid = ownerUid;
     else if (!isNew) patch.ownerUid = deleteField() as unknown as string;
+    if (this.pendingCocktails.length > 0) patch.cocktails = this.pendingCocktails;
+    else if (!isNew) patch.cocktails = deleteField() as unknown as NightMenuCocktail[];
 
     const saveBtn = document.getElementById('sa-venue-save') as HTMLButtonElement | null;
     this.saving = true;
@@ -701,5 +710,135 @@ export class VenuesPanel implements SuperAdminPanel {
       console.error('[VenuesPanel] Error cambiando estado del local:', err);
       await RondaDialog.alert({ title: 'No se pudo cambiar el estado', message: err?.message || 'Revisa las reglas de Firestore.', icon: '⚠️', type: 'danger' });
     }
+  }
+
+  // ==========================================================================
+  // Modal de carta de cócteles del local
+  // ==========================================================================
+  private renderCocktailsSummary(): void {
+    const el = document.getElementById('sa-venue-cocktails-summary');
+    if (!el) return;
+    if (this.pendingCocktails.length === 0) {
+      el.textContent = 'Sin carta cargada';
+      el.style.color = 'var(--humo)';
+      return;
+    }
+    const preview = this.pendingCocktails.map((c) => c.name).slice(0, 3).join(', ');
+    const extra = this.pendingCocktails.length > 3 ? ` +${this.pendingCocktails.length - 3}` : '';
+    el.textContent = `🍸 ${this.pendingCocktails.length} ${this.pendingCocktails.length === 1 ? 'cóctel' : 'cócteles'}: ${preview}${extra}`;
+    el.style.color = '#79D3AC';
+  }
+
+  private openCocktailsModal(): void {
+    document.getElementById('sa-venue-cocktails-overlay')?.remove();
+
+    const draft: NightMenuCocktail[] = this.pendingCocktails.length > 0
+      ? this.pendingCocktails.map((c) => ({ ...c }))
+      : [{ name: '', ingredients: '' }];
+
+    const overlay = document.createElement('div');
+    overlay.id = 'sa-venue-cocktails-overlay';
+    overlay.style.cssText = 'position:fixed; inset:0; z-index:10200; display:flex; align-items:center; justify-content:center; background:rgba(10,7,14,0.88); backdrop-filter:blur(8px); padding:16px;';
+
+    overlay.innerHTML = `
+      <div style="max-width:520px; width:100%; background:#1a1120; border:1px solid rgba(240,168,48,0.35); border-radius:20px; box-shadow:0 30px 70px rgba(0,0,0,0.85); padding:24px 22px; max-height:90dvh; overflow-y:auto; box-sizing:border-box; color:var(--papel);">
+        <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:12px; margin-bottom:14px;">
+          <div style="display:flex; align-items:center; gap:10px;">
+            <div style="width:40px; height:40px; border-radius:50%; background:rgba(240,168,48,0.12); border:1.5px solid rgba(240,168,48,0.4); display:flex; align-items:center; justify-content:center; font-size:18px;">🍸</div>
+            <div>
+              <h4 style="font-family:var(--font-display); font-size:18px; color:var(--papel); margin:0;">Carta de Cócteles del Local</h4>
+              <p style="font-size:11.5px; color:var(--humo); margin:3px 0 0;">Define los cócteles disponibles para este bar aliado.</p>
+            </div>
+          </div>
+          <button type="button" id="sa-cocktails-close" style="background:none; border:none; color:var(--humo); font-size:20px; cursor:pointer;" title="Cerrar">✕</button>
+        </div>
+
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:12px;">
+          <button type="button" id="sa-cocktails-load-default" class="btn" style="width:auto; flex:0 0 auto; font-size:11px; padding:6px 10px; background:rgba(243,237,226,0.05); border-color:var(--linea); color:var(--humo);">✨ Cargar carta base</button>
+          <button type="button" id="sa-cocktails-add" class="btn" style="width:auto; flex:0 0 auto; font-size:11px; padding:6px 12px; background:rgba(240,168,48,0.12); border-color:rgba(240,168,48,0.35); color:var(--luz); font-weight:700;">+ Agregar cóctel</button>
+        </div>
+
+        <div id="sa-cocktails-list" style="display:flex; flex-direction:column; gap:10px;"></div>
+
+        <div style="display:flex; gap:10px; margin-top:18px;">
+          <button type="button" id="sa-cocktails-cancel" class="btn" style="flex:1; padding:10px; font-size:12px; background:rgba(243,237,226,0.05); border-color:var(--linea);">Cancelar</button>
+          <button type="button" id="sa-cocktails-apply" class="btn ambar" style="flex:2; padding:10px; font-size:12.5px; font-weight:700;">Aplicar carta</button>
+        </div>
+      </div>
+    `;
+
+    document.body.appendChild(overlay);
+
+    const listEl = document.getElementById('sa-cocktails-list')!;
+    const syncDraftFromDom = () => {
+      const rows = Array.from(listEl.querySelectorAll('.sa-cocktail-row'));
+      draft.length = 0;
+      rows.forEach((row) => {
+        const name = (row.querySelector('.sa-cocktail-name') as HTMLInputElement | null)?.value || '';
+        const ingredients = (row.querySelector('.sa-cocktail-ing') as HTMLInputElement | null)?.value || '';
+        draft.push({ name, ingredients });
+      });
+    };
+
+    const renderRows = () => {
+      listEl.innerHTML = draft.map((c, idx) => `
+        <div class="sa-cocktail-row" style="background:rgba(243,237,226,0.03); border:1px solid var(--linea); border-radius:12px; padding:12px; display:flex; flex-direction:column; gap:8px;">
+          <div style="display:flex; justify-content:space-between; align-items:center;">
+            <span style="font-size:10.5px; font-family:var(--font-mono); color:var(--luz); text-transform:uppercase; font-weight:700;">Cóctel #${idx + 1}</span>
+            ${draft.length > 1 ? `<button type="button" class="sa-cocktail-remove" data-idx="${idx}" style="background:none; border:none; color:#f87171; font-size:11px; cursor:pointer; padding:2px 6px;">✕ Quitar</button>` : ''}
+          </div>
+          <input type="text" class="ronda-input sa-cocktail-name" value="${escapeHtml(c.name)}" placeholder="Nombre del cóctel (ej. Penicillin Ahumado)" maxlength="80" style="margin-bottom:0;">
+          <input type="text" class="ronda-input sa-cocktail-ing" value="${escapeHtml(c.ingredients || '')}" placeholder="Ingredientes / notas (ej. Whisky escocés, jengibre, miel)" maxlength="160" style="margin-bottom:0; font-size:12.5px;">
+        </div>
+      `).join('');
+
+      listEl.querySelectorAll('.sa-cocktail-remove').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          syncDraftFromDom();
+          const idx = Number(btn.getAttribute('data-idx'));
+          if (Number.isInteger(idx) && draft.length > 1) {
+            draft.splice(idx, 1);
+            renderRows();
+          }
+        });
+      });
+    };
+
+    renderRows();
+    (listEl.querySelector('.sa-cocktail-name') as HTMLInputElement | null)?.focus();
+
+    document.getElementById('sa-cocktails-add')?.addEventListener('click', () => {
+      syncDraftFromDom();
+      draft.push({ name: '', ingredients: '' });
+      renderRows();
+      const inputs = listEl.querySelectorAll('.sa-cocktail-name');
+      (inputs[inputs.length - 1] as HTMLInputElement | undefined)?.focus();
+    });
+
+    document.getElementById('sa-cocktails-load-default')?.addEventListener('click', () => {
+      draft.length = 0;
+      DEFAULT_NIGHT_COCKTAILS.forEach((c) => draft.push({ ...c }));
+      renderRows();
+    });
+
+    const close = () => overlay.remove();
+    document.getElementById('sa-cocktails-close')?.addEventListener('click', close);
+    document.getElementById('sa-cocktails-cancel')?.addEventListener('click', close);
+    overlay.addEventListener('click', (e) => {
+      if (e.target === overlay) close();
+    });
+
+    document.getElementById('sa-cocktails-apply')?.addEventListener('click', () => {
+      syncDraftFromDom();
+      this.pendingCocktails = draft
+        .map((c) => {
+          const name = c.name.trim();
+          const ingredients = (c.ingredients || '').trim();
+          return ingredients ? { name, ingredients } : { name };
+        })
+        .filter((c) => c.name.length > 0);
+      this.renderCocktailsSummary();
+      close();
+    });
   }
 }

@@ -45,6 +45,52 @@ export function generateCalendarEventUrl(title: string, description: string, loc
   return `https://calendar.google.com/calendar/render?action=TEMPLATE&text=${encodeURIComponent(title)}&dates=${start}/${end}&details=${encodeURIComponent(description)}&location=${encodeURIComponent(location)}`;
 }
 
+/**
+ * Formatea una fecha ISO string al formato estándar de RONDA:
+ * ej: "domingo, 13 de diciembre de 2026, 08:00 p. m."
+ * Usa zona horaria America/Bogota y locale es-CO.
+ */
+export function formatDateTime(iso: string | Date | null | undefined): string {
+  if (!iso) return '—';
+  try {
+    const d = typeof iso === 'string' ? new Date(iso) : iso;
+    if (isNaN(d.getTime())) return '—';
+    return d.toLocaleString('es-CO', {
+      weekday: 'long',
+      year: 'numeric',
+      month: 'long',
+      day: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: true,
+      timeZone: 'America/Bogota'
+    });
+  } catch {
+    return '—';
+  }
+}
+
+/**
+ * Formatea solo la fecha (sin hora) al formato estándar de RONDA:
+ * ej: "domingo, 13 de diciembre de 2026"
+ */
+export function formatDateOnly(iso: string | Date | null | undefined): string {
+  if (!iso) return '—';
+  try {
+    const d = typeof iso === 'string' ? new Date(iso) : iso;
+    if (isNaN(d.getTime())) return '—';
+    return d.toLocaleDateString('es-CO', {
+      weekday: 'long',
+      year: 'numeric',
+      month: 'long',
+      day: 'numeric',
+      timeZone: 'America/Bogota'
+    });
+  } catch {
+    return '—';
+  }
+}
+
 export function escapeHtml(s: string | null | undefined): string {
   if (s == null) return '';
   return String(s).replace(/[&<>"']/g, (c) => ({

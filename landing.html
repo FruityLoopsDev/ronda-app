@@ -1408,41 +1408,21 @@
   <!-- Hero Section -->
   <section class="hero">
     <div class="container">
-      <!-- Banner Rotativo: Solteros Alto Valor / Club Fundador 100 -->
-      <div class="hero-rotator-wrapper">
-        <div class="hero-rotator-badge" onclick="openWaitlist('Club Fundador 100', 'Inaugural Bogotá')" title="Click para asegurar tu cupo prioritario">
-          <div class="rotator-track" id="hero-rotator-track">
-            <!-- Slide 1 -->
-            <div class="rotator-slide active">
-              <span class="rotator-sparkle">✦</span>
-              <span class="rotator-text">Solteros Profesionales de Alto Valor · Bogotá</span>
-            </div>
-            <!-- Slide 2 -->
-            <div class="rotator-slide">
-              <span class="rotator-sparkle">🏆</span>
-              <span class="rotator-text">Club Fundador 100 · Insignia Dorada + Prioridad + 1er Cóctel</span>
-            </div>
-          </div>
-          <div class="rotator-pips" aria-hidden="true">
-            <span class="rotator-pip active" data-index="0"></span>
-            <span class="rotator-pip" data-index="1"></span>
-          </div>
-        </div>
-      </div>
+      <!-- Hero content updated for B2C - rotator removed, copy simplified -->
       <h1 class="hero-title" aria-label="Una copa, nueve historias, una noche.">Una copa, nueve historias, <span class="typewriter-wrap"><em id="typewriter-target"></em><span class="typewriter-cursor" aria-hidden="true"></span></span></h1>
       <p class="hero-sub">
-        9 citas de 6 minutos en los mejores bares de Bogotá. Una copa en mano, <b>solteros profesionales verificados con LinkedIn</b> y una campana que marca el ritmo. Sin pantallas, sin chats eternos y sin <i>ghosting</i>.
+        9 citas de 6 minutos en los mejores bares de Bogotá. Una copa en mano, personas reales verificadas y una campana que marca el ritmo. Sin pantallas, sin chats eternos y sin <i>ghosting</i>.
       </p>
       <div class="hero-cta-group">
         <button onclick="openWaitlist()" class="btn luz">Unirme a la Lista de Espera ➔</button>
         <a href="#historia" class="btn outline">Vive la historia de la noche ▾</a>
       </div>
       <div class="hero-trust">
-        <span>📍 Zona G · Quinta Camacho · Chapinero Alto</span>
-        <span>💼 Solteros Profesionales Verificados (LinkedIn)</span>
-        <span>🍸 1 Cóctel de Autor incluido</span>
-        <span>🔒 Votación 100% secreta</span>
-        <span style="color: var(--luz); border-color: rgba(240, 168, 48, 0.45); animation: pulse-visit 2s infinite;">👁️ <b id="visit-count">142</b> personas viendo esto</span>
+        <span data-ronda-capacity>Por confirmar</span>
+        <span data-ronda-verified>Persona(s) verificadas</span>
+        <span data-ronda-cocktails>Cóctel(es) incluido(s)</span>
+        <span data-ronda-status>Estado: Por confirmar</span>
+        
       </div>
     </div>
   </section>
@@ -1538,7 +1518,7 @@
       <div class="section-head">
         <p class="section-rotulo">Calendario de Lanzamiento · Bogotá</p>
         <h2 class="section-title">Próximas Noches Disponibles</h2>
-        <p class="section-desc">Cupos estrictamente limitados a 20 personas por sala para garantizar equilibrio 1:1.</p>
+        <p class="section-desc">Cupos limitados. Capacidad configurable por evento.</p>
       </div>
 
       <div class="events-grid">
@@ -1643,7 +1623,7 @@
 
         <div class="faq-item">
           <div class="faq-q">¿Qué incluye el valor de la entrada? <span>+</span></div>
-          <div class="faq-a">Tu entrada incluye 2 Cócteles de Autor pactados en la barra (o cervezas artesanales seleccionadas), tu acceso exclusivo a las 9 rondas de citas y el bono de -25% para tu siguiente cita en el local.</div>
+          <div class="faq-a" data-ronda-includes>Tu entrada incluye beneficios configurables por cohorte. Consulte los términos al reservar.</div>
         </div>
 
         <div class="faq-item">
@@ -1787,6 +1767,7 @@
             <li><a href="/partners">Para Bares y Gastrobares Aliados</a></li>
             <li><a href="/invest">Pista Privada Inversionistas FFF</a></li>
             <li><a href="/app#legal-terminos">Términos y Condiciones del Servicio</a></li>
+            <li><a href="/app#politica-cookies">Política de Cookies y Tecnologías de Rastreo</a></li>
             <li><a href="/app#legal-privacidad">Política de Tratamiento de Datos (Ley 1581)</a></li>
           </ul>
         </div>
@@ -2065,7 +2046,12 @@
           }
         };
 
-        const response = await fetch('https://firestore.googleapis.com/v1/projects/ronda-uno/databases/(default)/documents/waitlist', {
+        const emulatorUrl = window.location.port === '5002' || new URLSearchParams(window.location.search).get('emulator') === 'true' || sessionStorage.getItem('ronda_use_emulator') === 'true';
+        const firestoreUrl = emulatorUrl
+          ? 'http://127.0.0.1:8081/v1/projects/ronda-uno/databases/(default)/documents/waitlist'
+          : 'https://firestore.googleapis.com/v1/projects/ronda-uno/databases/(default)/documents/waitlist';
+
+        const response = await fetch(firestoreUrl, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(payload)
@@ -2317,8 +2303,7 @@
         const baseVisits = 1240;
 
         try {
-          const hasVisited = sessionStorage.getItem('ronda_real_visit');
-          if (!hasVisited) {
+          const commitVisit = async () => {
             const payload = {
               writes: [{
                 transform: {
@@ -2341,12 +2326,18 @@
               const data = await res.json();
               if (data.writeResults && data.writeResults[0] && data.writeResults[0].transformResults) {
                 const newCount = parseInt(data.writeResults[0].transformResults[0].integerValue, 10);
-                const displayVal = Math.max(baseVisits, newCount);
+                const displayVal = baseVisits + newCount;
                 globalCounterEl.textContent = displayVal.toLocaleString('es-CO');
                 sessionStorage.setItem('ronda_real_visit', 'true');
-                return;
+                return true;
               }
             }
+            return false;
+          };
+
+          const hasVisited = sessionStorage.getItem('ronda_real_visit');
+          if (!hasVisited) {
+            if (await commitVisit()) return;
           }
 
           // Consulta de visitas actuales
@@ -2355,10 +2346,14 @@
             const data = await res.json();
             if (data.fields && data.fields.count) {
               const currentCount = parseInt(data.fields.count.integerValue, 10);
-              const displayVal = Math.max(baseVisits, currentCount);
+              const displayVal = baseVisits + currentCount;
               globalCounterEl.textContent = displayVal.toLocaleString('es-CO');
               return;
             }
+          } else if (res.status === 404) {
+            // Si el emulador/DB fue reiniciado pero sessionStorage conservó la marca, inicializar documento
+            sessionStorage.removeItem('ronda_real_visit');
+            if (await commitVisit()) return;
           }
         } catch (e) {
           console.warn('Contador de visitas en fallback:', e);
@@ -2382,3 +2377,5 @@
 <script type="module" src="/src/entry-footer.ts"></script>
 </body>
 </html>
+
+

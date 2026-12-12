@@ -10,9 +10,12 @@
     "test": "npm run test:face && npm run test:kyc-review",
     "prebuild": "node scripts/sync-version.cjs && node scripts/check-html-integrity.cjs",
     "check:html": "node scripts/check-html-integrity.cjs",
+    "check:hygiene": "node scripts/check-repo-hygiene.cjs",
+    "gate": "node scripts/check-repo-hygiene.cjs && npx tsc --noEmit && node scripts/check-html-integrity.cjs",
     "sync-version": "node scripts/sync-version.cjs",
     "bump": "node scripts/sync-version.cjs",
     "dev": "vite",
+    "dev:emu": "node scripts/dev-emulator-seed.cjs scripts/seed-buyer-journey.cjs",
     "build": "vite build",
     "build:prod": "node scripts/build-prod.cjs",
     "preview": "vite preview",
@@ -22,9 +25,13 @@
     "emulator:status": "node scripts/firebase-emulator.cjs status",
     "emulator:stop": "node scripts/firebase-emulator.cjs stop",
     "emulator:start": "firebase emulators:start --only firestore,auth,hosting",
+    "emulator:seed": "node scripts/seed-emulator-users.cjs",
     "commit": "node scripts/git-lean-commit.cjs",
     "test:kyc-review": "node test/test-kyc-review-contract.cjs",
-    "test:kyc-emulator": "node test/test-kyc-review-emulator.mjs"
+    "test:kyc-emulator": "node test/test-kyc-review-emulator.mjs",
+    "test:client-flow": "node test/test-client-flow-reengineering.mjs",
+    "mail:dev": "npm --prefix ronda-mail-studio run dev",
+    "mail:build": "npm --prefix ronda-mail-studio run build"
   },
   "repository": {
     "type": "git",
@@ -40,6 +47,7 @@
   "homepage": "https://github.com/FruityLoopsDev/ronda-app#readme",
   "devDependencies": {
     "@types/qrcode": "^1.5.6",
+    "playwright": "^1.65.2",
     "terser": "^5.51.2",
     "typescript": "^7.0.2",
     "vite": "^8.2.2"

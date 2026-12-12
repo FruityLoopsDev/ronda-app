@@ -14,8 +14,12 @@ import {
   serverTimestamp, 
   query, 
   where,
+  orderBy,
   getCountFromServer,
-  FirestoreError
+  FirestoreError,
+  runTransaction,
+  Transaction,
+  QueryDocumentSnapshot
 } from "firebase/firestore";
 import { deleteUser } from "firebase/auth";
 import { RondaServices } from "./firebase-config.js";
@@ -65,16 +69,21 @@ export interface User {
   ageRangePreference?: { min: number; max: number };
   isVerified?: boolean;
   isPendingManualReview?: boolean;
-  kycStatus?: 'unverified' | 'pending' | 'pending_manual' | 'approved' | 'rejected';
+  kycStatus?: 'not_started' | 'unverified' | 'pending' | 'pending_manual' | 'approved' | 'rejected' | 'needs_info';
   kycReviewId?: string;
+  verificationMethod?: string;
+  verificationNotes?: string;
+  verificationReviewedAt?: string;
+  verificationReviewedBy?: string;
   faceVerified?: boolean;
   trustTier?: 0 | 1 | 2 | 3;
   verifications?: {
     identity?: {
-      method: 'face_kyc' | 'linkedin_persona' | 'manual_admin';
+      method: string;
       verifiedAt: string;
       confidenceScore?: number;
       reviewerUid?: string;
+      notes?: string;
     };
     professional?: {
       method: 'linkedin_oauth' | 'corporate_email' | 'professional_card' | 'rut' | 'portfolio' | 'referral';
@@ -97,6 +106,11 @@ export interface User {
   hasTicket?: boolean;
   paymentPending?: boolean;
   paymentMethod?: string;
+  paymentReference?: string;
+  paymentReviewId?: string;
+  paymentSubmittedAt?: string;
+  paymentStatus?: 'pending' | 'approved' | 'rejected';
+  paymentRejectionReason?: string;
   checkedIn?: boolean;
   phoneNumber?: string;
   stats?: {
@@ -146,7 +160,8 @@ export interface User {
       time: string;
       discountCode: string;
       status: 'pending' | 'confirmed';
-    };
+    } | null;
+    activeMatches?: any[];
     matches: {
       id: string;
       name: string;
@@ -187,6 +202,8 @@ export interface Match {
 export interface NightMenuCocktail {
   name: string;
   ingredients?: string;
+  emoji?: string;
+  photoUrl?: string;
 }
 
 /** Propuesta de modificación de carta enviada por el bar para autorización del Superadmin. */
@@ -216,6 +233,7 @@ export interface RondaEvent {
   id: string;
   venueId?: string;
   venueName?: string;
+  hostUid?: string;
   status: string; // 'waiting' | 'in_progress' | 'completed' | 'cancelled'
   participants: string[];
   currentRound: number;
@@ -228,8 +246,68 @@ export interface RondaEvent {
   price?: number;
   priceFormatted?: string;
   dayDate?: string;
+  zone?: string;
+  venueAddress?: string;
+  mapsUrl?: string;
+  timeRange?: string;
+  ageRange?: string;
+  verificationPolicy?: {
+    requirement: 'not_required' | 'at_door' | 'required_before_booking';
+    allowedMethods: string[];
+    instructions?: string;
+  };
   roundEndsAt?: number; // Timestamp (epoch ms) de fin de ronda activa
   menu?: NightMenu;    // Carta de la noche (cócteles de cortesía + precio)
+  cancelledAt?: string;
+  cancelledBy?: string;
+  cancelledByRole?: 'admin' | 'superadmin';
+  cancellationReason?: string;
+  affectedBookingsCount?: number;
+  // Flujo de propuesta de nueva noche (Host Admin -> Superadmin)
+  scheduledAt?: string;
+  proposedBy?: string;
+  proposedByName?: string;
+  proposedAt?: string;
+  proposalNotes?: string;
+  approvedAt?: string;
+  approvedBy?: string;
+  rejectedReason?: string;
+  reviewedAt?: string;
+  reviewedBy?: string;
+  postEventState?: {
+    eventId: string;
+    venueName: string;
+    dayDate: string;
+    revealTimeIso: string;
+    isRevealed: boolean;
+    isLetterBurned?: boolean;
+    chatExpiresAtIso?: string;
+    chatHistory?: {
+      id: string;
+      sender: 'me' | 'partner';
+      text: string;
+      time: string;
+      timestamp: number;
+    }[];
+    secondDateBooking?: {
+      venueName: string;
+      date: string;
+      time: string;
+      discountCode: string;
+      status: 'pending' | 'confirmed';
+    } | null;
+    activeMatches?: any[];
+    matches: {
+      id: string;
+      name: string;
+      age: number;
+      profession: string;
+      zone: string;
+      cocktail: string;
+      icebreakerSummary: string;
+    }[];
+    resting: string[];
+  };
 }
 
 export interface NightClosing {
@@ -260,7 +338,7 @@ export interface BenefitRedemption {
   id: string;
   venueId: string;
   userId: string;
-  benefitType: 'welcome_cocktail' | 'second_date_discount' | 'special_perk';
+  benefitType: 'welcome_cocktail' | 'second_date_discount' | 'passport_discount' | 'special_perk';
   redeemedAt: string;
   operatorUid: string;
   status: 'valid' | 'used' | 'rejected';
@@ -363,6 +441,46 @@ export interface Payout {
   createdAt: string;
 }
 
+/** Entrada de lista de espera de eventos (panel SuperAdmin). */
+export interface WaitlistEntry {
+  id: string;
+  name: string;
+  linkedin?: string;
+  whatsapp: string;
+  email: string;
+  interestZone?: string;
+  source?: string;
+  consentAcceptedAt?: string;
+  consentVersion?: string;
+  createdAt: string;
+  status?: 'waiting' | 'notified' | 'converted' | 'archived';
+  notifiedAt?: string;
+  notes?: string;
+}
+
+/** Entrada de lista de espera de la Landing Page (independiente de eventos). */
+export interface LandingWaitlistEntry {
+  id: string;
+  name: string;
+  linkedin?: string;
+  whatsapp: string;
+  email: string;
+  interestZone?: string;
+  source?: string;
+  utmSource?: string;
+  utmMedium?: string;
+  utmCampaign?: string;
+  utmContent?: string;
+  utmTerm?: string;
+  referredBy?: string;
+  consentAcceptedAt?: string;
+  consentVersion?: string;
+  createdAt: string;
+  status?: 'waiting' | 'notified' | 'converted' | 'archived';
+  notifiedAt?: string;
+  notes?: string;
+}
+
 export interface AuditLog {
   id?: string;
   actor_uid: string;
@@ -449,6 +567,7 @@ export interface Venue {
   bar_package_price_cop?: number;
   bar_price_tax_included?: boolean;
   included_consumptions?: number;
+  cocktails?: NightMenuCocktail[];
   contract_id?: string;
   territorial_terms?: string;
   termination_at?: string;
@@ -571,6 +690,7 @@ export function cleanFirestoreData(obj: any): any {
  */
 export const CLIENT_ALLOWED_USER_FIELDS: (keyof User)[] = [
   'name',
+  'email',
   'username',
   'age',
   'birthDate',
@@ -586,6 +706,7 @@ export const CLIENT_ALLOWED_USER_FIELDS: (keyof User)[] = [
   'linkedinHeadline',
   'linkedinVerified',
   'linkedinVerifiedAt',
+  'profession',
   'safeword',
   'privacySettings',
   'legalConsents',
@@ -600,10 +721,65 @@ export const CLIENT_ALLOWED_USER_FIELDS: (keyof User)[] = [
   'postEventState',
   'paymentPending',
   'paymentMethod',
+  'paymentReference',
+  'paymentReviewId',
+  'paymentSubmittedAt',
   'emergencyContact',
   'kycStatus',
+  'kycReviewId',
+  'verificationMethod',
   'isPendingManualReview'
 ];
+
+export interface NequiPaymentReviewInput {
+  uid: string;
+  userName: string;
+  userEmail: string;
+  userPhone: string;
+  eventId: string;
+  venueName: string;
+  amountCop: number;
+  reference: string;
+  proofImage: string;
+  activeReservation?: any | null;
+  ocrSummary?: NequiOcrSummaryData;
+}
+
+export type NequiPaymentDecision = 'approved' | 'rejected';
+
+export interface NequiOcrSummaryData {
+  verdict: 'match' | 'partial' | 'mismatch' | 'unreadable';
+  confidence: number;
+  extractedReference: string | null;
+  extractedAmountCop: number | null;
+  extractedPhoneLast4: string | null;
+  extractedDateText: string | null;
+  amountMatches: boolean;
+  phoneMatches: boolean;
+  nequiKeywordsFound: number;
+  scannedAt: string;
+}
+
+export interface NequiPaymentReview {
+  reviewId: string;
+  uid: string;
+  userName: string;
+  userEmail: string;
+  userPhone: string;
+  eventId: string;
+  venueName: string;
+  amountCop: number;
+  reference: string;
+  proofImage: string;
+  status: 'pending' | 'approved' | 'rejected';
+  createdAt: string;
+  resolvedAt?: string;
+  resolvedBy?: string;
+  rejectionReason?: string;
+  ocrSummary?: NequiOcrSummaryData;
+}
+
+export type NequiPaymentReviewStatus = 'pending' | 'approved' | 'rejected';
 
 export class DatabaseInterface {
   memoryDb?: any;
@@ -652,18 +828,208 @@ export class DatabaseInterface {
     try {
       await updateDoc(docRef, rawPatch);
     } catch (err: any) {
-      // Fallback en caso de que el documento aún no exista en Firestore (NOT_FOUND)
-      if (err?.code === 'not-found' || String(err?.message || '').includes('No document to update')) {
-        const safeFields: Record<string, any> = {};
-        for (const k of Object.keys(fields)) {
-          if (CLIENT_ALLOWED_USER_FIELDS.includes(k as any)) safeFields[k] = (fields as Record<string, any>)[k];
+      // Si el documento users/{uid} aún no existe en Firestore, `allow update` devuelve
+      // `permission-denied` (por `resource != null`) o `not-found`. Verificamos existencia
+      // real y creamos el perfil inicial conforme a las reglas antes de rendirnos.
+      const code = String(err?.code || '');
+      const msg = String(err?.message || '');
+      const maybeMissing = code === 'not-found'
+        || code === 'permission-denied'
+        || msg.includes('No document to update');
+      if (maybeMissing) {
+        const existingSnap = await getDoc(docRef).catch(() => null);
+        if (existingSnap && !existingSnap.exists()) {
+          const safeFields: Record<string, any> = {};
+          for (const k of Object.keys(fields)) {
+            if (k === 'kycReviewId' || k === 'isPendingManualReview' || k === 'kycStatus') continue;
+            if (CLIENT_ALLOWED_USER_FIELDS.includes(k as any)) {
+              safeFields[k] = (fields as Record<string, any>)[k];
+            }
+          }
+          const authEmail = RondaServices.auth?.currentUser?.email;
+          if (authEmail) safeFields.email = authEmail;
+          const fallbackData = cleanFirestoreData({
+            uid,
+            role: 'client',
+            hasTicket: false,
+            trustTier: 0,
+            isVerified: false,
+            isPendingManualReview: false,
+            kycStatus: 'not_started',
+            createdAt: new Date().toISOString(),
+            ...safeFields
+          });
+          await setDoc(docRef, fallbackData);
+          return;
         }
-        const fallbackData = cleanFirestoreData({ uid, role: 'client', ...safeFields });
-        await setDoc(docRef, fallbackData, { merge: true });
-      } else {
-        throw err;
       }
+      throw err;
     }
+  }
+
+  // --- Pagos Nequi (verificación manual) ---
+
+  /**
+   * Registra una solicitud de revisión de pago Nequi enviada por el cliente.
+   * Crea paymentReviews/{reviewId} y marca users/{uid} como pago pendiente
+   * (sin otorgar hasTicket: eso solo lo decide el staff al resolver).
+   */
+  async submitNequiPaymentReview(input: NequiPaymentReviewInput): Promise<{ reviewId: string }> {
+    const db = this._getFirestore();
+    if (!db) throw new Error('Firestore no disponible');
+    const reviewId = `nequi_${input.uid}_${Date.now()}`;
+    const now = new Date().toISOString();
+    const userRef = doc(db, 'users', input.uid);
+    const existingUser = await getDoc(userRef).catch(() => null);
+    if (existingUser && !existingUser.exists()) {
+      await this.updateUserProfile(input.uid, { name: input.userName || 'Miembro RONDA' });
+    }
+
+    const batch = writeBatch(db);
+
+    const reviewRef = doc(db, 'paymentReviews', reviewId);
+    batch.set(reviewRef, cleanFirestoreData({
+      reviewId,
+      uid: input.uid,
+      userName: input.userName || '',
+      userEmail: input.userEmail || '',
+      userPhone: input.userPhone || '',
+      eventId: input.eventId,
+      venueName: input.venueName,
+      amountCop: input.amountCop,
+      reference: input.reference,
+      proofImage: input.proofImage,
+      status: 'pending',
+      createdAt: now
+    }));
+
+    batch.update(userRef, {
+      paymentPending: true,
+      paymentMethod: 'nequi',
+      paymentReviewId: reviewId,
+      paymentReference: input.reference,
+      paymentSubmittedAt: now,
+      activeEventId: input.eventId,
+      activeWaitlist: deleteField(),
+      activeReservation: input.activeReservation ? cleanFirestoreData(input.activeReservation) : null
+    });
+
+    await batch.commit();
+    console.log('[DB] Revisión de pago Nequi registrada:', reviewId);
+    return { reviewId };
+  }
+
+  /**
+   * Resuelve una revisión de pago Nequi (aprueba o rechaza) de forma transaccional.
+   * Solo staff (superadmin/admin) debe invocarlo; las reglas de Firestore lo blindan.
+   */
+  async resolveNequiPaymentReview(
+    reviewId: string,
+    decision: NequiPaymentDecision,
+    reviewerUid: string,
+    notes?: string
+  ): Promise<void> {
+    const db = this._getFirestore();
+    if (!db) throw new Error('Firestore no disponible');
+    const reviewRef = doc(db, 'paymentReviews', reviewId);
+    const reviewSnap = await getDoc(reviewRef);
+    if (!reviewSnap.exists()) throw new Error('Revisión de pago no encontrada');
+    const reviewData = reviewSnap.data() as { uid: string; amountCop: number };
+    const uid = reviewData.uid;
+    const now = new Date().toISOString();
+    const approved = decision === 'approved';
+    const batch = writeBatch(db);
+
+    batch.update(reviewRef, {
+      status: approved ? 'approved' : 'rejected',
+      resolvedAt: now,
+      resolvedBy: reviewerUid,
+      ...(notes && !approved ? { rejectionReason: notes } : {}),
+      ...(approved ? { rejectionReason: deleteField() } : {})
+    });
+
+    const userRef = doc(db, 'users', uid);
+    if (approved) {
+      batch.update(userRef, {
+        hasTicket: true,
+        paymentPending: false,
+        paymentMethod: 'nequi',
+        paymentStatus: 'approved',
+        paymentRejectionReason: deleteField(),
+        updatedAt: now
+      });
+    } else {
+      batch.update(userRef, {
+        hasTicket: false,
+        paymentPending: false,
+        paymentStatus: 'rejected',
+        paymentRejectionReason: notes ?? '',
+        updatedAt: now
+      });
+    }
+
+    await batch.commit();
+    console.log(`[DB] Revisión de pago Nequi ${decision}:`, reviewId);
+  }
+
+  // --- Lectura y suscripción de revisiones de pago Nequi ---
+
+  async getPaymentReviews(statusFilter: 'pending' | 'approved' | 'rejected' = 'pending'): Promise<NequiPaymentReview[]> {
+    const db = this._getFirestore();
+    if (!db) throw new Error('Firestore no disponible');
+    const colRef = collection(db, 'paymentReviews');
+    const q = query(colRef, where('status', '==', statusFilter));
+    const snap = await getDocs(q);
+    return snap.docs.map(doc => ({
+      reviewId: doc.id,
+      ...doc.data()
+    } as NequiPaymentReview)).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  }
+
+  async getPaymentReviewById(reviewId: string): Promise<NequiPaymentReview | null> {
+    const db = this._getFirestore();
+    if (!db) throw new Error('Firestore no disponible');
+    const docRef = doc(db, 'paymentReviews', reviewId);
+    const docSnap = await getDoc(docRef);
+    if (!docSnap.exists()) return null;
+    return { reviewId: docSnap.id, ...docSnap.data() } as NequiPaymentReview;
+  }
+
+  subscribeToPaymentReviews(callback: (reviews: NequiPaymentReview[]) => void, onError?: (err: Error) => void): Unsubscribe {
+    const db = this._getFirestore();
+    if (!db) {
+      if (onError) onError(new Error('Firestore no disponible'));
+      return () => {};
+    }
+    const colRef = collection(db, 'paymentReviews');
+    const q = query(colRef, orderBy('createdAt', 'desc'));
+    return onSnapshot(q, {
+      next: (snap) => {
+        const reviews = snap.docs.map(doc => ({
+          reviewId: doc.id,
+          ...doc.data()
+        } as NequiPaymentReview));
+        callback(reviews);
+      },
+      error: onError
+    });
+  }
+
+  subscribeToUser(uid: string, callback: (user: User) => void, onError?: (err: Error) => void): Unsubscribe {
+    const db = this._getFirestore();
+    if (!db || !uid) {
+      if (onError) onError(new Error('Firestore o UID no disponible'));
+      return () => {};
+    }
+    const userRef = doc(db, 'users', uid);
+    return onSnapshot(userRef, {
+      next: (snap) => {
+        if (snap.exists()) {
+          callback({ uid: snap.id, ...snap.data() } as User);
+        }
+      },
+      error: onError
+    });
   }
 
   async countUsers(): Promise<number> {
@@ -683,6 +1049,120 @@ export class DatabaseInterface {
     }
   }
 
+  /** Asigna número de Miembro Fundador usando transacción atómica de Firestore.
+   *  Solo el servidor debe llamar a esto después de confirmar asistencia efectiva.
+   *  Retorna el número asignado (1-100) o null si no es elegible.
+   */
+  async assignFounderNumber(uid: string, eventId: string): Promise<number | null> {
+    const fs = this._getFirestore();
+    const userRef = doc(fs, 'users', uid);
+    const eventRef = doc(fs, 'events', eventId);
+
+    try {
+      const result = await this.executeTransaction(async (transaction) => {
+        const userDoc = await transaction.get(userRef);
+        const eventDoc = await transaction.get(eventRef);
+
+        if (!userDoc.exists() || !eventDoc.exists()) {
+          return null;
+        }
+
+        const user = userDoc.data() as User;
+        const event = eventDoc.data() as RondaEvent;
+
+        // Verificar que el usuario asistió efectivamente a este evento
+        if (!user.activeEventId || user.activeEventId !== eventId) {
+          return null;
+        }
+
+        // Verificar que aún no tiene número de fundador
+        if (user.isFoundingMember || user.founderNumber !== undefined) {
+          return null;
+        }
+
+        // Contar asistentes confirmados a este evento (checked-in)
+        let checkedInCount = 0;
+        const bookingsSnap = await getDocs(query(collection(fs, 'users'), where('activeReservation.eventId', '==', eventId)));
+        bookingsSnap.forEach((docSnap: QueryDocumentSnapshot) => {
+          const reservation = docSnap.data() as any;
+          if (reservation && reservation.status === 'checked_in') {
+            checkedInCount++;
+          }
+        });
+
+        // El usuario debe haber estado checked in para ser elegible
+        // (o ser el anfitrión/usuario principal del evento)
+        if (checkedInCount === 0 && user.uid !== event.hostUid) {
+          return null;
+        }
+
+        // Obtener el próximo número disponible (1-100)
+        // Buscar el último número asignado en la colección founderNumbers
+        const founderCol = collection(fs, 'founderNumbers');
+        const founderSnap = await getDocs(founderCol);
+        let nextNumber = 1;
+
+        if (founderSnap.size > 0) {
+          // Encontrar el número más alto ya asignado
+          let maxAssigned = 0;
+          founderSnap.forEach((docSnap: QueryDocumentSnapshot) => {
+            const data = docSnap.data() as any;
+            if (data && data.number && data.number > maxAssigned && data.number <= 100) {
+              maxAssigned = data.number;
+              // Verificar que este número no haya sido asignado a este usuario antes
+              if (data.uid === uid) {
+                // Ya tenía este número, no asignar de nuevo
+                return;
+              }
+            }
+          });
+          nextNumber = maxAssigned + 1;
+        }
+
+        // Verificar límite de 100
+        if (nextNumber > 100) {
+          console.warn('[DB] Límite de 100 miembros fundadores alcanzado');
+          return null;
+        }
+
+        // Asignar el número transaccionalmente
+        const newNumber = nextNumber;
+        transaction.set(doc(founderCol, uid), {
+          uid,
+          number: newNumber,
+          eventId,
+          assignedAt: new Date().toISOString(),
+        }, { merge: true });
+
+        // Marcar al usuario como miembro fundador
+        transaction.update(userRef, {
+          isFoundingMember: true,
+          founderNumber: newNumber,
+        });
+
+        return newNumber;
+      });
+
+      return result;
+    } catch (err) {
+      console.error('[DB] Error en transacción de fundador:', err);
+      return null;
+    }
+  }
+
+  /** Ejecutar una transacción de Firestore atómica. */
+  private async executeTransaction<Result>(
+    transactionFn: (transaction: Transaction) => Promise<Result>
+  ): Promise<Result | null> {
+    const fs = this._getFirestore();
+    try {
+      return await runTransaction(fs, transactionFn);
+    } catch (err) {
+      console.error('[DB] Error ejecutando transacción:', err);
+      return null;
+    }
+  }
+
   // --- Eventos / Salas ---
   async getEvent(eventId: string): Promise<RondaEvent | null> {
     const docRef = doc(this._getFirestore(), 'events', eventId);
@@ -695,6 +1175,198 @@ export class DatabaseInterface {
     const cleanPayload = JSON.parse(JSON.stringify(event));
     await setDoc(docRef, cleanPayload, { merge: true });
     return event;
+  }
+
+  async cancelEvent(eventId: string, { actorUid, actorRole, reason }: { actorUid: string; actorRole: 'admin' | 'superadmin'; reason: string }): Promise<{ success: boolean; affectedBookingsCount: number }> {
+    // Validación de reason (mín. 5, máx. 240 chars)
+    if (reason.length < 5 || reason.length > 240) {
+      throw new Error('El motivo de cancelación debe tener entre 5 y 240 caracteres.');
+    }
+
+    // Obtener el evento actual
+    const eventDoc = await getDoc(doc(this._getFirestore(), 'events', eventId));
+    if (!eventDoc.exists()) {
+      throw new Error('El evento no existe.');
+    }
+
+    const event = eventDoc.data() as RondaEvent;
+
+    // Guardas de estado: rechazar si ya es 'cancelled'
+    if (event.status === 'cancelled') {
+      throw new Error('El evento ya está cancelado.');
+    }
+
+    // Guardas de estado: rechazar si es 'completed' | 'finished'
+    if (event.status === 'completed' || event.status === 'finished') {
+      throw new Error('No se puede cancelar un evento completado o finalizado.');
+    }
+
+    // Guardas de estado: rechazar si es 'in_progress' | 'active' y actorRole !== 'superadmin'
+    if ((event.status === 'in_progress' || event.status === 'active') && actorRole !== 'superadmin') {
+      throw new Error('No se puede cancelar un evento en progreso a menos que seas superadmin.');
+    }
+
+    // Consultar bookings para este evento
+    const bookingsSnap = await getDocs(query(collection(this._getFirestore(), 'users'), where('activeReservation.eventId', '==', eventId)));
+    const bookingsToUpdate = bookingsSnap.docs.map(docSnap => {
+      const u = { uid: docSnap.id, ...(docSnap.data() as any) } as any;
+      return { uid: docSnap.id, reservation: u.activeReservation, user: u };
+    }).filter(b => b.reservation && b.reservation.status !== 'cancelled');
+
+    const affectedBookingsCount = bookingsToUpdate.length;
+
+    // Usar writebatch atómico en chunks de 400
+    const MAX_CHUNK = 400;
+    const batchSize = Math.min(bookingsToUpdate.length, MAX_CHUNK);
+
+    const batch = writeBatch(this._getFirestore());
+
+    // Marcar eventos/{eventId}.status = 'cancelled' + metadata de auditoría
+    const eventRef = doc(this._getFirestore(), 'events', eventId);
+    batch.update(eventRef, {
+      status: 'cancelled',
+      cancelledAt: new Date().toISOString(),
+      cancelledBy: actorUid,
+      cancelledByRole: actorRole,
+      cancellationReason: reason,
+      updatedAt: new Date().toISOString(),
+    });
+
+    // Marcar users/{uid}.activeReservation.status = 'cancelled'
+    bookingsToUpdate.forEach((b, idx) => {
+      const userRef = doc(this._getFirestore(), 'users', b.uid);
+      batch.update(userRef, {
+        'activeReservation.status': 'cancelled',
+        'activeReservation.cancelledAt': new Date().toISOString(),
+        'activeReservation.cancellationReason': reason,
+      });
+    });
+
+    await batch.commit();
+
+    // Mapear actorType para AuditLog (el tipo definido es: 'superadmin' | 'sales' | 'host' | 'scout' | 'system')
+    const auditActorType: 'superadmin' | 'sales' | 'host' | 'scout' | 'system' = actorRole === 'superadmin' ? 'superadmin' : 'host';
+
+    // Llamada segura a this.logAudit
+    try {
+      await this.logAudit({
+        action: 'event_cancelled',
+        actor_uid: actorUid,
+        actor_type: auditActorType,
+        entity_type: 'event',
+        entity_id: eventId,
+        new_state: {
+          id: eventId,
+          status: 'cancelled',
+          cancelledAt: new Date().toISOString(),
+          cancelledBy: actorUid,
+          cancellationReason: reason,
+          affectedBookingsCount,
+        },
+        timestamp: new Date().toISOString(),
+        reason: reason,
+      });
+    } catch (auditErr) {
+      console.warn('[DB] Error writing audit log for event cancellation:', auditErr);
+    }
+
+    return { success: true, affectedBookingsCount };
+  }
+
+  /**
+   * Elimina permanentemente uno o varios eventos (solo Superadmin en firestore.rules).
+   * Limpia reservas activas de usuarios vinculados y subcolección likes cuando sea posible.
+   */
+  async deleteEvents(
+    eventIds: string[],
+    { actorUid, actorRole }: { actorUid: string; actorRole: 'admin' | 'superadmin' }
+  ): Promise<{ deletedCount: number; affectedBookingsCount: number }> {
+    const uniqueIds = Array.from(new Set(eventIds.map((id) => id.trim()).filter(Boolean)));
+    if (uniqueIds.length === 0) return { deletedCount: 0, affectedBookingsCount: 0 };
+
+    const fs = this._getFirestore();
+    const now = new Date().toISOString();
+    let affectedBookingsCount = 0;
+
+    const eventDeleteOps: Array<(batch: ReturnType<typeof writeBatch>) => void> = [];
+    const sideEffectOps: Array<(batch: ReturnType<typeof writeBatch>) => void> = [];
+
+    for (const eventId of uniqueIds) {
+      // 1. Limpiar reservas activas en users que apunten a este evento (best-effort)
+      try {
+        const bookingsSnap = await getDocs(
+          query(collection(fs, 'users'), where('activeReservation.eventId', '==', eventId))
+        );
+        bookingsSnap.forEach((docSnap) => {
+          const res = (docSnap.data() as any)?.activeReservation;
+          if (res && res.status !== 'cancelled') {
+            affectedBookingsCount++;
+            sideEffectOps.push((b) =>
+              b.update(doc(fs, 'users', docSnap.id), {
+                'activeReservation.status': 'cancelled',
+                'activeReservation.cancelledAt': now,
+                'activeReservation.cancellationReason': 'Evento eliminado por administrador'
+              })
+            );
+          }
+        });
+      } catch (err) {
+        console.warn(`[DB] No se pudieron revisar reservas de ${eventId}:`, err);
+      }
+
+      // 2. Intentar borrar subcolección likes (best-effort)
+      try {
+        const likesSnap = await getDocs(collection(fs, 'events', eventId, 'likes'));
+        likesSnap.forEach((likeDoc) => {
+          sideEffectOps.push((b) => b.delete(doc(fs, 'events', eventId, 'likes', likeDoc.id)));
+        });
+      } catch {
+        // Ignorar si no hay permisos sobre subcolección likes
+      }
+
+      // 3. Borrar documento del evento
+      eventDeleteOps.push((b) => b.delete(doc(fs, 'events', eventId)));
+    }
+
+    const MAX_CHUNK = 400;
+    for (let i = 0; i < eventDeleteOps.length; i += MAX_CHUNK) {
+      const batch = writeBatch(fs);
+      for (const applyOp of eventDeleteOps.slice(i, i + MAX_CHUNK)) {
+        applyOp(batch);
+      }
+      await batch.commit();
+    }
+
+    if (sideEffectOps.length > 0) {
+      try {
+        for (let i = 0; i < sideEffectOps.length; i += MAX_CHUNK) {
+          const batch = writeBatch(fs);
+          for (const applyOp of sideEffectOps.slice(i, i + MAX_CHUNK)) {
+            applyOp(batch);
+          }
+          await batch.commit();
+        }
+      } catch (sideErr) {
+        console.warn('[DB] Limpieza secundaria tras eliminar evento(s) omitida:', sideErr);
+      }
+    }
+
+    try {
+      await this.logAudit({
+        action: 'events_deleted',
+        actor_uid: actorUid,
+        actor_type: actorRole === 'superadmin' ? 'superadmin' : 'host',
+        entity_type: 'event',
+        entity_id: uniqueIds.join(','),
+        new_state: { deletedIds: uniqueIds, deletedCount: uniqueIds.length, affectedBookingsCount },
+        timestamp: now,
+        reason: `Eliminación múltiple (${uniqueIds.length} evento(s))`
+      });
+    } catch (auditErr) {
+      console.warn('[DB] Error writing audit log for events deletion:', auditErr);
+    }
+
+    return { deletedCount: uniqueIds.length, affectedBookingsCount };
   }
 
   async getUpcomingEvents(): Promise<any[]> {
@@ -888,6 +1560,26 @@ export class DatabaseInterface {
     
     event.status = 'finished';
     event.participants = usersConfirmed;
+
+    // Inicializar/actualizar postEventState con estado limpio al finalizar la noche
+    if (!event.postEventState) {
+      event.postEventState = {
+        eventId: event.id,
+        venueName: event.venueName || '',
+        dayDate: event.dayDate || '',
+        revealTimeIso: '',
+        isRevealed: false,
+        isLetterBurned: false,
+        chatExpiresAtIso: '',
+        chatHistory: [],
+        secondDateBooking: null,
+        matches: [],
+        resting: []
+      };
+    } else {
+      event.postEventState.activeMatches = [];
+      event.postEventState.resting = [];
+    }
     await this.saveEvent(event);
     
     // 1. Procesar matches mutuos de forma autónoma en cliente ($0 sin Cloud Functions)
@@ -908,7 +1600,7 @@ export class DatabaseInterface {
     const docRef = doc(this._getFirestore(), 'events', eventId);
     const unsubscribe = onSnapshot(docRef, (docSnap) => {
       if (docSnap.exists()) {
-        callback(docSnap.data() as RondaEvent);
+        callback({ id: docSnap.id, ...(docSnap.data() as any) } as RondaEvent);
       }
     }, (error) => {
       console.error("Error en suscripción de Firestore:", error);
@@ -1026,6 +1718,18 @@ export class DatabaseInterface {
   async deleteLead(leadId: string): Promise<void> {
     const docRef = doc(this._getFirestore(), 'leads', leadId);
     await deleteDoc(docRef);
+  }
+
+  // --- Acquisition Metrics ---
+  async getLeadsForAcquisition(): Promise<any> {
+    try {
+      const colRef = collection(this._getFirestore(), 'leads');
+      const q = query(colRef);
+      return await getDocs(q);
+    } catch (e) {
+      console.error("[DB] Error obteniendo leads para adquisición:", e);
+      return { docs: [] };
+    }
   }
 
   async updateLeadStatus(
@@ -1165,6 +1869,132 @@ export class DatabaseInterface {
       console.error("[DB] Error al guardar en waitlist:", err);
       throw err;
     }
+  }
+
+  async getWaitlistEntries(): Promise<WaitlistEntry[]> {
+    try {
+      const colRef = collection(this._getFirestore(), 'waitlist');
+      const q = query(colRef, orderBy('createdAt', 'desc'));
+      const snap = await getDocs(q);
+      return snap.docs.map(d => ({
+        id: d.id,
+        ...(d.data() as any)
+      })) as unknown as WaitlistEntry[];
+    } catch (err) {
+      console.error('[DB] Error obteniendo waitlist entries:', err);
+      return [];
+    }
+  }
+
+  subscribeToWaitlistEntries(
+    callback: (entries: WaitlistEntry[]) => void,
+    onError?: (err: Error) => void
+  ): Unsubscribe {
+    const colRef = collection(this._getFirestore(), 'waitlist');
+    return onSnapshot(
+      colRef,
+      (snap) => {
+        const list = snap.docs
+          .map((d) => ({ id: d.id, ...(d.data() as any) }) as WaitlistEntry)
+          .sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
+        callback(list);
+      },
+      (err) => {
+        console.error('[DB] Error en suscripción a waitlist:', err);
+        onError?.(err);
+      }
+    );
+  }
+
+  async updateWaitlistEntryStatus(
+    id: string,
+    status: NonNullable<WaitlistEntry['status']>,
+    extra?: { notifiedAt?: string; notes?: string }
+  ): Promise<void> {
+    const docRef = doc(this._getFirestore(), 'waitlist', id);
+    const payload = cleanFirestoreData({
+      status,
+      ...(status === 'notified' ? { notifiedAt: extra?.notifiedAt || new Date().toISOString() } : {}),
+      ...(extra?.notes !== undefined ? { notes: extra.notes } : {}),
+      updatedAt: new Date().toISOString(),
+    });
+    await setDoc(docRef, payload, { merge: true });
+  }
+
+  async deleteWaitlistEntry(id: string): Promise<void> {
+    await deleteDoc(doc(this._getFirestore(), 'waitlist', id));
+  }
+
+  // =========================================================================
+  // Landing Waitlist — Colección independiente `landing_waitlist`
+  // =========================================================================
+
+  async getLandingWaitlistEntries(): Promise<LandingWaitlistEntry[]> {
+    try {
+      const colRef = collection(this._getFirestore(), 'landing_waitlist');
+      const q = query(colRef, orderBy('createdAt', 'desc'));
+      const snap = await getDocs(q);
+      return snap.docs.map(d => ({
+        id: d.id,
+        ...(d.data() as any)
+      })) as unknown as LandingWaitlistEntry[];
+    } catch (err) {
+      console.error('[DB] Error obteniendo landing_waitlist entries:', err);
+      return [];
+    }
+  }
+
+  subscribeToLandingWaitlistEntries(
+    callback: (entries: LandingWaitlistEntry[]) => void,
+    onError?: (err: Error) => void
+  ): Unsubscribe {
+    const colRef = collection(this._getFirestore(), 'landing_waitlist');
+    return onSnapshot(
+      colRef,
+      (snap) => {
+        const list = snap.docs
+          .map((d) => ({ id: d.id, ...(d.data() as any) }) as LandingWaitlistEntry)
+          .sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
+        callback(list);
+      },
+      (err) => {
+        console.error('[DB] Error en suscripción a landing_waitlist:', err);
+        onError?.(err);
+      }
+    );
+  }
+
+  async createLandingWaitlistEntry(entry: Omit<LandingWaitlistEntry, 'id'>): Promise<string> {
+    const db = this._getFirestore();
+    const colRef = collection(db, 'landing_waitlist');
+    const docRef = doc(colRef);
+    const now = new Date().toISOString();
+    const payload = cleanFirestoreData({
+      ...entry,
+      createdAt: entry.createdAt || now,
+      updatedAt: now,
+    });
+    await setDoc(docRef, payload);
+    return docRef.id;
+  }
+
+  async updateLandingWaitlistEntryStatus(
+    id: string,
+    status: NonNullable<LandingWaitlistEntry['status']>,
+    extra?: { notifiedAt?: string; notes?: string }
+  ): Promise<void> {
+    const docRef = doc(this._getFirestore(), 'landing_waitlist', id);
+    const payload = cleanFirestoreData({
+      status,
+      ...(status === 'notified' ? { notifiedAt: extra?.notifiedAt || new Date().toISOString() } : {}),
+      ...(extra?.notes !== undefined ? { notes: extra.notes } : {}),
+      updatedAt: new Date().toISOString(),
+    });
+    await setDoc(docRef, payload, { merge: true });
+  }
+
+  async deleteLandingWaitlistEntry(id: string): Promise<void> {
+    await deleteDoc(doc(this._getFirestore(), 'landing_waitlist', id));
   }
 
   // --- B2B Scouts & Hosters (Módulo Operativo) ---

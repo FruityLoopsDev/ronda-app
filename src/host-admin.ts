@@ -1,11 +1,11 @@
 import { DB, User, RondaEvent, Venue, NightClosing, BenefitRedemption, Reservation } from './db.js';
 import type { Unsubscribe } from 'firebase/firestore';
 import { Auth } from './auth.js';
-import { RondaDialog } from './dialog.js';
+import { RondaDialog, promptCancelEventReason } from './dialog.js';
 import notifications from './notifications.js';
 import { renderRondaFooter } from './footer.js';
-import { escapeHtml } from './utils.js';
-import { buildNightMenuHtml, buildNightMenuStatusBadgeHtml, normalizeNightMenu, openNightMenuEditorModal } from './night-menu.js';
+import { escapeHtml, formatDateTime } from './utils.js';
+import { buildNightMenuHtml, buildNightMenuStatusBadgeHtml, normalizeNightMenu, openNightMenuEditorModal, DEFAULT_DRINK_PRICE_COP } from './night-menu.js';
 import { db } from './firebase-config.js';
 import {
   collection,
@@ -24,6 +24,7 @@ import {
 import { buildNightPlan } from './mem-rr-v2/engine.ts';
 import type { Participant as RRParticipant } from './mem-rr-v2/types.ts';
 import { pairKey } from './mem-rr-v2/weights.ts';
+import { evaluatePassportStatus, getPassportCode, parsePassportQrPayload } from './passport.js';
 import { RRHistory } from './mem-rr-history.js';
 
 export type HostSection =
@@ -101,6 +102,7 @@ export class HostAdminController {
   private currentMetrics: any = null;
   private participantProfiles: Record<string, any> = {};
   private bellAudioCtx: any = null;
+  private notifOpen: boolean = false;
 
   async init(user: User) {
     this.currentUser = user;
@@ -119,6 +121,11 @@ export class HostAdminController {
     // 4. Cargar sección activa inicial
     const initialSection = this.getSectionFromHash();
     this.switchSection(initialSection);
+
+    // Sincronizar timer si el evento ya está en progreso al recargar
+    if (this.currentEvent?.status === 'in_progress' && this.currentEvent.roundEndsAt && this.currentEvent.roundEndsAt > Date.now()) {
+      this.roundEndsAt = this.currentEvent.roundEndsAt;
+    }
   }
 
   /**
@@ -128,7 +135,7 @@ export class HostAdminController {
   private async resolveAuthorizedVenues() {
     const allVenues = await DB.getVenues();
 
-    const isSuper = this.currentUser?.role === 'superadmin' || this.currentUser?.email === 'cesar@ronda.uno';
+    const isSuper = this.currentUser?.role === 'superadmin' || ((this.currentUser as any)?.customClaims?.role === 'superadmin');
 
     if (isSuper) {
       this.authorizedVenues = allVenues;
@@ -175,6 +182,7 @@ export class HostAdminController {
         this.venueStaff = [];
         this.updateVenueHeader();
         this.updateNightIndicator();
+        this.updateNotificationsModule();
         this.renderActiveSectionPreservingInput();
         return;
       }
@@ -182,6 +190,7 @@ export class HostAdminController {
       this.authorizedVenues = this.authorizedVenues.map(item => item.id === updatedVenue.id ? updatedVenue : item);
       void this.loadVenueStaff(updatedVenue);
       this.updateVenueHeader();
+      this.updateNotificationsModule();
       this.renderActiveSectionPreservingInput();
     }));
 
@@ -192,6 +201,7 @@ export class HostAdminController {
       const previousEventId = this.currentEvent?.id || null;
       this.currentEvent = nextEvent;
       this.updateNightIndicator();
+      this.updateNotificationsModule();
       if (previousEventId !== (nextEvent?.id || null)) {
         this.subscribeToCurrentBookings();
       }
@@ -214,6 +224,7 @@ export class HostAdminController {
 
   private selectCurrentEvent(events: RondaEvent[]): RondaEvent | null {
     const eligible = events.filter(event =>
+      !event.id.endsWith('-mar-25') &&
       ['in_progress', 'waiting', 'active', 'upcoming'].includes(event.status)
     );
     eligible.sort((a, b) => {
@@ -263,6 +274,7 @@ export class HostAdminController {
     this.bookingsUnsubscribe = DB.subscribeToBookings(eventId, (bookings) => {
       if (this.bookingEventId !== eventId) return;
       this.activeBookings = bookings;
+      this.updateNotificationsModule();
       this.renderActiveSectionPreservingInput();
     });
   }
@@ -286,6 +298,96 @@ export class HostAdminController {
     indicator.textContent = event
       ? `${event.status === 'in_progress' ? 'EN VIVO' : 'PRÓXIMA'} · ${event.dayDate || event.name || 'Fecha por confirmar'}`
       : 'Sin noche programada';
+  }
+
+  private setNotifOpen(open: boolean) {
+    this.notifOpen = open;
+    const bellBtn = document.getElementById('host-notif-bell-btn');
+    const popover = document.getElementById('host-notif-popover');
+    if (bellBtn) bellBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+    if (popover) popover.hidden = !open;
+  }
+
+  private updateNotificationsModule() {
+    const badge = document.getElementById('host-notif-badge');
+    const body = document.getElementById('host-notif-popover-body');
+    if (!badge || !body) return;
+
+    const event = this.currentEvent;
+    const venue = this.activeVenue;
+    const tablesCount = event?.tablesCount ?? event?.tables ?? venue?.tablesCount ?? 0;
+    const pendingDoorCount = this.activeBookings.filter(({ user }) => user.paymentPending).length;
+    const menuNames = event ? normalizeNightMenu(event.menu).cocktails.map((c) => c.name) : [];
+    const menuSummary = menuNames.length > 1
+      ? `${menuNames.slice(0, -1).join(', ')} y ${menuNames[menuNames.length - 1]}`
+      : (menuNames[0] || 'Sin carta publicada');
+
+    const menuNeedsAttention = Boolean(
+      event && (!event.menu || event.menu.pendingProposal?.status === 'pending' || event.menu.pendingProposal?.status === 'rejected')
+    );
+    const alertCount = (pendingDoorCount > 0 ? 1 : 0) + (menuNeedsAttention ? 1 : 0) + (!tablesCount ? 1 : 0);
+
+    if (alertCount > 0) {
+      badge.textContent = String(alertCount);
+      badge.className = 'host-notif-badge has-alerts';
+    } else {
+      badge.textContent = '';
+      badge.className = 'host-notif-badge is-ok';
+    }
+
+    body.innerHTML = `
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; padding-bottom:12px; margin-bottom:12px; border-bottom:1px solid rgba(243,237,226,0.08);">
+        <span style="font-family:var(--font-mono); font-size:10px; letter-spacing:0.12em; color:var(--luz); text-transform:uppercase; font-weight:700;">
+          Pendientes Operativos de Sala
+        </span>
+        <span style="font-family:var(--font-mono); font-size:9.5px; font-weight:700; padding:3px 8px; border-radius:999px; background:${alertCount > 0 ? 'rgba(240,168,48,0.14)' : 'rgba(121,211,172,0.12)'}; color:${alertCount > 0 ? 'var(--luz)' : '#79D3AC'};">
+          ${alertCount > 0 ? `${alertCount} por revisar` : 'Al día'}
+        </span>
+      </div>
+      <div style="display:flex; flex-direction:column; gap:10px;">
+        <div style="background:${pendingDoorCount ? 'rgba(240,168,48,0.08)' : 'rgba(121,211,172,0.08)'}; border-left:3px solid ${pendingDoorCount ? 'var(--luz)' : '#79D3AC'}; padding:10px 12px; border-radius:6px; font-size:12px;">
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+            <b style="color:var(--papel);">${pendingDoorCount ? `⚠️ ${pendingDoorCount} Pagos Pendientes en Puerta` : '✓ Pagos al día'}</b>
+            ${pendingDoorCount ? `<button id="btn-host-notif-goto-bookings" type="button" style="background:rgba(240,168,48,0.14); border:1px solid rgba(240,168,48,0.4); color:var(--luz); font-size:10px; font-weight:700; padding:2px 8px; border-radius:999px; cursor:pointer; font-family:var(--font-mono);">Revisar</button>` : ''}
+          </div>
+          <span style="color:var(--humo); display:block; margin-top:2px;">${pendingDoorCount ? 'Revisa las reservas pendientes de conciliación por pasarela.' : 'No hay reservas con pago pendiente registradas.'}</span>
+        </div>
+
+        <div style="background:rgba(121,211,172,0.08); border-left:3px solid #79D3AC; padding:10px 12px; border-radius:6px; font-size:12px;">
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
+            <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+              <b style="color:var(--papel);">${event?.menu ? 'Carta de Bienvenida' : 'Carta de la Noche'}</b>
+              ${buildNightMenuStatusBadgeHtml(event?.menu)}
+            </div>
+            ${event ? `<button id="btn-host-notif-edit-carta" type="button" style="background:rgba(240,168,48,0.14); border:1px solid rgba(240,168,48,0.4); color:var(--luz); font-size:10.5px; font-weight:700; padding:3px 9px; border-radius:999px; cursor:pointer; font-family:var(--font-mono);">
+              ${event?.menu?.pendingProposal?.status === 'pending' ? '✏️ Editar propuesta' : '✏️ Modificar'}
+            </button>` : ''}
+          </div>
+          <span style="color:var(--humo); display:block; margin-top:2px;">Cóctel de bienvenida: <i>${escapeHtml(menuSummary)}</i>.</span>
+          ${event?.menu?.pendingProposal?.status === 'pending' ? `
+            <span style="display:block; margin-top:4px; color:var(--luz); font-size:11px; font-weight:700;">⏳ Cambio de carta enviado · Esperando autorización Superadmin</span>
+          ` : event?.menu?.pendingProposal?.status === 'approved' ? `
+            <span style="display:block; margin-top:4px; color:#79D3AC; font-size:11px; font-weight:700;">✅ Actualización de carta aprobada por Superadmin${event.menu.pendingProposal.reviewedAt ? ` · ${escapeHtml(new Date(event.menu.pendingProposal.reviewedAt).toLocaleString('es-CO'))}` : ''}</span>
+          ` : event?.menu?.pendingProposal?.status === 'rejected' ? `
+            <span style="display:block; margin-top:4px; color:#f87171; font-size:11px; font-weight:700;">✕ Propuesta rechazada: ${escapeHtml(event.menu.pendingProposal.rejectedReason || 'Revisa y reenvía')}</span>
+          ` : ''}
+        </div>
+
+        <div style="background:rgba(243,237,226,0.03); border-left:3px solid ${tablesCount ? 'var(--humo)' : 'var(--luz)'}; padding:10px 12px; border-radius:6px; font-size:12px;">
+          <b style="color:var(--papel); display:block; margin-bottom:2px;">📋 Aforo del Local</b>
+          <span style="color:var(--humo);">${tablesCount ? `${tablesCount} mesas registradas.` : 'No hay mesas registradas para este local.'}</span>
+        </div>
+      </div>
+    `;
+
+    document.getElementById('btn-host-notif-edit-carta')?.addEventListener('click', () => {
+      this.setNotifOpen(false);
+      this.openCartaEditor();
+    });
+    document.getElementById('btn-host-notif-goto-bookings')?.addEventListener('click', () => {
+      this.setNotifOpen(false);
+      this.switchSection('bookings');
+    });
   }
 
   private updateVenueHeader() {
@@ -527,6 +629,20 @@ export class HostAdminController {
                       <div id="host-night-indicator" style="font-family:var(--font-mono); font-size:11px; color:var(--papel); font-weight:700;">${escapeHtml(this.currentEvent?.dayDate || 'Sin noche programada')}</div>
                 </div>
               </div>
+
+              <!-- Campana de Notificaciones Operativas -->
+              <div id="host-notif-wrapper" class="host-notif-wrapper">
+                <button id="host-notif-bell-btn" type="button" class="host-notif-bell-btn" aria-label="Pendientes operativos de sala" aria-expanded="false" aria-haspopup="true" title="Pendientes Operativos de Sala">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path>
+                    <path d="M13.73 21a2 2 0 0 1-3.46 0"></path>
+                  </svg>
+                  <span id="host-notif-badge" class="host-notif-badge is-ok"></span>
+                </button>
+                <div id="host-notif-popover" class="host-notif-popover" hidden>
+                  <div id="host-notif-popover-body"></div>
+                </div>
+              </div>
             </div>
           </header>
 
@@ -573,7 +689,7 @@ export class HostAdminController {
         text-align: left;
         box-sizing: border-box;
       }
-      .host-nav-item:hover {
+      .host-nav-item:visited {
         background: rgba(243, 237, 226, 0.05);
         color: var(--papel);
       }
@@ -602,6 +718,335 @@ export class HostAdminController {
           transform: translateX(0) !important;
         }
         #host-btn-close-drawer { display: block !important; }
+        .st-receipt-shell {
+          margin: 4px auto 0;
+          width: 100%;
+          max-width: 356px;
+        }
+        .host-summary-grid {
+          grid-template-columns: minmax(0, 1fr) !important;
+          gap: 24px !important;
+        }
+      }
+      
+      @media (max-width: 520px) {
+        .host-summary-metrics {
+          grid-template-columns: minmax(0, 1fr) !important;
+          gap: 14px !important;
+        }
+      }
+      .st-layout {
+        display: flex;
+        gap: 26px;
+        align-items: flex-start;
+        flex-wrap: wrap;
+      }
+
+      /* Summary grid classes */
+      .host-summary-grid {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) 420px;
+        gap: 24px;
+        align-items: start;
+      }
+      .host-summary-metrics {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 14px;
+      }
+      .host-summary-grid > *,
+      .host-summary-metrics > *,
+      .host-summary-grid .host-card,
+      .host-summary-metrics .host-card {
+        min-width: 0;
+        overflow-wrap: anywhere;
+      }
+
+      @media (max-width: 960px) {
+        .host-summary-grid {
+          grid-template-columns: minmax(0, 1fr) !important;
+        }
+        .host-sidebar {
+          position: fixed !important;
+          left: 0; top: 0; bottom: 0;
+          transform: translateX(-100%);
+          transition: transform 0.28s cubic-bezier(0.16, 1, 0.3, 1);
+        }
+        .host-sidebar.open {
+          transform: translateX(0) !important;
+        }
+        #host-btn-close-drawer { display: block !important; }
+        .st-receipt-shell {
+          margin: 4px auto 0;
+          width: 100%;
+          max-width: 356px;
+        }
+      }
+      .host-notif-wrapper {
+        position: relative;
+        display: flex;
+        align-items: center;
+      }
+      .host-notif-bell-btn {
+        position: relative;
+        width: 40px;
+        height: 40px;
+        border-radius: 10px;
+        background: rgba(243, 237, 226, 0.04);
+        border: 1px solid var(--linea);
+        color: var(--papel);
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+        transition: all 0.16s ease;
+      }
+      .host-notif-bell-btn:hover,
+      .host-notif-bell-btn[aria-expanded="true"] {
+        border-color: rgba(240, 168, 48, 0.55);
+        background: rgba(240, 168, 48, 0.12);
+        color: var(--luz);
+      }
+      .host-notif-badge {
+        position: absolute;
+        top: 6px;
+        right: 6px;
+        min-width: 8px;
+        height: 8px;
+        border-radius: 999px;
+        pointer-events: none;
+      }
+      .host-notif-badge.is-ok {
+        background: #79D3AC;
+        box-shadow: 0 0 6px rgba(121, 211, 172, 0.7);
+      }
+      .host-notif-badge.has-alerts {
+        top: -4px;
+        right: -4px;
+        min-width: 18px;
+        height: 18px;
+        padding: 0 5px;
+        background: var(--luz);
+        color: #0e0a12;
+        font-family: var(--font-mono);
+        font-size: 10px;
+        font-weight: 800;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        box-shadow: 0 2px 8px rgba(240, 168, 48, 0.45);
+      }
+      .host-notif-popover {
+        position: absolute;
+        top: calc(100% + 10px);
+        right: 0;
+        width: min(390px, calc(100vw - 24px));
+        background: #160F1D;
+        border: 1px solid rgba(240, 168, 48, 0.35);
+        border-radius: 16px;
+        padding: 18px 20px;
+        box-shadow: 0 24px 60px rgba(0, 0, 0, 0.8);
+        z-index: 300;
+        box-sizing: border-box;
+      }
+
+      @media (max-width: 520px) {
+        .host-summary-metrics {
+          grid-template-columns: minmax(0, 1fr) !important;
+          gap: 14px !important;
+        }
+      }
+      #settlements-form {
+        flex: 1 1 360px;
+        min-width: 0;
+        box-sizing: border-box;
+      }
+      #settlements-form input {
+        box-sizing: border-box;
+      }
+      .st-form-actions {
+        display: flex;
+        gap: 12px;
+        margin-top: 10px;
+        flex-wrap: wrap;
+      }
+      .st-form-actions .btn {
+        flex: 1 1 160px;
+      }
+      .st-receipt-shell {
+        width: 344px;
+        max-width: 100%;
+        flex-shrink: 0;
+        position: relative;
+        padding: 7px 0;
+        filter: drop-shadow(0 18px 34px rgba(0, 0, 0, 0.55));
+        box-sizing: border-box;
+      }
+      .st-receipt {
+        background-color: #F4F1E8;
+        background-image:
+          linear-gradient(174deg, rgba(255, 255, 255, 0.42) 0%, rgba(244, 241, 232, 0) 48%, rgba(214, 206, 192, 0.16) 100%),
+          linear-gradient(180deg, transparent 0%, transparent 40%, rgba(27, 21, 32, 0.018) 49%, rgba(255, 255, 255, 0.18) 51%, transparent 60%, transparent 100%),
+          repeating-linear-gradient(0deg, rgba(27, 21, 32, 0.008) 0px, rgba(27, 21, 32, 0.008) 1px, transparent 1px, transparent 3px);
+        color: #151318;
+        font-family: var(--font-mono, 'JetBrains Mono', ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace);
+        font-variant-numeric: tabular-nums;
+        padding: 28px 24px 26px;
+        position: relative;
+        border-radius: 0;
+        box-shadow:
+          inset 0 1px 0 rgba(255, 255, 255, 0.55),
+          inset 1px 0 4px rgba(27, 21, 32, 0.04),
+          inset -1px 0 4px rgba(27, 21, 32, 0.04);
+        box-sizing: border-box;
+      }
+      .st-receipt::before,
+      .st-receipt::after {
+        content: "";
+        position: absolute;
+        left: 0;
+        right: 0;
+        height: 5px;
+        pointer-events: none;
+        background-size: 6px 5px;
+        background-repeat: repeat-x;
+      }
+      .st-receipt::before {
+        top: -4px;
+        background-image:
+          linear-gradient(45deg, #F6F4EC 50%, transparent 50%),
+          linear-gradient(315deg, #F6F4EC 50%, transparent 50%);
+      }
+      .st-receipt::after {
+        bottom: -4px;
+        background-image:
+          linear-gradient(135deg, #F1EDE2 50%, transparent 50%),
+          linear-gradient(225deg, #F1EDE2 50%, transparent 50%);
+      }
+      .st-receipt-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: baseline;
+        gap: 12px;
+        margin-bottom: 6px;
+      }
+      .st-receipt-brand {
+        font-size: 13.5px;
+        font-weight: 400;
+        letter-spacing: 0.02em;
+        color: #161419;
+        text-transform: uppercase;
+        white-space: nowrap;
+        flex-shrink: 0;
+      }
+      .st-receipt-venue {
+        font-size: 13.5px;
+        font-weight: 400;
+        color: #161419;
+        text-align: right;
+        overflow-wrap: anywhere;
+        line-height: 1.35;
+      }
+      .st-receipt-date {
+        font-size: 13.5px;
+        font-weight: 400;
+        color: #161419;
+        line-height: 1.45;
+        margin: 4px 0 22px;
+        overflow-wrap: break-word;
+      }
+      .st-receipt-date::first-letter {
+        text-transform: uppercase;
+      }
+      .st-receipt-items {
+        display: flex;
+        flex-direction: column;
+        gap: 5px;
+      }
+      .st-receipt-row {
+        display: flex;
+        justify-content: space-between;
+        align-items: baseline;
+        gap: 12px;
+        font-size: 13px;
+        font-weight: 400;
+        line-height: 1.45;
+        color: #1B191E;
+      }
+      .st-receipt-val {
+        text-align: right;
+        white-space: nowrap;
+        flex-shrink: 0;
+        font-variant-numeric: tabular-nums;
+      }
+      .st-receipt-dashed {
+        border: 0;
+        border-top: 1.5px dashed rgba(22, 20, 25, 0.72);
+        margin: 14px 0;
+      }
+      .st-receipt-subtotal {
+        display: flex;
+        justify-content: space-between;
+        align-items: baseline;
+        gap: 12px;
+        font-size: 15.5px;
+        font-weight: 700;
+        line-height: 1.35;
+        color: #111014;
+        letter-spacing: -0.01em;
+        margin-bottom: 5px;
+      }
+      .st-receipt-solid {
+        border: 0;
+        border-top: 1.5px solid #161419;
+        margin: 16px 0;
+      }
+      .st-receipt-net {
+        display: flex;
+        justify-content: space-between;
+        align-items: baseline;
+        gap: 12px;
+        font-size: 17px;
+        font-weight: 700;
+        line-height: 1.3;
+        color: #111014;
+        letter-spacing: -0.01em;
+        margin-bottom: 16px;
+      }
+      .st-receipt-margin {
+        display: flex;
+        justify-content: space-between;
+        align-items: baseline;
+        gap: 12px;
+        font-size: 12.5px;
+        font-weight: 400;
+        line-height: 1.4;
+        color: #242129;
+      }
+      @media (max-width: 600px) {
+        #host-stage {
+          padding: 18px 14px !important;
+        }
+        .st-receipt {
+          padding: 22px 18px 20px;
+        }
+        .st-receipt-brand,
+        .st-receipt-venue,
+        .st-receipt-date {
+          font-size: 12.5px;
+        }
+        .st-receipt-row {
+          font-size: 12.5px;
+        }
+        .st-receipt-subtotal {
+          font-size: 14.5px;
+        }
+        .st-receipt-net {
+          font-size: 16px;
+        }
+        .st-receipt-margin {
+          font-size: 12px;
+        }
       }
     `;
     document.head.appendChild(style);
@@ -651,6 +1096,7 @@ export class HostAdminController {
         sessionStorage.setItem('ronda_host_active_venue', match.id);
         this.updateVenueHeader();
         this.updateNightIndicator();
+        this.updateNotificationsModule();
         this.startVenueSubscriptions();
         this.switchSection(this.currentSection);
       }
@@ -688,6 +1134,25 @@ export class HostAdminController {
       }
     });
     window.addEventListener('beforeunload', () => this.clearSubscriptions(), { once: true });
+
+    // 7. Módulo campana de notificaciones (Pendientes Operativos de Sala)
+    const bellBtn = document.getElementById('host-notif-bell-btn');
+    const notifWrapper = document.getElementById('host-notif-wrapper');
+    bellBtn?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.setNotifOpen(!this.notifOpen);
+    });
+    document.addEventListener('click', (e) => {
+      if (this.notifOpen && notifWrapper && !notifWrapper.contains(e.target as Node)) {
+        this.setNotifOpen(false);
+      }
+    });
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && this.notifOpen) {
+        this.setNotifOpen(false);
+      }
+    });
+    this.updateNotificationsModule();
   }
 
   private closeDrawer() {
@@ -856,15 +1321,10 @@ export class HostAdminController {
     const returnRate = historicalAttendees.size > 0
       ? Math.round((returningAttendees / historicalAttendees.size) * 100)
       : null;
-    const pendingDoorCount = this.activeBookings.filter(({ user }) => user.paymentPending).length;
     const latestClosing = eligibleClosings.find(item => ['approved', 'settled'].includes(item.status));
     const latestClosingEvent = latestClosing
       ? this.venueEvents.find(item => item.id === latestClosing.eventId)
       : undefined;
-    const menuNames = event ? normalizeNightMenu(event.menu).cocktails.map((c) => c.name) : [];
-    const menuSummary = menuNames.length > 1
-      ? `${menuNames.slice(0, -1).join(', ')} y ${menuNames[menuNames.length - 1]}`
-      : (menuNames[0] || 'Sin carta publicada');
     const eventStatusLabel: Record<string, string> = {
       in_progress: 'EN SALA',
       waiting: 'PRÓXIMA',
@@ -900,7 +1360,7 @@ export class HostAdminController {
           </div>
         </div>
 
-        <div style="display:grid; grid-template-columns:1fr 420px; gap:24px;">
+        <div class="host-summary-grid">
           <div style="background:#160F1D; border:1px solid ${event ? 'var(--luz)' : 'var(--linea)'}; border-radius:18px; padding:28px 30px; position:relative; overflow:hidden;">
             <div style="display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:20px;">
               <div>
@@ -950,42 +1410,6 @@ export class HostAdminController {
 
           <div style="display:flex; flex-direction:column; gap:20px;">
             <div style="background:#160F1D; border:1px solid var(--linea); border-radius:16px; padding:22px 24px;">
-              <div style="font-family:var(--font-mono); font-size:10px; letter-spacing:0.12em; color:var(--luz); text-transform:uppercase; margin-bottom:14px; font-weight:700;">
-                Pendientes Operativos de Sala
-              </div>
-              <div style="display:flex; flex-direction:column; gap:10px;">
-                <div style="background:${pendingDoorCount ? 'rgba(240,168,48,0.08)' : 'rgba(121,211,172,0.08)'}; border-left:3px solid ${pendingDoorCount ? 'var(--luz)' : '#79D3AC'}; padding:10px 12px; border-radius:6px; font-size:12px;">
-                  <b style="color:var(--papel); display:block; margin-bottom:2px;">${pendingDoorCount ? `⚠️ ${pendingDoorCount} Pagos Pendientes en Puerta` : '✓ Pagos al día'}</b>
-                  <span style="color:var(--humo);">${pendingDoorCount ? 'Revisa las reservas pendientes de conciliación por pasarela.' : 'No hay reservas con pago pendiente registradas.'}</span>
-                </div>
-                <div style="background:rgba(121,211,172,0.08); border-left:3px solid #79D3AC; padding:10px 12px; border-radius:6px; font-size:12px;">
-                  <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
-                    <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
-                      <b style="color:var(--papel);">${event?.menu ? 'Carta de Bienvenida' : 'Carta de la Noche'}</b>
-                      ${buildNightMenuStatusBadgeHtml(event?.menu)}
-                    </div>
-                    ${event ? `<button id="btn-summary-edit-carta-inline" type="button" style="background:rgba(240,168,48,0.14); border:1px solid rgba(240,168,48,0.4); color:var(--luz); font-size:10.5px; font-weight:700; padding:3px 9px; border-radius:999px; cursor:pointer; font-family:var(--font-mono);">
-                      ${event?.menu?.pendingProposal?.status === 'pending' ? '✏️ Editar propuesta' : '✏️ Modificar'}
-                    </button>` : ''}
-                  </div>
-                  <span style="color:var(--humo); display:block; margin-top:2px;">Cóctel de bienvenida: <i>${escapeHtml(menuSummary)}</i>.</span>
-                  ${event?.menu?.pendingProposal?.status === 'pending' ? `
-                    <span style="display:block; margin-top:4px; color:var(--luz); font-size:11px; font-weight:700;">⏳ Cambio de carta enviado · Esperando autorización Superadmin</span>
-                  ` : event?.menu?.pendingProposal?.status === 'approved' ? `
-                    <span style="display:block; margin-top:4px; color:#79D3AC; font-size:11px; font-weight:700;">✅ Actualización de carta aprobada por Superadmin${event.menu.pendingProposal.reviewedAt ? ` · ${escapeHtml(new Date(event.menu.pendingProposal.reviewedAt).toLocaleString('es-CO'))}` : ''}</span>
-                  ` : event?.menu?.pendingProposal?.status === 'rejected' ? `
-                    <span style="display:block; margin-top:4px; color:#f87171; font-size:11px; font-weight:700;">✕ Propuesta rechazada: ${escapeHtml(event.menu.pendingProposal.rejectedReason || 'Revisa y reenvía')}</span>
-                  ` : ''}
-                </div>
-
-                <div style="background:rgba(243,237,226,0.03); border-left:3px solid var(--humo); padding:10px 12px; border-radius:6px; font-size:12px;">
-                  <b style="color:var(--papel); display:block; margin-bottom:2px;">📋 Aforo del Local</b>
-                  <span style="color:var(--humo);">${tablesCount ? `${tablesCount} mesas registradas.` : 'No hay mesas registradas para este local.'}</span>
-                </div>
-              </div>
-            </div>
-
-            <div style="background:#160F1D; border:1px solid var(--linea); border-radius:16px; padding:22px 24px;">
               <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
                 <span style="font-family:var(--font-mono); font-size:10px; color:var(--humo); text-transform:uppercase;">Último Cierre Conciliado</span>
                 <span style="font-family:var(--font-mono); font-size:9.5px; color:${latestClosing?.status === 'approved' || latestClosing?.status === 'settled' ? '#79D3AC' : 'var(--luz)'}; font-weight:700;">${latestClosing ? latestClosing.status.toUpperCase() : 'SIN CIERRES'}</span>
@@ -1015,14 +1439,11 @@ export class HostAdminController {
     document.getElementById('btn-summary-menu-carta')?.addEventListener('click', () => {
       this.promptMenuCarta();
     });
-    document.getElementById('btn-summary-edit-carta-inline')?.addEventListener('click', () => {
-      this.openCartaEditor();
-    });
   }
 
   private async renderNightsSection(stage: HTMLElement) {
     const venue = this.activeVenue;
-    const nightsList = this.venueEvents;
+    const nightsList = this.venueEvents.filter(e => !e.id.endsWith('-mar-25'));
 
     const nights = nightsList.map(e => ({
       id: e.id,
@@ -1036,8 +1457,13 @@ export class HostAdminController {
       menuReady: (e.menu?.cocktails?.length ?? 0) > 0
     }));
 
+    const isSuperadmin = this.currentUser?.role === 'superadmin' || this.currentUser?.uid === 'hVX2RL2xJhRFurJJsAgdyVIaDT53';
+    const canDeleteEvents = isSuperadmin || this.currentUser?.role === 'admin' || this.currentUser?.role === 'host';
+    const activeCount = nights.filter(n => n.status !== 'cancelled').length;
+    const cancelledCount = nights.filter(n => n.status === 'cancelled').length;
+    const pendingApprovalCount = nights.filter(n => n.status === 'pending_approval').length;
     const filteredNights = nights.filter(n => {
-      if (this.nightsFilterStatus === 'all') return true;
+      if (this.nightsFilterStatus === 'all') return n.status !== 'cancelled';
       return n.status === this.nightsFilterStatus;
     });
 
@@ -1046,11 +1472,13 @@ export class HostAdminController {
         
         <!-- Barra de Filtros de Noches -->
         <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:14px; background:#160F1D; border:1px solid var(--linea); border-radius:14px; padding:14px 20px;">
-          <div style="display:flex; gap:8px;">
-            <button class="btn ${this.nightsFilterStatus === 'all' ? 'ambar' : ''}" data-night-filter="all" style="font-size:11.5px; padding:6px 14px; border-radius:8px;">Todas las Fechas (${nights.length})</button>
+          <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <button class="btn ${this.nightsFilterStatus === 'all' ? 'ambar' : ''}" data-night-filter="all" style="font-size:11.5px; padding:6px 14px; border-radius:8px;">Todas las Fechas (${activeCount})</button>
             <button class="btn ${this.nightsFilterStatus === 'waiting' ? 'ambar' : ''}" data-night-filter="waiting" style="font-size:11.5px; padding:6px 14px; border-radius:8px;">Próxima en Sala</button>
             <button class="btn ${this.nightsFilterStatus === 'upcoming' ? 'ambar' : ''}" data-night-filter="upcoming" style="font-size:11.5px; padding:6px 14px; border-radius:8px;">Futuras</button>
             <button class="btn ${this.nightsFilterStatus === 'completed' ? 'ambar' : ''}" data-night-filter="completed" style="font-size:11.5px; padding:6px 14px; border-radius:8px;">Cerradas</button>
+            <button class="btn ${this.nightsFilterStatus === 'cancelled' ? 'ambar' : ''}" data-night-filter="cancelled" style="font-size:11.5px; padding:6px 14px; border-radius:8px;">Canceladas (${cancelledCount})</button>
+            <button class="btn ${this.nightsFilterStatus === 'pending_approval' ? 'ambar' : ''}" data-night-filter="pending_approval" style="font-size:11.5px; padding:6px 14px; border-radius:8px;">Por Aprobar (${pendingApprovalCount})</button>
           </div>
 
           <div style="font-size:12px; color:var(--humo); font-family:var(--font-mono);">
@@ -1058,28 +1486,51 @@ export class HostAdminController {
           </div>
         </div>
 
+        ${filteredNights.length > 0 ? `
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; background:rgba(243,237,226,0.03); border:1px solid var(--linea); border-radius:12px; padding:10px 18px;">
+            <label style="display:flex; align-items:center; gap:10px; font-size:12.5px; color:var(--papel); cursor:pointer;">
+              <input type="checkbox" id="night-select-all" style="accent-color:#f0a830; width:15px; height:15px; cursor:pointer;">
+              <span>Seleccionar todas (${filteredNights.length})</span>
+              <span id="night-selected-count" style="font-family:var(--font-mono); font-size:11px; color:var(--humo);">0 seleccionadas</span>
+            </label>
+            <div style="display:flex; gap:8px; flex-wrap:wrap;">
+              <button type="button" id="btn-bulk-cancel-nights" disabled style="background:rgba(240,168,48,0.12); border:1px solid rgba(240,168,48,0.35); color:var(--luz); font-size:12px; padding:7px 14px; border-radius:8px; cursor:pointer; opacity:0.45;">
+                ✕ Cancelar seleccionadas
+              </button>
+              ${canDeleteEvents ? `
+                <button type="button" id="btn-bulk-delete-nights" disabled style="background:rgba(239,68,68,0.14); border:1px solid rgba(239,68,68,0.45); color:#f87171; font-size:12px; font-weight:700; padding:7px 14px; border-radius:8px; cursor:pointer; opacity:0.45;">
+                  🗑️ Eliminar seleccionadas
+                </button>
+              ` : ''}
+            </div>
+          </div>
+        ` : ''}
+
         <!-- Lista de Tarjetas de Noches -->
         <div style="display:flex; flex-direction:column; gap:16px;">
           ${filteredNights.length === 0 ? `
-            <div style="background:#160F1D; border:1px dashed var(--linea); border-radius:16px; padding:40px 24px; text-align:center;">
-              <h3 style="font-family:'Bodoni Moda',serif; color:var(--papel); margin:0 0 8px;">Sin noches registradas</h3>
-              <p style="color:var(--humo);">Las noches aprobadas o propuestas para este local aparecerán aquí.</p>
+            <div style="background:#160F1D; border:1px dashed var(--linea); border-radius:16px; padding:36px; text-align:center;">
+              <b style="color:var(--papel); font-size:15px; display:block; margin-bottom:4px;">Sin noches en esta vista</b>
+              <span style="color:var(--humo); font-size:12.5px;">No hay eventos registrados para el filtro seleccionado.</span>
             </div>
           ` : filteredNights.map(n => `
             <div style="background:#160F1D; border:1px solid ${n.status === 'waiting' ? 'var(--luz)' : 'var(--linea)'}; border-radius:16px; padding:22px 24px;">
               <div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:12px;">
-                <div>
-                  <div style="display:flex; align-items:center; gap:8px; margin-bottom:4px;">
-                    <span style="font-family:var(--font-mono); font-size:10px; color:var(--luz); letter-spacing:0.1em; text-transform:uppercase;">ID: ${escapeHtml(n.id)}</span>
-                    <span style="background:${n.status === 'waiting' ? 'rgba(240,168,48,0.15)' : n.status === 'completed' ? 'rgba(121,211,172,0.15)' : 'rgba(243,237,226,0.06)'}; color:${n.status === 'waiting' ? 'var(--luz)' : n.status === 'completed' ? '#79D3AC' : 'var(--humo)'}; font-family:var(--font-mono); font-size:9.5px; padding:2px 8px; border-radius:999px; font-weight:700;">
-                      ${n.status === 'waiting' ? '⚡ EN PREPARACIÓN' : n.status === 'completed' ? '✓ CERRADA' : '⏳ PROGRAMADA'}
-                    </span>
+                <div style="display:flex; align-items:flex-start; gap:12px;">
+                  <input type="checkbox" class="night-select-cb" data-event-id="${escapeHtml(n.id)}" data-event-status="${escapeHtml(n.status)}" style="accent-color:#f0a830; width:16px; height:16px; margin-top:4px; cursor:pointer;">
+                  <div>
+                    <div style="display:flex; align-items:center; gap:8px; margin-bottom:4px;">
+                      <span style="font-family:var(--font-mono); font-size:10px; color:var(--luz); letter-spacing:0.1em; text-transform:uppercase;">ID: ${escapeHtml(n.id)}</span>
+                      <span style="background:${n.status === 'waiting' ? 'rgba(240,168,48,0.15)' : n.status === 'completed' || n.status === 'finished' ? 'rgba(121,211,172,0.15)' : n.status === 'cancelled' ? 'rgba(239,68,68,0.15)' : n.status === 'pending_approval' ? 'rgba(240,168,48,0.18)' : n.status === 'rejected' ? 'rgba(239,68,68,0.15)' : 'rgba(243,237,226,0.06)'}; color:${n.status === 'waiting' ? 'var(--luz)' : n.status === 'completed' || n.status === 'finished' ? '#79D3AC' : n.status === 'cancelled' ? '#f87171' : n.status === 'pending_approval' ? 'var(--luz)' : n.status === 'rejected' ? '#f87171' : 'var(--humo)'}; font-family:var(--font-mono); font-size:9.5px; padding:2px 8px; border-radius:999px; font-weight:700;">
+                        ${n.status === 'waiting' ? '⚡ EN PREPARACIÓN' : n.status === 'completed' || n.status === 'finished' ? '✓ CERRADA' : n.status === 'cancelled' ? '✕ CANCELADA' : n.status === 'pending_approval' ? '⏳ POR APROBAR' : n.status === 'rejected' ? '✕ RECHAZADA' : (n.status === 'in_progress' || n.status === 'active') ? '🔴 EN VIVO' : '⏳ PROGRAMADA'}
+                      </span>
+                    </div>
+                    <h3 style="font-family:'Bodoni Moda',serif; font-size:22px; color:var(--papel); margin:0;">${escapeHtml(n.title)}</h3>
+                    <div style="font-size:13px; color:var(--humo); font-family:var(--font-mono); margin-top:2px;">${escapeHtml(n.date)}</div>
                   </div>
-                  <h3 style="font-family:'Bodoni Moda',serif; font-size:22px; color:var(--papel); margin:0;">${escapeHtml(n.title)}</h3>
-                  <div style="font-size:13px; color:var(--humo); font-family:var(--font-mono); margin-top:2px;">${escapeHtml(n.date)}</div>
                 </div>
 
-                <div style="display:flex; gap:8px;">
+                <div style="display:flex; gap:8px; flex-wrap:wrap;">
                   ${n.status === 'waiting' ? `
                     <button class="btn ambar btn-goto-live-night" data-event-id="${n.id}" style="font-size:12px; font-weight:700; padding:8px 16px;">
                       Arrancar Sala en Vivo
@@ -1091,6 +1542,16 @@ export class HostAdminController {
                   <button class="btn btn-duplicate-night" data-event-id="${n.id}" style="background:transparent; border:1px solid var(--linea); color:var(--humo); font-size:12px; padding:8px 12px;" title="Duplicar configuración como borrador">
                     📋 Duplicar
                   </button>
+                  ${n.status !== 'cancelled' && n.status !== 'completed' && n.status !== 'finished' ? `
+                    <button type="button" class="btn btn-cancel-night" data-event-id="${escapeHtml(n.id)}" style="background:rgba(240,168,48,0.12); border:1px solid rgba(240,168,48,0.35); color:var(--luz); font-size:12px; padding:8px 12px; border-radius:8px; cursor:pointer;" title="Cancelar noche">
+                      ✕ Cancelar
+                    </button>
+                  ` : ''}
+                  ${canDeleteEvents ? `
+                    <button type="button" class="btn btn-delete-night" data-event-id="${escapeHtml(n.id)}" style="background:rgba(239,68,68,0.12); border:1px solid rgba(239,68,68,0.35); color:#f87171; font-size:12px; padding:8px 12px; border-radius:8px; cursor:pointer;" title="Eliminar noche permanentemente">
+                      🗑️ Eliminar
+                    </button>
+                  ` : ''}
                 </div>
               </div>
 
@@ -1164,6 +1625,135 @@ export class HostAdminController {
         }
       });
     });
+
+    stage.querySelectorAll('.btn-cancel-night').forEach(btn => {
+      btn.addEventListener('click', async (e) => {
+        const evtId = (e.currentTarget as HTMLElement).getAttribute('data-event-id');
+        if (!evtId) return;
+
+        const reason = await promptCancelEventReason(evtId, { isSuperadmin: this.currentUser?.role === 'superadmin' });
+        if (!reason) return;
+
+        try {
+          const actorRole: 'admin' | 'superadmin' = isSuperadmin ? 'superadmin' : 'admin';
+          const actorUid = this.currentUser?.uid || 'host-admin';
+          const result = await DB.cancelEvent(evtId, { actorUid, actorRole, reason });
+          if (this.currentEvent?.id === evtId) {
+            this.currentEvent.status = 'cancelled';
+          }
+          notifications.showLegacyToast(`✓ Noche cancelada (${result.affectedBookingsCount} reserva(s) actualizada(s)).`);
+          await this.renderNightsSection(stage);
+        } catch (err: any) {
+          await RondaDialog.alert({
+            title: 'No se pudo cancelar la noche',
+            message: err?.message || 'Error inesperado al cancelar el evento.',
+            icon: '⚠️',
+            type: 'danger'
+          });
+        }
+      });
+    });
+
+    // Selección múltiple y eliminación conjunta
+    const selectAllCb = document.getElementById('night-select-all') as HTMLInputElement | null;
+    const itemCbs = Array.from(stage.querySelectorAll('.night-select-cb')) as HTMLInputElement[];
+    const countEl = document.getElementById('night-selected-count');
+    const bulkCancelBtn = document.getElementById('btn-bulk-cancel-nights') as HTMLButtonElement | null;
+    const bulkDeleteBtn = document.getElementById('btn-bulk-delete-nights') as HTMLButtonElement | null;
+
+    const getSelectedIds = () => itemCbs.filter(c => c.checked).map(c => c.getAttribute('data-event-id') || '').filter(Boolean);
+    const syncSelectionUi = () => {
+      const selected = getSelectedIds();
+      const count = selected.length;
+      if (countEl) countEl.textContent = `${count} seleccionada(s)`;
+      if (selectAllCb) selectAllCb.checked = itemCbs.length > 0 && count === itemCbs.length;
+      if (bulkCancelBtn) {
+        bulkCancelBtn.disabled = count === 0;
+        bulkCancelBtn.style.opacity = count === 0 ? '0.45' : '1';
+      }
+      if (bulkDeleteBtn) {
+        bulkDeleteBtn.disabled = count === 0;
+        bulkDeleteBtn.style.opacity = count === 0 ? '0.45' : '1';
+        bulkDeleteBtn.textContent = count > 0 ? `🗑️ Eliminar seleccionadas (${count})` : '🗑️ Eliminar seleccionadas';
+      }
+    };
+
+    selectAllCb?.addEventListener('change', () => {
+      itemCbs.forEach(cb => { cb.checked = !!selectAllCb.checked; });
+      syncSelectionUi();
+    });
+    itemCbs.forEach(cb => cb.addEventListener('change', syncSelectionUi));
+
+    const runDeleteIds = async (ids: string[]) => {
+      if (ids.length === 0) return;
+      const confirmed = await RondaDialog.confirm({
+        title: ids.length === 1 ? 'Eliminar Noche Permanentemente' : `Eliminar ${ids.length} Noches Permanentemente`,
+        message: `¿Seguro que deseas eliminar <b>${ids.length}</b> evento(s) de Firestore? Esta acción no se puede deshacer y marcará como canceladas las reservas vinculadas.`,
+        icon: '🗑️',
+        html: true,
+        type: 'danger',
+        confirmText: `🗑️ Eliminar (${ids.length})`,
+        cancelText: 'Volver'
+      });
+      if (!confirmed) return;
+
+      try {
+        const actorRole: 'admin' | 'superadmin' = isSuperadmin ? 'superadmin' : 'admin';
+        const actorUid = this.currentUser?.uid || 'host-admin';
+        const res = await DB.deleteEvents(ids, { actorUid, actorRole });
+        if (this.currentEvent && ids.includes(this.currentEvent.id)) {
+          this.currentEvent = null;
+        }
+        notifications.showLegacyToast(`✓ ${res.deletedCount} noche(s) eliminada(s) (${res.affectedBookingsCount} reserva(s) actualizada(s)).`);
+        await this.renderNightsSection(stage);
+      } catch (err: any) {
+        await RondaDialog.alert({
+          title: 'No se pudo eliminar',
+          message: err?.message || 'Error inesperado al eliminar las noches.',
+          icon: '⚠️',
+          type: 'danger'
+        });
+      }
+    };
+
+    stage.querySelectorAll('.btn-delete-night').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        const evtId = (e.currentTarget as HTMLElement).getAttribute('data-event-id');
+        if (evtId) void runDeleteIds([evtId]);
+      });
+    });
+
+    bulkDeleteBtn?.addEventListener('click', () => {
+      void runDeleteIds(getSelectedIds());
+    });
+
+    bulkCancelBtn?.addEventListener('click', async () => {
+      const cancellableIds = itemCbs
+        .filter(c => c.checked && !['cancelled', 'completed', 'finished'].includes(c.getAttribute('data-event-status') || ''))
+        .map(c => c.getAttribute('data-event-id') || '')
+        .filter(Boolean);
+      if (cancellableIds.length === 0) {
+        await RondaDialog.alert({ title: 'Sin noches cancelables', message: 'Las noches seleccionadas ya están canceladas o cerradas.', icon: 'ℹ️' });
+        return;
+      }
+      const reason = await promptCancelEventReason(`${cancellableIds.length} noches`, { isSuperadmin: this.currentUser?.role === 'superadmin' });
+      if (!reason) return;
+
+      const actorRole: 'admin' | 'superadmin' = this.currentUser?.role === 'superadmin' ? 'superadmin' : 'admin';
+      const actorUid = this.currentUser?.uid || 'host-admin';
+      let okCount = 0;
+      for (const id of cancellableIds) {
+        try {
+          await DB.cancelEvent(id, { actorUid, actorRole, reason });
+          if (this.currentEvent?.id === id) this.currentEvent.status = 'cancelled';
+          okCount++;
+        } catch (err) {
+          console.warn('Error cancelando noche en lote:', id, err);
+        }
+      }
+      notifications.showLegacyToast(`✓ ${okCount} de ${cancellableIds.length} noche(s) cancelada(s).`);
+      await this.renderNightsSection(stage);
+    });
   }
 
   /* =====================================================================
@@ -1181,7 +1771,7 @@ export class HostAdminController {
       cocktail: reservation.cocktailName || user.favoriteCocktail || '—',
       table: reservation.tableNumber || '—',
       trustTier: user.trustTier || (user.isVerified ? 2 : 1),
-      paymentStatus: user.paymentPending ? 'pending_door' : 'paid',
+      paymentStatus: user.paymentPending ? 'pending_por_validar' : 'paid',
       paymentMethod: user.paymentMethod || '—',
       checkedIn: !!(user.checkedIn || event?.participants?.includes(user.uid))
     }));
@@ -1421,12 +2011,105 @@ export class HostAdminController {
   }
 
   private async handleQrDecode(rawText: string) {
-    let uid = rawText.trim();
+    const trimmed = rawText.trim();
+    const parsedPassport = parsePassportQrPayload(trimmed);
+    if (parsedPassport?.kind === 'passport' && parsedPassport.uid) {
+      await this.stopQrScan();
+      await this.handlePassportQrScan(parsedPassport.uid, parsedPassport.code);
+      return;
+    }
+
+    let uid = trimmed;
     if (uid.startsWith('CHECKIN:')) {
       uid = uid.replace('CHECKIN:', '');
     }
     await this.stopQrScan();
     await this.processCheckinFlow(uid, 'Asistente', 'paid');
+  }
+
+  private async handlePassportQrScan(uid: string, scannedCode: string) {
+    const venue = this.activeVenue;
+    const user = await DB.getUser(uid);
+    if (!user) {
+      await RondaDialog.alert({
+        title: 'Pasaporte No Encontrado',
+        message: `No se encontró un miembro RONDA asociado al código <b>${escapeHtml(scannedCode)}</b>.`,
+        icon: '🚫',
+        type: 'danger',
+        html: true
+      });
+      return;
+    }
+
+    const evalRes = evaluatePassportStatus(user);
+    const expectedCode = getPassportCode(user.uid);
+    if (evalRes.status !== 'active') {
+      await RondaDialog.alert({
+        title: 'Pasaporte Inactivo',
+        message: `<b>${escapeHtml(user.name || uid)}</b> (${escapeHtml(expectedCode)}) tiene estatus <b>${escapeHtml(evalRes.badgeText)}</b>.<br><br>${escapeHtml(evalRes.benefitDetail)}`,
+        icon: '🔒',
+        type: 'alert',
+        html: true
+      });
+      return;
+    }
+
+    if (!venue || !this.currentUser) {
+      await RondaDialog.alert({
+        title: 'Pasaporte RONDA Válido',
+        message: `✓ <b>${escapeHtml(user.name || uid)}</b> · Código <b>${escapeHtml(expectedCode)}</b><br>${escapeHtml(evalRes.benefitTitle)}`,
+        icon: '🎫',
+        html: true
+      });
+      return;
+    }
+
+    const benefitType: BenefitRedemption['benefitType'] = evalRes.hasSecondDate ? 'second_date_discount' : 'passport_discount';
+    const nightKey = new Date().toISOString().slice(0, 10);
+    const redemptionId = `${venue.id}_${user.uid}_${benefitType}_${nightKey}`;
+
+    try {
+      const existingSnap = await getDoc(doc(db, 'benefit_redemptions', redemptionId));
+      if (existingSnap.exists() && (existingSnap.data() as BenefitRedemption).status === 'used') {
+        await RondaDialog.alert({
+          title: 'Descuento Ya Aplicado Hoy',
+          message: `<b>${escapeHtml(user.name || uid)}</b> (${escapeHtml(expectedCode)}) ya utilizó su beneficio <b>${escapeHtml(evalRes.benefitTitle)}</b> hoy en ${escapeHtml(venue.name)}.`,
+          icon: '🚫',
+          html: true
+        });
+        return;
+      }
+    } catch (err) {
+      console.warn('[PassportScan] Error consultando canje previo:', err);
+    }
+
+    const confirmRedeem = await RondaDialog.confirm({
+      title: '🎫 Pasaporte RONDA Válido (-25%)',
+      message: `<b>Miembro:</b> ${escapeHtml(user.name || 'Asistente')}<br><b>Código:</b> ${escapeHtml(expectedCode)}<br><b>Beneficio:</b> ${escapeHtml(evalRes.benefitTitle)}<br><br>¿Confirmas aplicar y registrar el descuento -25% en ${escapeHtml(venue.name)}?`,
+      icon: '🎫',
+      html: true,
+      confirmText: '✓ Aplicar -25% y Registrar',
+      cancelText: 'Solo Validar'
+    });
+    if (!confirmRedeem) return;
+
+    const payload: BenefitRedemption = {
+      id: redemptionId,
+      venueId: venue.id,
+      userId: user.uid,
+      benefitType,
+      redeemedAt: new Date().toISOString(),
+      operatorUid: this.currentUser.uid,
+      status: 'used',
+      details: `${evalRes.benefitTitle} (${expectedCode})`
+    };
+    try {
+      await setDoc(doc(db, 'benefit_redemptions', redemptionId), payload);
+      notifications.showLegacyToast(`✓ -25% aplicado a ${user.name || expectedCode}`);
+    } catch (err) {
+      console.error('[PassportScan] Error registrando canje:', err);
+      notifications.showLegacyToast('❌ No se pudo registrar el canje del pasaporte.');
+    }
   }
 
   private async processCheckinFlow(uid: string, name: string, payStatus: string) {
@@ -1444,6 +2127,14 @@ export class HostAdminController {
         notifications.showLegacyToast(`❌ Ingreso cancelado para ${name}`);
         return;
       }
+      await updateDoc(doc(db, 'users', uid), {
+        hasTicket: true,
+        paymentPending: false,
+        paymentStatus: 'approved',
+        checkedIn: true,
+        'activeReservation.status': 'checked_in',
+        updatedAt: new Date().toISOString()
+      });
     }
 
     // 2. Registro idempotente en el evento (mutación transacional con arrayUnion)
@@ -1627,22 +2318,39 @@ export class HostAdminController {
 
     const activeMatches: any[] = [];
     const recordedPairs: { a: RRParticipant; b: RRParticipant }[] = [];
-    const resting: { uid: string; name: string }[] = [];
+    const resting: { uid: string; name: string; tags?: string[]; linkedinVerified?: boolean }[] = [];
 
     for (const t of roundResult.tables) {
       if (t.a && t.b) {
         const isRepeat = RRHistory.get(t.a.uid, t.b.uid) !== null;
+        const profileA = this.participantProfiles[t.a.uid] || {};
+        const profileB = this.participantProfiles[t.b.uid] || {};
         activeMatches.push({
           tableId: t.tableId.toString().padStart(2, '0'),
-          p1: { uid: t.a.uid, name: t.a.name || t.a.uid },
-          p2: { uid: t.b.uid, name: t.b.name || t.b.uid },
+          p1: {
+            uid: t.a.uid,
+            name: t.a.name || t.a.uid,
+            age: profileA.age,
+            tags: profileA.preferredZones || [],
+            linkedinVerified: Boolean(profileA.linkedinVerified)
+          },
+          p2: {
+            uid: t.b.uid,
+            name: t.b.name || t.b.uid,
+            age: profileB.age,
+            tags: profileB.preferredZones || [],
+            linkedinVerified: Boolean(profileB.linkedinVerified)
+          },
           isRepeat
         });
         recordedPairs.push({ a: t.a, b: t.b });
         this.playedPairs.push(pairKey(t.a.uid, t.b.uid));
       } else {
         const restingPerson = t.a || t.b;
-        if (restingPerson) resting.push({ uid: restingPerson.uid, name: restingPerson.name || restingPerson.uid });
+        if (restingPerson) {
+          const profile = this.participantProfiles[restingPerson.uid] || {};
+          resting.push({ uid: restingPerson.uid, name: restingPerson.name || restingPerson.uid, tags: profile.preferredZones || [], linkedinVerified: Boolean(profile.linkedinVerified) });
+        }
       }
     }
 
@@ -2031,8 +2739,8 @@ export class HostAdminController {
           </div>
         </div>
 
-        <div style="display:flex; gap:22px; align-items:flex-start;">
-          <form id="settlements-form" style="display:flex; flex-direction:column; gap:16px; background:#160F1D; border:1px solid var(--linea); border-radius:16px; padding:24px; flex:1;">
+        <div class="st-layout">
+          <form id="settlements-form" style="display:flex; flex-direction:column; gap:16px; background:#160F1D; border:1px solid var(--linea); border-radius:16px; padding:24px;">
             <div style="font-family:var(--font-mono); font-size:10px; letter-spacing:0.12em; color:var(--luz); text-transform:uppercase; font-weight:700;">Líquido de Barra</div>
 
             <div class="st-field">
@@ -2065,37 +2773,39 @@ export class HostAdminController {
               <span style="display:block; font-size:11px; color:var(--humo); margin-top:4px; font-family:var(--font-mono);">COP ($0 si no aplica)</span>
             </div>
 
-            <div style="display:flex; gap:12px; margin-top:10px;">
-              <button type="button" id="st-save-draft" class="btn" style="flex:1; font-size:12.5px; font-weight:700; padding:12px; border-radius:10px;">💾 Guardar Borrador</button>
-              <button type="button" id="st-submit-closing" class="btn ambar" style="flex:1; font-size:12.5px; font-weight:700; padding:12px; border-radius:10px;">🧾 Enviar Cierre</button>
+            <div class="st-form-actions">
+              <button type="button" id="st-save-draft" class="btn" style="font-size:12.5px; font-weight:700; padding:12px; border-radius:10px;">💾 Guardar Borrador</button>
+              <button type="button" id="st-submit-closing" class="btn ambar" style="font-size:12.5px; font-weight:700; padding:12px; border-radius:10px;">🧾 Enviar Cierre</button>
             </div>
           </form>
 
-          <div class="st-receipt" style="width:320px; flex-shrink:0; background:#160F1D; border:1px solid var(--linea); border-radius:14px; padding:0; box-shadow: inset 0 0 24px rgba(240,168,48,0.04); position:relative; overflow:hidden;">
-            <div class="st-receipt-edge" style="position:absolute; left:0; right:0; top:-10px; text-align:center; font-size:12px; color:var(--luz); letter-spacing:6px; z-index:2;">✂ ✂ ✂ ✂ ✂ ✂ ✂ ✂ ✂ ✂</div>
-            <div style="padding:20px 18px;">
-              <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
-                <span style="font-family:var(--font-mono); font-size:9px; color:var(--humo); text-transform:uppercase; letter-spacing:0.08em;">ronda · caja</span>
-                <span style="font-family:var(--font-mono); font-size:9px; color:var(--luz);">${escapeHtml(venue.name)}</span>
+          <div class="st-receipt-shell">
+            <aside class="st-receipt" aria-label="Recibo de caja RONDA">
+              <div class="st-receipt-header">
+                <span class="st-receipt-brand">RONDA - CAJA</span>
+                <span class="st-receipt-venue">${escapeHtml(venue?.name || 'Local Aliado')}</span>
               </div>
-              <div style="font-family:var(--font-mono); font-size:11px; color:var(--papel); margin:2px 0 14px;">${escapeHtml(event.dayDate || event.name || 'Fecha por confirmar')}</div>
+              <div class="st-receipt-date">${escapeHtml(event?.dayDate || event?.name || 'Sin noche programada')}</div>
 
-              <div style="border-bottom:1px dashed var(--linea); padding-bottom:10px; margin-bottom:12px;">
-                <div style="display:flex; justify-content:space-between; font-size:11.5px; color:var(--humo); font-family:var(--font-mono); margin-bottom:2px;"><span>Bebidas incluidas</span><span id="st-disp-drinks">0</span></div>
-                <div style="display:flex; justify-content:space-between; font-size:11.5px; color:var(--humo); font-family:var(--font-mono); margin-bottom:2px;"><span>Segundas rondas</span><span id="st-disp-extra">$0 COP</span></div>
-                <div style="display:flex; justify-content:space-between; font-size:11.5px; color:var(--humo); font-family:var(--font-mono); margin-bottom:2px;"><span>Picoteo / tapeo</span><span id="st-disp-food">$0 COP</span></div>
-              </div>
-
-              <div style="border-bottom:1px solid var(--linea); padding-bottom:12px; margin-bottom:14px;">
-                <div style="display:flex; justify-content:space-between; font-size:13px; color:var(--papel); font-family:var(--font-mono); font-weight:700; margin-bottom:2px;"><span>TOTAL DE BARRA</span><span id="st-disp-total">$0 COP</span></div>
-                <div style="display:flex; justify-content:space-between; font-size:12px; color:var(--humo); font-family:var(--font-mono); margin-bottom:2px;"><span>Comisión RONDA</span><span id="st-disp-comm">$0 COP</span></div>
+              <div class="st-receipt-items">
+                <div class="st-receipt-row"><span>Bebidas incluidas</span><span id="st-disp-drinks" class="st-receipt-val">0</span></div>
+                <div class="st-receipt-row"><span>Segundas rondas</span><span id="st-disp-extra" class="st-receipt-val">$0 COP</span></div>
+                <div class="st-receipt-row"><span>Picoteo / tapeo</span><span id="st-disp-food" class="st-receipt-val">$0 COP</span></div>
               </div>
 
-              <div style="display:flex; justify-content:space-between; font-size:15px; color:#79D3AC; font-family:var(--font-mono); font-weight:800; margin-bottom:18px;"><span>Neto al Local</span><span id="st-disp-net">$0 COP</span></div>
+              <hr class="st-receipt-dashed" />
 
-              <div style="display:flex; justify-content:space-between; font-size:11px; color:var(--humo); font-family:var(--font-mono); margin-bottom:2px;"><span>Margen bruto estimado</span><span id="st-disp-margin">0 %</span></div>
-            </div>
-            <div class="st-receipt-edge" style="position:absolute; left:0; right:0; bottom:-10px; text-align:center; font-size:12px; color:var(--luz); letter-spacing:6px; z-index:2; transform:rotate(180deg);">✂ ✂ ✂ ✂ ✂ ✂ ✂ ✂ ✂ ✂</div>
+              <div class="st-receipt-items">
+                <div class="st-receipt-subtotal"><span>TOTAL DE BARRA</span><span id="st-disp-total" class="st-receipt-val">$0 COP</span></div>
+                <div class="st-receipt-row"><span>Comisión RONDA</span><span id="st-disp-comm" class="st-receipt-val">$0 COP</span></div>
+              </div>
+
+              <hr class="st-receipt-solid" />
+
+              <div class="st-receipt-net"><span>Neto al Local</span><span id="st-disp-net" class="st-receipt-val">$0 COP</span></div>
+
+              <div class="st-receipt-margin"><span>Margen bruto estimado</span><span id="st-disp-margin" class="st-receipt-val">0 %</span></div>
+            </aside>
           </div>
         </div>
 
@@ -2226,7 +2936,7 @@ export class HostAdminController {
               </div>
               <p style="color:var(--humo); font-size:12.5px; margin:0;">Cócteles incluidos en la entrada. Cualquier modificación requiere autorización previa del Superadmin.</p>
             </div>
-            <button id="btn-perks-edit-carta" class="btn ambar" style="font-size:12px; font-weight:700; padding:10px 18px; border-radius:999px; cursor:pointer;">
+            <button id="btn-perks-edit-carta" class="btn ambar" style="font-size:12px; font-weight:700; padding:10px 18px; border-radius:999px; cursor:pointer; white-space:nowrap; flex-shrink:0;">
               ${isPending ? '✏️ Editar Propuesta Pendiente' : '✏️ Modificar Carta de Cortesía'}
             </button>
           </div>
@@ -2249,11 +2959,12 @@ export class HostAdminController {
             <div style="min-width:200px; display:flex; flex-direction:column; gap:8px;">
               <label style="font-size:12px; color:var(--humo); font-family:var(--font-mono);">Tipo de beneficio</label>
               <select id="perks-type" style="width:100%; background:#0e0a12; border:1px solid var(--linea); color:var(--papel); padding:10px 12px; border-radius:10px; font-size:14px; font-family:var(--font-mono);">
+                <option value="passport_discount">🎫 Pasaporte RONDA (-25% en Bares)</option>
                 <option value="welcome_cocktail">🍸 Cóctel de Bienvenida (canje único)</option>
-                <option value="second_date_discount">💎 Bono 10% 2ª Cita</option>
+                <option value="second_date_discount">💎 Bono -25% 2ª Cita</option>
               </select>
             </div>
-            <button id="perks-redeem" class="btn ambar" style="font-size:13px; font-weight:700; padding:12px 22px; border-radius:10px;">Canjear Beneficio</button>
+            <button id="perks-redeem" class="btn ambar" style="font-size:13px; font-weight:700; padding:12px 22px; border-radius:10px; white-space:nowrap; flex-shrink:0;">Canjear Beneficio</button>
           </div>
 
           <div id="perks-list-wrap" style="margin-top:28px; border-top:1px solid var(--linea); padding-top:18px;">
@@ -2292,7 +3003,9 @@ export class HostAdminController {
     document.getElementById('perks-redeem')!.addEventListener('click', async () => {
       const codeInput = document.getElementById('perks-code') as HTMLInputElement;
       const typeInput = document.getElementById('perks-type') as HTMLSelectElement;
-      const enteredCode = codeInput.value.trim();
+      const rawCode = codeInput.value.trim();
+      const parsedPassport = parsePassportQrPayload(rawCode);
+      const enteredCode = parsedPassport?.kind === 'passport' && parsedPassport.uid ? parsedPassport.uid : rawCode;
       const benefitType = typeInput.value as BenefitRedemption['benefitType'];
       if (!enteredCode) {
         await RondaDialog.alert({ title: 'Código requerido', message: 'Ingresa el nombre, email o código del asistente (ej. RND-1234).', icon: '🍸' });
@@ -2310,6 +3023,13 @@ export class HostAdminController {
       }
       const userId = attendee.user.uid;
 
+      const benefitLabel =
+        benefitType === 'welcome_cocktail'
+          ? 'Cóctel de Bienvenida'
+          : benefitType === 'passport_discount'
+            ? 'Pasaporte RONDA (-25%)'
+            : 'Bono -25% 2ª Cita';
+
       // Validación atómica: bloquear canje doble del mismo beneficio para el mismo asistente
       try {
         const already = this.venueRedemptions.some(redemption =>
@@ -2318,7 +3038,7 @@ export class HostAdminController {
         if (already) {
           await RondaDialog.alert({
             title: 'Beneficio ya canjeado',
-            message: `El asistente <b>${escapeHtml(userId)}</b> ya canjeó el beneficio <b>${benefitType === 'welcome_cocktail' ? 'Cóctel de Bienvenida' : 'Bono 10% 2ª Cita'}</b> esta noche. No se permite canje doble.`,
+            message: `El asistente <b>${escapeHtml(userId)}</b> ya canjeó el beneficio <b>${benefitLabel}</b> esta noche. No se permite canje doble.`,
             icon: '🚫',
             html: true
           });
@@ -2340,7 +3060,12 @@ export class HostAdminController {
         redeemedAt: new Date().toISOString(),
         operatorUid: this.currentUser.uid,
         status: 'used',
-        details: benefitType === 'welcome_cocktail' ? 'Cóctel de bienvenida incluido con la entrada' : '10% de descuento para segunda cita en el bar'
+        details:
+          benefitType === 'welcome_cocktail'
+            ? 'Cóctel de bienvenida incluido con la entrada'
+            : benefitType === 'passport_discount'
+              ? 'Descuento -25% Pasaporte RONDA en bares aliados'
+              : '25% de descuento para segunda cita en el bar'
       };
       try {
         await setDoc(doc(db, 'benefit_redemptions', redemptionId), payload);
@@ -2864,18 +3589,104 @@ export class HostAdminController {
     });
   }
 
+  private makeSlug(text: string): string {
+    return String(text || '')
+      .toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40) || 'noche';
+  }
+
   private async promptNewDraftNight() {
-    const confirmed = await RondaDialog.confirm({
-      title: 'Proponer Nueva Noche',
-      message: '¿Deseas proponer una nueva fecha de Speed Dating para este local?<br><br><small style="color:var(--humo);">Se enviará como borrador para revisión del equipo central de RONDA.</small>',
-      icon: '📅',
-      html: true,
-      confirmText: 'Enviar Propuesta',
-      cancelText: 'Cancelar'
-    });
-    if (confirmed) {
-      notifications.showLegacyToast('✓ Propuesta de noche enviada a revisión con éxito.');
+    const venue = this.activeVenue;
+    if (!venue) {
+      await RondaDialog.alert({ title: 'Sin local asignado', message: 'No hay un local activo para proponer la noche.', icon: '⚠️', type: 'danger' });
+      return;
     }
+    const existing = document.getElementById('ha-propose-night-modal');
+    if (existing) existing.remove();
+
+    const overlay = document.createElement('div');
+    overlay.id = 'ha-propose-night-modal';
+    overlay.style.cssText = 'position:fixed;inset:0;z-index:10500;display:flex;align-items:center;justify-content:center;background:rgba(10,7,14,.88);backdrop-filter:blur(8px);padding:24px;';
+    overlay.innerHTML = `
+      <form id="ha-propose-night-form" style="background:#1a1120;border:1px solid rgba(240,168,48,.35);border-radius:24px;padding:24px 26px;max-width:480px;width:100%;box-sizing:border-box;color-scheme:dark;box-shadow:0 30px 70px rgba(0,0,0,.85);display:flex;flex-direction:column;gap:16px;">
+        <div style="display:flex;align-items:center;gap:10px;margin-bottom:4px;"><span style="font-size:20px;">📅</span><h3 style="font-family:var(--font-display,'Bodoni Moda',serif);font-size:18px;color:var(--papel,#f3ede2);margin:0;">Proponer Nueva Noche</h3></div>
+        <p style="font-size:12.5px;color:var(--humo,#a89bb0);margin:0 0 16px;line-height:1.45;">Los datos se enviarán al equipo central de RONDA para su aprobación.</p>
+        <label style="display:block;margin-bottom:6px;font-size:11px;font-family:var(--font-mono,monospace);color:var(--humo,#a89bb0);text-transform:uppercase;">Nombre del Evento</label>
+        <input id="ha-pnn-name" type="text" placeholder="Speed Dating · Viernes de Salsa" required style="width:100%;box-sizing:border-box;color-scheme:dark;padding:10px 12px;border-radius:10px;border:1px solid var(--linea,rgba(243,237,226,0.12));background:#0e0a12;color:var(--papel,#f3ede2);font-size:13px;font-family:inherit;">
+        <label style="display:block;margin-bottom:6px;font-size:11px;font-family:var(--font-mono,monospace);color:var(--humo,#a89bb0);text-transform:uppercase;">Fecha y Hora</label>
+        <input id="ha-pnn-date" type="datetime-local" required style="width:100%;box-sizing:border-box;color-scheme:dark;padding:10px 12px;border-radius:10px;border:1px solid var(--linea,rgba(243,237,226,0.12));background:#0e0a12;color:var(--papel,#f3ede2);font-size:13px;font-family:inherit;">
+        <div class="host-summary-grid">
+          <div><label style="display:block;margin-bottom:6px;font-size:11px;font-family:var(--font-mono,monospace);color:var(--humo,#a89bb0);text-transform:uppercase;">Mesas</label><input id="ha-pnn-tables" type="number" min="1" value="${venue.tablesCount || 12}" style="width:100%;box-sizing:border-box;color-scheme:dark;padding:10px 12px;border-radius:10px;border:1px solid var(--linea,rgba(243,237,226,0.12));background:#0e0a12;color:var(--papel,#f3ede2);font-size:13px;font-family:inherit;"></div>
+          <div><label style="display:block;margin-bottom:6px;font-size:11px;font-family:var(--font-mono,monospace);color:var(--humo,#a89bb0);text-transform:uppercase;">Notas para central (opcional)</label><input id="ha-pnn-notes" type="text" placeholder="Ej. aforo reducido, DJ invitado…" style="width:100%;box-sizing:border-box;color-scheme:dark;padding:10px 12px;border-radius:10px;border:1px solid var(--linea,rgba(243,237,226,0.12));background:#0e0a12;color:var(--papel,#f3ede2);font-size:13px;font-family:inherit;"></div>
+        </div>
+        <div id="ha-pnn-err" style="display:none;font-size:11.5px;color:#f87171;margin-top:2px;"></div>
+        <div style="display:flex;gap:10px;justify-content:flex-end;margin-top:8px;">
+          <button type="button" id="ha-pnn-cancel" style="padding:10px 18px;font-size:13px;border-radius:10px;background:rgba(255,255,255,0.06);color:var(--humo,#a89bb0);border:1px solid var(--linea,rgba(243,237,226,0.14));cursor:pointer;font-weight:700;">✕ Cancelar</button>
+          <button type="submit" id="ha-pnn-save" style="padding:10px 22px;font-size:13px;font-weight:700;border-radius:10px;background:var(--ambar,#f0a830);color:#0e0a12;border:none;cursor:pointer;">✓ Enviar Propuesta</button>
+        </div>
+      </form>
+    `;
+    document.body.appendChild(overlay);
+
+    const form = document.getElementById('ha-propose-night-form') as HTMLFormElement;
+    const nameInput = document.getElementById('ha-pnn-name') as HTMLInputElement;
+    const dateInput = document.getElementById('ha-pnn-date') as HTMLInputElement;
+    const tablesInput = document.getElementById('ha-pnn-tables') as HTMLInputElement;
+    const notesInput = document.getElementById('ha-pnn-notes') as HTMLInputElement;
+    const errEl = document.getElementById('ha-pnn-err') as HTMLDivElement;
+    const cancelBtn = document.getElementById('ha-pnn-cancel') as HTMLButtonElement;
+
+    const cleanup = () => { document.removeEventListener('keydown', onKeyDown); overlay.remove(); };
+    const onKeyDown = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.preventDefault(); cleanup(); } };
+    document.addEventListener('keydown', onKeyDown);
+    overlay.addEventListener('click', (e) => { if (e.target === overlay) cleanup(); });
+    cancelBtn.addEventListener('click', () => cleanup());
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault(); errEl.style.display = 'none';
+      if (!venue) { errEl.textContent = 'No hay un local activo asignado.'; errEl.style.display = 'block'; nameInput.focus(); return; }
+      const name = nameInput.value.trim();
+      if (!name) { errEl.textContent = 'El nombre del evento es requerido.'; errEl.style.display = 'block'; nameInput.focus(); return; }
+      const dateValue = dateInput.value;
+      if (!dateValue) { errEl.textContent = 'La fecha y hora son requeridas.'; errEl.style.display = 'block'; dateInput.focus(); return; }
+      const dateParsed = new Date(dateValue);
+      if (isNaN(dateParsed.getTime())) { errEl.textContent = 'La fecha indicada no es válida.'; errEl.style.display = 'block'; dateInput.focus(); return; }
+      const tables = Math.max(1, parseInt(tablesInput.value, 10) || 1);
+      const notes = notesInput.value.trim();
+      const slug = this.makeSlug(name);
+      const now = new Date().toISOString();
+      const dayDateReadable = formatDateTime(dateParsed);
+
+      const eventDoc: RondaEvent = {
+        id: `rnd-${slug}-${Date.now().toString(36)}`,
+        venueId: venue.id,
+        venueName: venue.name,
+        name,
+        dayDate: dayDateReadable,
+        scheduledAt: dateParsed.toISOString(),
+        tables,
+        tablesCount: tables,
+        capacity: tables * 2,
+        status: 'pending_approval',
+        proposedBy: this.currentUser?.uid || this.currentUser?.email || 'host',
+        proposedByName: this.currentUser?.name || venue.name,
+        proposedAt: now,
+        proposalNotes: notes || undefined
+      } as RondaEvent;
+
+      try {
+        await DB.saveEvent(eventDoc);
+        try { await DB.logAudit({ actor_uid: this.currentUser?.uid || 'host-admin', actor_type: 'host', entity_type: 'event', entity_id: eventDoc.id, action: 'night_proposed', new_state: { id: eventDoc.id, status: 'pending_approval', name, venueId: venue.id, scheduledAt: eventDoc.scheduledAt }, timestamp: now }); } catch (auditErr) { console.warn('[DB] Error writing audit log for night proposal:', auditErr); }
+        notifications.showLegacyToast('✓ Propuesta enviada al equipo central de RONDA.');
+        cleanup();
+        const stage = document.getElementById('host-stage');
+        if (stage) await this.renderNightsSection(stage);
+      } catch (err: any) {
+        console.error('[HostAdmin] Error guardando propuesta de noche:', err);
+        errEl.textContent = 'No se pudo enviar la propuesta. Intenta nuevamente.';
+        errEl.style.display = 'block';
+      }
+    });
   }
 
   /**
