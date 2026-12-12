@@ -102,6 +102,7 @@ export class HostAdminController {
   private currentMetrics: any = null;
   private participantProfiles: Record<string, any> = {};
   private bellAudioCtx: any = null;
+  private notifOpen: boolean = false;
 
   async init(user: User) {
     this.currentUser = user;
@@ -120,6 +121,11 @@ export class HostAdminController {
     // 4. Cargar sección activa inicial
     const initialSection = this.getSectionFromHash();
     this.switchSection(initialSection);
+
+    // Sincronizar timer si el evento ya está en progreso al recargar
+    if (this.currentEvent?.status === 'in_progress' && this.currentEvent.roundEndsAt && this.currentEvent.roundEndsAt > Date.now()) {
+      this.roundEndsAt = this.currentEvent.roundEndsAt;
+    }
   }
 
   /**
@@ -176,6 +182,7 @@ export class HostAdminController {
         this.venueStaff = [];
         this.updateVenueHeader();
         this.updateNightIndicator();
+        this.updateNotificationsModule();
         this.renderActiveSectionPreservingInput();
         return;
       }
@@ -183,6 +190,7 @@ export class HostAdminController {
       this.authorizedVenues = this.authorizedVenues.map(item => item.id === updatedVenue.id ? updatedVenue : item);
       void this.loadVenueStaff(updatedVenue);
       this.updateVenueHeader();
+      this.updateNotificationsModule();
       this.renderActiveSectionPreservingInput();
     }));
 
@@ -193,6 +201,7 @@ export class HostAdminController {
       const previousEventId = this.currentEvent?.id || null;
       this.currentEvent = nextEvent;
       this.updateNightIndicator();
+      this.updateNotificationsModule();
       if (previousEventId !== (nextEvent?.id || null)) {
         this.subscribeToCurrentBookings();
       }
@@ -265,6 +274,7 @@ export class HostAdminController {
     this.bookingsUnsubscribe = DB.subscribeToBookings(eventId, (bookings) => {
       if (this.bookingEventId !== eventId) return;
       this.activeBookings = bookings;
+      this.updateNotificationsModule();
       this.renderActiveSectionPreservingInput();
     });
   }
@@ -288,6 +298,96 @@ export class HostAdminController {
     indicator.textContent = event
       ? `${event.status === 'in_progress' ? 'EN VIVO' : 'PRÓXIMA'} · ${event.dayDate || event.name || 'Fecha por confirmar'}`
       : 'Sin noche programada';
+  }
+
+  private setNotifOpen(open: boolean) {
+    this.notifOpen = open;
+    const bellBtn = document.getElementById('host-notif-bell-btn');
+    const popover = document.getElementById('host-notif-popover');
+    if (bellBtn) bellBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+    if (popover) popover.hidden = !open;
+  }
+
+  private updateNotificationsModule() {
+    const badge = document.getElementById('host-notif-badge');
+    const body = document.getElementById('host-notif-popover-body');
+    if (!badge || !body) return;
+
+    const event = this.currentEvent;
+    const venue = this.activeVenue;
+    const tablesCount = event?.tablesCount ?? event?.tables ?? venue?.tablesCount ?? 0;
+    const pendingDoorCount = this.activeBookings.filter(({ user }) => user.paymentPending).length;
+    const menuNames = event ? normalizeNightMenu(event.menu).cocktails.map((c) => c.name) : [];
+    const menuSummary = menuNames.length > 1
+      ? `${menuNames.slice(0, -1).join(', ')} y ${menuNames[menuNames.length - 1]}`
+      : (menuNames[0] || 'Sin carta publicada');
+
+    const menuNeedsAttention = Boolean(
+      event && (!event.menu || event.menu.pendingProposal?.status === 'pending' || event.menu.pendingProposal?.status === 'rejected')
+    );
+    const alertCount = (pendingDoorCount > 0 ? 1 : 0) + (menuNeedsAttention ? 1 : 0) + (!tablesCount ? 1 : 0);
+
+    if (alertCount > 0) {
+      badge.textContent = String(alertCount);
+      badge.className = 'host-notif-badge has-alerts';
+    } else {
+      badge.textContent = '';
+      badge.className = 'host-notif-badge is-ok';
+    }
+
+    body.innerHTML = `
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; padding-bottom:12px; margin-bottom:12px; border-bottom:1px solid rgba(243,237,226,0.08);">
+        <span style="font-family:var(--font-mono); font-size:10px; letter-spacing:0.12em; color:var(--luz); text-transform:uppercase; font-weight:700;">
+          Pendientes Operativos de Sala
+        </span>
+        <span style="font-family:var(--font-mono); font-size:9.5px; font-weight:700; padding:3px 8px; border-radius:999px; background:${alertCount > 0 ? 'rgba(240,168,48,0.14)' : 'rgba(121,211,172,0.12)'}; color:${alertCount > 0 ? 'var(--luz)' : '#79D3AC'};">
+          ${alertCount > 0 ? `${alertCount} por revisar` : 'Al día'}
+        </span>
+      </div>
+      <div style="display:flex; flex-direction:column; gap:10px;">
+        <div style="background:${pendingDoorCount ? 'rgba(240,168,48,0.08)' : 'rgba(121,211,172,0.08)'}; border-left:3px solid ${pendingDoorCount ? 'var(--luz)' : '#79D3AC'}; padding:10px 12px; border-radius:6px; font-size:12px;">
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+            <b style="color:var(--papel);">${pendingDoorCount ? `⚠️ ${pendingDoorCount} Pagos Pendientes en Puerta` : '✓ Pagos al día'}</b>
+            ${pendingDoorCount ? `<button id="btn-host-notif-goto-bookings" type="button" style="background:rgba(240,168,48,0.14); border:1px solid rgba(240,168,48,0.4); color:var(--luz); font-size:10px; font-weight:700; padding:2px 8px; border-radius:999px; cursor:pointer; font-family:var(--font-mono);">Revisar</button>` : ''}
+          </div>
+          <span style="color:var(--humo); display:block; margin-top:2px;">${pendingDoorCount ? 'Revisa las reservas pendientes de conciliación por pasarela.' : 'No hay reservas con pago pendiente registradas.'}</span>
+        </div>
+
+        <div style="background:rgba(121,211,172,0.08); border-left:3px solid #79D3AC; padding:10px 12px; border-radius:6px; font-size:12px;">
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
+            <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+              <b style="color:var(--papel);">${event?.menu ? 'Carta de Bienvenida' : 'Carta de la Noche'}</b>
+              ${buildNightMenuStatusBadgeHtml(event?.menu)}
+            </div>
+            ${event ? `<button id="btn-host-notif-edit-carta" type="button" style="background:rgba(240,168,48,0.14); border:1px solid rgba(240,168,48,0.4); color:var(--luz); font-size:10.5px; font-weight:700; padding:3px 9px; border-radius:999px; cursor:pointer; font-family:var(--font-mono);">
+              ${event?.menu?.pendingProposal?.status === 'pending' ? '✏️ Editar propuesta' : '✏️ Modificar'}
+            </button>` : ''}
+          </div>
+          <span style="color:var(--humo); display:block; margin-top:2px;">Cóctel de bienvenida: <i>${escapeHtml(menuSummary)}</i>.</span>
+          ${event?.menu?.pendingProposal?.status === 'pending' ? `
+            <span style="display:block; margin-top:4px; color:var(--luz); font-size:11px; font-weight:700;">⏳ Cambio de carta enviado · Esperando autorización Superadmin</span>
+          ` : event?.menu?.pendingProposal?.status === 'approved' ? `
+            <span style="display:block; margin-top:4px; color:#79D3AC; font-size:11px; font-weight:700;">✅ Actualización de carta aprobada por Superadmin${event.menu.pendingProposal.reviewedAt ? ` · ${escapeHtml(new Date(event.menu.pendingProposal.reviewedAt).toLocaleString('es-CO'))}` : ''}</span>
+          ` : event?.menu?.pendingProposal?.status === 'rejected' ? `
+            <span style="display:block; margin-top:4px; color:#f87171; font-size:11px; font-weight:700;">✕ Propuesta rechazada: ${escapeHtml(event.menu.pendingProposal.rejectedReason || 'Revisa y reenvía')}</span>
+          ` : ''}
+        </div>
+
+        <div style="background:rgba(243,237,226,0.03); border-left:3px solid ${tablesCount ? 'var(--humo)' : 'var(--luz)'}; padding:10px 12px; border-radius:6px; font-size:12px;">
+          <b style="color:var(--papel); display:block; margin-bottom:2px;">📋 Aforo del Local</b>
+          <span style="color:var(--humo);">${tablesCount ? `${tablesCount} mesas registradas.` : 'No hay mesas registradas para este local.'}</span>
+        </div>
+      </div>
+    `;
+
+    document.getElementById('btn-host-notif-edit-carta')?.addEventListener('click', () => {
+      this.setNotifOpen(false);
+      this.openCartaEditor();
+    });
+    document.getElementById('btn-host-notif-goto-bookings')?.addEventListener('click', () => {
+      this.setNotifOpen(false);
+      this.switchSection('bookings');
+    });
   }
 
   private updateVenueHeader() {
@@ -529,6 +629,20 @@ export class HostAdminController {
                       <div id="host-night-indicator" style="font-family:var(--font-mono); font-size:11px; color:var(--papel); font-weight:700;">${escapeHtml(this.currentEvent?.dayDate || 'Sin noche programada')}</div>
                 </div>
               </div>
+
+              <!-- Campana de Notificaciones Operativas -->
+              <div id="host-notif-wrapper" class="host-notif-wrapper">
+                <button id="host-notif-bell-btn" type="button" class="host-notif-bell-btn" aria-label="Pendientes operativos de sala" aria-expanded="false" aria-haspopup="true" title="Pendientes Operativos de Sala">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path>
+                    <path d="M13.73 21a2 2 0 0 1-3.46 0"></path>
+                  </svg>
+                  <span id="host-notif-badge" class="host-notif-badge is-ok"></span>
+                </button>
+                <div id="host-notif-popover" class="host-notif-popover" hidden>
+                  <div id="host-notif-popover-body"></div>
+                </div>
+              </div>
             </div>
           </header>
 
@@ -575,7 +689,7 @@ export class HostAdminController {
         text-align: left;
         box-sizing: border-box;
       }
-      .host-nav-item:hover {
+      .host-nav-item:visited {
         background: rgba(243, 237, 226, 0.05);
         color: var(--papel);
       }
@@ -609,12 +723,138 @@ export class HostAdminController {
           width: 100%;
           max-width: 356px;
         }
+        .host-summary-grid {
+          grid-template-columns: minmax(0, 1fr) !important;
+          gap: 24px !important;
+        }
+      }
+      
+      @media (max-width: 520px) {
+        .host-summary-metrics {
+          grid-template-columns: minmax(0, 1fr) !important;
+          gap: 14px !important;
+        }
       }
       .st-layout {
         display: flex;
         gap: 26px;
         align-items: flex-start;
         flex-wrap: wrap;
+      }
+
+      /* Summary grid classes */
+      .host-summary-grid {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) 420px;
+        gap: 24px;
+        align-items: start;
+      }
+      .host-summary-metrics {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 14px;
+      }
+      .host-summary-grid > *,
+      .host-summary-metrics > *,
+      .host-summary-grid .host-card,
+      .host-summary-metrics .host-card {
+        min-width: 0;
+        overflow-wrap: anywhere;
+      }
+
+      @media (max-width: 960px) {
+        .host-summary-grid {
+          grid-template-columns: minmax(0, 1fr) !important;
+        }
+        .host-sidebar {
+          position: fixed !important;
+          left: 0; top: 0; bottom: 0;
+          transform: translateX(-100%);
+          transition: transform 0.28s cubic-bezier(0.16, 1, 0.3, 1);
+        }
+        .host-sidebar.open {
+          transform: translateX(0) !important;
+        }
+        #host-btn-close-drawer { display: block !important; }
+        .st-receipt-shell {
+          margin: 4px auto 0;
+          width: 100%;
+          max-width: 356px;
+        }
+      }
+      .host-notif-wrapper {
+        position: relative;
+        display: flex;
+        align-items: center;
+      }
+      .host-notif-bell-btn {
+        position: relative;
+        width: 40px;
+        height: 40px;
+        border-radius: 10px;
+        background: rgba(243, 237, 226, 0.04);
+        border: 1px solid var(--linea);
+        color: var(--papel);
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+        transition: all 0.16s ease;
+      }
+      .host-notif-bell-btn:hover,
+      .host-notif-bell-btn[aria-expanded="true"] {
+        border-color: rgba(240, 168, 48, 0.55);
+        background: rgba(240, 168, 48, 0.12);
+        color: var(--luz);
+      }
+      .host-notif-badge {
+        position: absolute;
+        top: 6px;
+        right: 6px;
+        min-width: 8px;
+        height: 8px;
+        border-radius: 999px;
+        pointer-events: none;
+      }
+      .host-notif-badge.is-ok {
+        background: #79D3AC;
+        box-shadow: 0 0 6px rgba(121, 211, 172, 0.7);
+      }
+      .host-notif-badge.has-alerts {
+        top: -4px;
+        right: -4px;
+        min-width: 18px;
+        height: 18px;
+        padding: 0 5px;
+        background: var(--luz);
+        color: #0e0a12;
+        font-family: var(--font-mono);
+        font-size: 10px;
+        font-weight: 800;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        box-shadow: 0 2px 8px rgba(240, 168, 48, 0.45);
+      }
+      .host-notif-popover {
+        position: absolute;
+        top: calc(100% + 10px);
+        right: 0;
+        width: min(390px, calc(100vw - 24px));
+        background: #160F1D;
+        border: 1px solid rgba(240, 168, 48, 0.35);
+        border-radius: 16px;
+        padding: 18px 20px;
+        box-shadow: 0 24px 60px rgba(0, 0, 0, 0.8);
+        z-index: 300;
+        box-sizing: border-box;
+      }
+
+      @media (max-width: 520px) {
+        .host-summary-metrics {
+          grid-template-columns: minmax(0, 1fr) !important;
+          gap: 14px !important;
+        }
       }
       #settlements-form {
         flex: 1 1 360px;
@@ -856,6 +1096,7 @@ export class HostAdminController {
         sessionStorage.setItem('ronda_host_active_venue', match.id);
         this.updateVenueHeader();
         this.updateNightIndicator();
+        this.updateNotificationsModule();
         this.startVenueSubscriptions();
         this.switchSection(this.currentSection);
       }
@@ -893,6 +1134,25 @@ export class HostAdminController {
       }
     });
     window.addEventListener('beforeunload', () => this.clearSubscriptions(), { once: true });
+
+    // 7. Módulo campana de notificaciones (Pendientes Operativos de Sala)
+    const bellBtn = document.getElementById('host-notif-bell-btn');
+    const notifWrapper = document.getElementById('host-notif-wrapper');
+    bellBtn?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.setNotifOpen(!this.notifOpen);
+    });
+    document.addEventListener('click', (e) => {
+      if (this.notifOpen && notifWrapper && !notifWrapper.contains(e.target as Node)) {
+        this.setNotifOpen(false);
+      }
+    });
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && this.notifOpen) {
+        this.setNotifOpen(false);
+      }
+    });
+    this.updateNotificationsModule();
   }
 
   private closeDrawer() {
@@ -1061,15 +1321,10 @@ export class HostAdminController {
     const returnRate = historicalAttendees.size > 0
       ? Math.round((returningAttendees / historicalAttendees.size) * 100)
       : null;
-    const pendingDoorCount = this.activeBookings.filter(({ user }) => user.paymentPending).length;
     const latestClosing = eligibleClosings.find(item => ['approved', 'settled'].includes(item.status));
     const latestClosingEvent = latestClosing
       ? this.venueEvents.find(item => item.id === latestClosing.eventId)
       : undefined;
-    const menuNames = event ? normalizeNightMenu(event.menu).cocktails.map((c) => c.name) : [];
-    const menuSummary = menuNames.length > 1
-      ? `${menuNames.slice(0, -1).join(', ')} y ${menuNames[menuNames.length - 1]}`
-      : (menuNames[0] || 'Sin carta publicada');
     const eventStatusLabel: Record<string, string> = {
       in_progress: 'EN SALA',
       waiting: 'PRÓXIMA',
@@ -1105,7 +1360,7 @@ export class HostAdminController {
           </div>
         </div>
 
-        <div style="display:grid; grid-template-columns:1fr 420px; gap:24px;">
+        <div class="host-summary-grid">
           <div style="background:#160F1D; border:1px solid ${event ? 'var(--luz)' : 'var(--linea)'}; border-radius:18px; padding:28px 30px; position:relative; overflow:hidden;">
             <div style="display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:20px;">
               <div>
@@ -1155,42 +1410,6 @@ export class HostAdminController {
 
           <div style="display:flex; flex-direction:column; gap:20px;">
             <div style="background:#160F1D; border:1px solid var(--linea); border-radius:16px; padding:22px 24px;">
-              <div style="font-family:var(--font-mono); font-size:10px; letter-spacing:0.12em; color:var(--luz); text-transform:uppercase; margin-bottom:14px; font-weight:700;">
-                Pendientes Operativos de Sala
-              </div>
-              <div style="display:flex; flex-direction:column; gap:10px;">
-                <div style="background:${pendingDoorCount ? 'rgba(240,168,48,0.08)' : 'rgba(121,211,172,0.08)'}; border-left:3px solid ${pendingDoorCount ? 'var(--luz)' : '#79D3AC'}; padding:10px 12px; border-radius:6px; font-size:12px;">
-                  <b style="color:var(--papel); display:block; margin-bottom:2px;">${pendingDoorCount ? `⚠️ ${pendingDoorCount} Pagos Pendientes en Puerta` : '✓ Pagos al día'}</b>
-                  <span style="color:var(--humo);">${pendingDoorCount ? 'Revisa las reservas pendientes de conciliación por pasarela.' : 'No hay reservas con pago pendiente registradas.'}</span>
-                </div>
-                <div style="background:rgba(121,211,172,0.08); border-left:3px solid #79D3AC; padding:10px 12px; border-radius:6px; font-size:12px;">
-                  <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
-                    <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
-                      <b style="color:var(--papel);">${event?.menu ? 'Carta de Bienvenida' : 'Carta de la Noche'}</b>
-                      ${buildNightMenuStatusBadgeHtml(event?.menu)}
-                    </div>
-                    ${event ? `<button id="btn-summary-edit-carta-inline" type="button" style="background:rgba(240,168,48,0.14); border:1px solid rgba(240,168,48,0.4); color:var(--luz); font-size:10.5px; font-weight:700; padding:3px 9px; border-radius:999px; cursor:pointer; font-family:var(--font-mono);">
-                      ${event?.menu?.pendingProposal?.status === 'pending' ? '✏️ Editar propuesta' : '✏️ Modificar'}
-                    </button>` : ''}
-                  </div>
-                  <span style="color:var(--humo); display:block; margin-top:2px;">Cóctel de bienvenida: <i>${escapeHtml(menuSummary)}</i>.</span>
-                  ${event?.menu?.pendingProposal?.status === 'pending' ? `
-                    <span style="display:block; margin-top:4px; color:var(--luz); font-size:11px; font-weight:700;">⏳ Cambio de carta enviado · Esperando autorización Superadmin</span>
-                  ` : event?.menu?.pendingProposal?.status === 'approved' ? `
-                    <span style="display:block; margin-top:4px; color:#79D3AC; font-size:11px; font-weight:700;">✅ Actualización de carta aprobada por Superadmin${event.menu.pendingProposal.reviewedAt ? ` · ${escapeHtml(new Date(event.menu.pendingProposal.reviewedAt).toLocaleString('es-CO'))}` : ''}</span>
-                  ` : event?.menu?.pendingProposal?.status === 'rejected' ? `
-                    <span style="display:block; margin-top:4px; color:#f87171; font-size:11px; font-weight:700;">✕ Propuesta rechazada: ${escapeHtml(event.menu.pendingProposal.rejectedReason || 'Revisa y reenvía')}</span>
-                  ` : ''}
-                </div>
-
-                <div style="background:rgba(243,237,226,0.03); border-left:3px solid var(--humo); padding:10px 12px; border-radius:6px; font-size:12px;">
-                  <b style="color:var(--papel); display:block; margin-bottom:2px;">📋 Aforo del Local</b>
-                  <span style="color:var(--humo);">${tablesCount ? `${tablesCount} mesas registradas.` : 'No hay mesas registradas para este local.'}</span>
-                </div>
-              </div>
-            </div>
-
-            <div style="background:#160F1D; border:1px solid var(--linea); border-radius:16px; padding:22px 24px;">
               <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
                 <span style="font-family:var(--font-mono); font-size:10px; color:var(--humo); text-transform:uppercase;">Último Cierre Conciliado</span>
                 <span style="font-family:var(--font-mono); font-size:9.5px; color:${latestClosing?.status === 'approved' || latestClosing?.status === 'settled' ? '#79D3AC' : 'var(--luz)'}; font-weight:700;">${latestClosing ? latestClosing.status.toUpperCase() : 'SIN CIERRES'}</span>
@@ -1219,9 +1438,6 @@ export class HostAdminController {
     });
     document.getElementById('btn-summary-menu-carta')?.addEventListener('click', () => {
       this.promptMenuCarta();
-    });
-    document.getElementById('btn-summary-edit-carta-inline')?.addEventListener('click', () => {
-      this.openCartaEditor();
     });
   }
 
@@ -1555,7 +1771,7 @@ export class HostAdminController {
       cocktail: reservation.cocktailName || user.favoriteCocktail || '—',
       table: reservation.tableNumber || '—',
       trustTier: user.trustTier || (user.isVerified ? 2 : 1),
-      paymentStatus: user.paymentPending ? 'pending_door' : 'paid',
+      paymentStatus: user.paymentPending ? 'pending_por_validar' : 'paid',
       paymentMethod: user.paymentMethod || '—',
       checkedIn: !!(user.checkedIn || event?.participants?.includes(user.uid))
     }));
@@ -1915,6 +2131,8 @@ export class HostAdminController {
         hasTicket: true,
         paymentPending: false,
         paymentStatus: 'approved',
+        checkedIn: true,
+        'activeReservation.status': 'checked_in',
         updatedAt: new Date().toISOString()
       });
     }
@@ -2105,17 +2323,34 @@ export class HostAdminController {
     for (const t of roundResult.tables) {
       if (t.a && t.b) {
         const isRepeat = RRHistory.get(t.a.uid, t.b.uid) !== null;
+        const profileA = this.participantProfiles[t.a.uid] || {};
+        const profileB = this.participantProfiles[t.b.uid] || {};
         activeMatches.push({
           tableId: t.tableId.toString().padStart(2, '0'),
-          p1: { uid: t.a.uid, name: t.a.name || t.a.uid },
-          p2: { uid: t.b.uid, name: t.b.name || t.b.uid },
+          p1: {
+            uid: t.a.uid,
+            name: t.a.name || t.a.uid,
+            age: profileA.age,
+            tags: profileA.preferredZones || [],
+            linkedinVerified: Boolean(profileA.linkedinVerified)
+          },
+          p2: {
+            uid: t.b.uid,
+            name: t.b.name || t.b.uid,
+            age: profileB.age,
+            tags: profileB.preferredZones || [],
+            linkedinVerified: Boolean(profileB.linkedinVerified)
+          },
           isRepeat
         });
         recordedPairs.push({ a: t.a, b: t.b });
         this.playedPairs.push(pairKey(t.a.uid, t.b.uid));
       } else {
         const restingPerson = t.a || t.b;
-        if (restingPerson) resting.push({ uid: restingPerson.uid, name: restingPerson.name || restingPerson.uid });
+        if (restingPerson) {
+          const profile = this.participantProfiles[restingPerson.uid] || {};
+          resting.push({ uid: restingPerson.uid, name: restingPerson.name || restingPerson.uid, tags: profile.preferredZones || [], linkedinVerified: Boolean(profile.linkedinVerified) });
+        }
       }
     }
 
@@ -2701,7 +2936,7 @@ export class HostAdminController {
               </div>
               <p style="color:var(--humo); font-size:12.5px; margin:0;">Cócteles incluidos en la entrada. Cualquier modificación requiere autorización previa del Superadmin.</p>
             </div>
-            <button id="btn-perks-edit-carta" class="btn ambar" style="font-size:12px; font-weight:700; padding:10px 18px; border-radius:999px; cursor:pointer;">
+            <button id="btn-perks-edit-carta" class="btn ambar" style="font-size:12px; font-weight:700; padding:10px 18px; border-radius:999px; cursor:pointer; white-space:nowrap; flex-shrink:0;">
               ${isPending ? '✏️ Editar Propuesta Pendiente' : '✏️ Modificar Carta de Cortesía'}
             </button>
           </div>
@@ -2729,7 +2964,7 @@ export class HostAdminController {
                 <option value="second_date_discount">💎 Bono -25% 2ª Cita</option>
               </select>
             </div>
-            <button id="perks-redeem" class="btn ambar" style="font-size:13px; font-weight:700; padding:12px 22px; border-radius:10px;">Canjear Beneficio</button>
+            <button id="perks-redeem" class="btn ambar" style="font-size:13px; font-weight:700; padding:12px 22px; border-radius:10px; white-space:nowrap; flex-shrink:0;">Canjear Beneficio</button>
           </div>
 
           <div id="perks-list-wrap" style="margin-top:28px; border-top:1px solid var(--linea); padding-top:18px;">
@@ -3380,7 +3615,7 @@ export class HostAdminController {
         <input id="ha-pnn-name" type="text" placeholder="Speed Dating · Viernes de Salsa" required style="width:100%;box-sizing:border-box;color-scheme:dark;padding:10px 12px;border-radius:10px;border:1px solid var(--linea,rgba(243,237,226,0.12));background:#0e0a12;color:var(--papel,#f3ede2);font-size:13px;font-family:inherit;">
         <label style="display:block;margin-bottom:6px;font-size:11px;font-family:var(--font-mono,monospace);color:var(--humo,#a89bb0);text-transform:uppercase;">Fecha y Hora</label>
         <input id="ha-pnn-date" type="datetime-local" required style="width:100%;box-sizing:border-box;color-scheme:dark;padding:10px 12px;border-radius:10px;border:1px solid var(--linea,rgba(243,237,226,0.12));background:#0e0a12;color:var(--papel,#f3ede2);font-size:13px;font-family:inherit;">
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
+        <div class="host-summary-grid">
           <div><label style="display:block;margin-bottom:6px;font-size:11px;font-family:var(--font-mono,monospace);color:var(--humo,#a89bb0);text-transform:uppercase;">Mesas</label><input id="ha-pnn-tables" type="number" min="1" value="${venue.tablesCount || 12}" style="width:100%;box-sizing:border-box;color-scheme:dark;padding:10px 12px;border-radius:10px;border:1px solid var(--linea,rgba(243,237,226,0.12));background:#0e0a12;color:var(--papel,#f3ede2);font-size:13px;font-family:inherit;"></div>
           <div><label style="display:block;margin-bottom:6px;font-size:11px;font-family:var(--font-mono,monospace);color:var(--humo,#a89bb0);text-transform:uppercase;">Notas para central (opcional)</label><input id="ha-pnn-notes" type="text" placeholder="Ej. aforo reducido, DJ invitado…" style="width:100%;box-sizing:border-box;color-scheme:dark;padding:10px 12px;border-radius:10px;border:1px solid var(--linea,rgba(243,237,226,0.12));background:#0e0a12;color:var(--papel,#f3ede2);font-size:13px;font-family:inherit;"></div>
         </div>

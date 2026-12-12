@@ -15,6 +15,7 @@
     "sync-version": "node scripts/sync-version.cjs",
     "bump": "node scripts/sync-version.cjs",
     "dev": "vite",
+    "dev:emu": "node scripts/dev-emulator-seed.cjs scripts/seed-buyer-journey.cjs",
     "build": "vite build",
     "build:prod": "node scripts/build-prod.cjs",
     "preview": "vite preview",

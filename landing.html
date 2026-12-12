@@ -2302,8 +2302,7 @@
         const baseVisits = 1240;
 
         try {
-          const hasVisited = sessionStorage.getItem('ronda_real_visit');
-          if (!hasVisited) {
+          const commitVisit = async () => {
             const payload = {
               writes: [{
                 transform: {
@@ -2326,12 +2325,18 @@
               const data = await res.json();
               if (data.writeResults && data.writeResults[0] && data.writeResults[0].transformResults) {
                 const newCount = parseInt(data.writeResults[0].transformResults[0].integerValue, 10);
-                const displayVal = Math.max(baseVisits, newCount);
+                const displayVal = baseVisits + newCount;
                 globalCounterEl.textContent = displayVal.toLocaleString('es-CO');
                 sessionStorage.setItem('ronda_real_visit', 'true');
-                return;
+                return true;
               }
             }
+            return false;
+          };
+
+          const hasVisited = sessionStorage.getItem('ronda_real_visit');
+          if (!hasVisited) {
+            if (await commitVisit()) return;
           }
 
           // Consulta de visitas actuales
@@ -2340,10 +2345,14 @@
             const data = await res.json();
             if (data.fields && data.fields.count) {
               const currentCount = parseInt(data.fields.count.integerValue, 10);
-              const displayVal = Math.max(baseVisits, currentCount);
+              const displayVal = baseVisits + currentCount;
               globalCounterEl.textContent = displayVal.toLocaleString('es-CO');
               return;
             }
+          } else if (res.status === 404) {
+            // Si el emulador/DB fue reiniciado pero sessionStorage conservó la marca, inicializar documento
+            sessionStorage.removeItem('ronda_real_visit');
+            if (await commitVisit()) return;
           }
         } catch (e) {
           console.warn('Contador de visitas en fallback:', e);

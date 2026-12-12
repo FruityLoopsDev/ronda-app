@@ -75,8 +75,11 @@ class ClientAppService {
   unsubscribeLive: any = null;
   unsubscribeUser: (() => void) | null = null;
   private subscribedUserUid: string | null = null;
+  subscribedEventId: string | null = null;
   timerInterval: any = null;
   countdownInterval: any = null;
+  private roundEndsAt: number = 0;
+  private lastUpdateTime: number = 0;
   chatMessages: { id: string; sender: 'me' | 'partner'; text: string; time: string; timestamp: number }[] = [];
   eventsLoaded = false;
   eventsLoading = false;
@@ -169,7 +172,10 @@ class ClientAppService {
       if (modal) modal.classList.remove('active');
     });
 
-    document.getElementById('btn-chat-send')?.addEventListener('click', () => {
+    // Botón de votación - previene doble voto
+let hasVotedThisRound = false;
+
+document.getElementById('btn-chat-send')?.addEventListener('click', () => {
       this.handleSendChatMessage();
     });
 
@@ -581,7 +587,16 @@ class ClientAppService {
 
   subscribeToActiveEvent(user: any) {
     const eventId = user?.activeEventId || user?.activeReservation?.eventId;
-    if (!eventId || this.unsubscribeLive) return;
+    if (!eventId) return;
+    
+    // Si el eventId cambió, desuscribir el listener anterior
+    if (this.subscribedEventId !== eventId && this.unsubscribeLive) {
+      this.unsubscribeLive();
+    }
+    
+    // Guarda el eventId subscribed
+    this.subscribedEventId = eventId;
+    
     console.log("[Client] Suscribiéndose en vivo al evento:", eventId);
     this.unsubscribeLive = DB.subscribeToEvent(eventId, (data) => {
       this.currentEvent = data;
@@ -642,6 +657,11 @@ class ClientAppService {
       this.subscribeToActiveEvent(user);
       return;
     }
+    
+    // Sincronizar roundEndsAt al iniciar si el evento ya está en progreso
+    if (this.currentEvent?.roundEndsAt && this.currentEvent.roundEndsAt > Date.now()) {
+      this.roundEndsAt = this.currentEvent.roundEndsAt;
+    }
 
     if (user.activeWaitlist) {
       this.renderWaitlistView(user.activeWaitlist);
@@ -677,12 +697,12 @@ class ClientAppService {
             ${escapeHtml(verif.state === 'approved' ? (hasPreferences ? `Preferencias activas · ${user.favoriteCocktail || user.preferredZones?.[0]}` : 'Identidad aprobada · Personaliza tu trago favorito en Perfil') : verif.description)}
           </span>
         </div>
-        <div style="display: flex; gap: 6px;">
-          <button type="button" id="btn-passport-open-profile" class="btn" style="font-size: 11px; padding: 7px 11px; border-radius: 999px; width: auto; border-color: var(--linea);">
+        <div style="display: flex; align-items: center; gap: 6px; flex-shrink: 0;">
+          <button type="button" id="btn-passport-open-profile" class="btn" style="font-size: 11px; padding: 7px 12px; min-height: 32px; border-radius: 999px; white-space: nowrap; border-color: var(--linea);">
             Perfil
           </button>
           ${verif.state !== 'approved' ? `
-            <button type="button" id="btn-passport-m3" class="btn ambar" style="font-size: 11px; padding: 7px 12px; border-radius: 999px; font-weight: 700; width: auto; white-space: nowrap;">
+            <button type="button" id="btn-passport-m3" class="btn ambar" style="font-size: 11px; padding: 7px 12px; min-height: 32px; border-radius: 999px; font-weight: 700; white-space: nowrap;">
               ${verif.state === 'pending' ? 'Estado ⏳' : 'Verificación ▶'}
             </button>
           ` : ''}
@@ -731,6 +751,22 @@ class ClientAppService {
     if (user?.uid) {
       this.subscribeToCurrentUser(user);
     }
+
+    // Manejo de estados de sala: descanso o finalizada
+    if (this.currentEvent?.status === 'finished') {
+      // Renderizar vista de "Noche Finalizada" - detener timer
+      this.stopTimer();
+      this.stopCountdown();
+      this.renderFinishedView();
+      return;
+    }
+
+    if (this.currentEvent?.status === 'in_progress' && this.currentEvent.resting && this.currentEvent.resting.includes(user?.uid)) {
+      // Renderizar tarjeta de "Descanso en Barra" - timer sincronizado a roundEndsAt
+      this.renderRestingView(user);
+      return;
+    }
+
     const paymentPending = Boolean(user?.paymentPending && !user?.hasTicket);
 
     if (paymentPending && user?.paymentReference) {
@@ -869,6 +905,7 @@ class ClientAppService {
           </div>
           <div class="local">${escapeHtml(evt.venueName)}</div>
           <div class="detalle">${escapeHtml(evt.roundsInfo)} · ${escapeHtml(evt.ageRange)}</div>
+          
           <div style="font-family: var(--font-mono); font-size: 10px; color: var(--luz); margin-top: 6px;">${reqTag}</div>
           ${balanceHtml}
           <div class="linea-precio">
@@ -1622,6 +1659,7 @@ class ClientAppService {
     }
   }
 
+
   async handleVote(targetUid: string, isYes: boolean) {
     const myUid = Auth.currentUser?.uid;
     const eventId = this.currentEvent?.id;
@@ -1998,7 +2036,7 @@ class ClientAppService {
           <p style="font-size: 13px; color: var(--humo); line-height: 1.5; margin: 0 auto 20px; max-width: 320px;">
             Aún no tienes una mesa confirmada para esta noche. Explora las próximas noches exclusivas o comunícate con Concierge para tu asignación de mesa.
           </p>
-          <a href="/" id="btn-client-go-home" class="btn ambar" style="display: inline-block; padding: 12px 24px; font-weight: 700; text-decoration: none; font-size: 12px;">
+          <a href="/" id="btn-client-go-home" class="btn ambar" style="display: inline-flex; padding: 12px 24px; font-weight: 700; text-decoration: none; font-size: 12px;">
             Ver Próximas Noches
           </a>
         </div>

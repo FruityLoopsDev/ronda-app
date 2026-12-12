@@ -273,6 +273,39 @@ export interface RondaEvent {
   rejectedReason?: string;
   reviewedAt?: string;
   reviewedBy?: string;
+  postEventState?: {
+    eventId: string;
+    venueName: string;
+    dayDate: string;
+    revealTimeIso: string;
+    isRevealed: boolean;
+    isLetterBurned?: boolean;
+    chatExpiresAtIso?: string;
+    chatHistory?: {
+      id: string;
+      sender: 'me' | 'partner';
+      text: string;
+      time: string;
+      timestamp: number;
+    }[];
+    secondDateBooking?: {
+      venueName: string;
+      date: string;
+      time: string;
+      discountCode: string;
+      status: 'pending' | 'confirmed';
+    };
+    matches: {
+      id: string;
+      name: string;
+      age: number;
+      profession: string;
+      zone: string;
+      cocktail: string;
+      icebreakerSummary: string;
+    }[];
+    resting: string[];
+  };
 }
 
 export interface NightClosing {
@@ -1525,6 +1558,26 @@ export class DatabaseInterface {
     
     event.status = 'finished';
     event.participants = usersConfirmed;
+
+    // Inicializar/actualizar postEventState con estado limpio al finalizar la noche
+    if (!event.postEventState) {
+      event.postEventState = {
+        eventId: event.id,
+        venueName: event.venueName || '',
+        dayDate: event.dayDate || '',
+        revealTimeIso: '',
+        isRevealed: false,
+        isLetterBurned: false,
+        chatExpiresAtIso: '',
+        chatHistory: [],
+        secondDateBooking: null,
+        matches: [],
+        resting: []
+      };
+    } else {
+      event.postEventState.activeMatches = [];
+      event.postEventState.resting = [];
+    }
     await this.saveEvent(event);
     
     // 1. Procesar matches mutuos de forma autónoma en cliente ($0 sin Cloud Functions)
@@ -1545,7 +1598,7 @@ export class DatabaseInterface {
     const docRef = doc(this._getFirestore(), 'events', eventId);
     const unsubscribe = onSnapshot(docRef, (docSnap) => {
       if (docSnap.exists()) {
-        callback(docSnap.data() as RondaEvent);
+        callback({ id: docSnap.id, ...(docSnap.data() as any) } as RondaEvent);
       }
     }, (error) => {
       console.error("Error en suscripción de Firestore:", error);

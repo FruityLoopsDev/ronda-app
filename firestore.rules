@@ -242,7 +242,7 @@ service cloud.firestore {
           && request.resource.data.get('role', resource.data.get('role', 'admin')) == resource.data.get('role', 'admin')
           && request.resource.data.get('venueId', resource.data.get('venueId', '')) == resource.data.get('venueId', '')
           && !request.resource.data.diff(resource.data).affectedKeys().hasAny([
-            'role', 'venueId', 'venueIds', 'venueCapabilities', 'trustTier', 'verifications', 'nfts', 'wallet_address', 'matches'
+            'role', 'venueId', 'venueIds', 'venueCapabilities', 'trustTier', 'verifications', 'nfts', 'wallet_address'
           ]))
       );
 
@@ -251,7 +251,7 @@ service cloud.firestore {
       // Historial de encuentros (mem-rr): el usuario gestiona sus propios registros.
       match /encounters/{otherUid} {
         allow read: if request.auth != null && (request.auth.uid == userId || isStaff());
-        allow create, update, delete: if request.auth != null && request.auth.uid == userId;
+        allow create, update, delete: if request.auth != null && (request.auth.uid == userId || isStaff());
       }
       
       // Notificaciones
