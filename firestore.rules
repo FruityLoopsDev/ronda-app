@@ -59,6 +59,14 @@ service cloud.firestore {
       );
     }
 
+    // Corte de votación: 10:00 AM (America/Bogota) del día siguiente al evento.
+    // Se popula en `events/{eventId}.voteCutoffAt` al finalizar la noche (confirmarSala).
+    function voteCutoffPassed(eventId) {
+      return exists(/databases/$(database)/documents/events/$(eventId))
+        && get(/databases/$(database)/documents/events/$(eventId)).data.voteCutoffAt is timestamp
+        && request.time >= get(/databases/$(database)/documents/events/$(eventId)).data.voteCutoffAt;
+    }
+
     // Campos que el propio usuario NO puede alterar (NFTs, wallet, matches,
     // trustTier, verifications). Solo staff/servidor los modifican.
     function clientTouchedSensitive() {
@@ -284,7 +292,10 @@ service cloud.firestore {
         allow read: if request.auth != null && (
           isStaff() || likeId.split('_')[0] == request.auth.uid
         );
-        allow create, update, delete: if request.auth != null
+        allow create, update: if request.auth != null
+          && (likeId.split('_')[0] == request.auth.uid || isSuperAdmin())
+          && !voteCutoffPassed(eventId);
+        allow delete: if request.auth != null
           && (likeId.split('_')[0] == request.auth.uid || isSuperAdmin());
       }
     }

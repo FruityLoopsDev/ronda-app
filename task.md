@@ -668,3 +668,47 @@ Ejecuta los requerimientos detallados en `docs/cline-task-liquidaciones-b2b.md`:
 - [ ] **T-23.4: Generación de Reporte de Evidencia (`docs/bench-results/stress-test-prod.md`)**
   - Generar un informe técnico compacto con tabla de tiempos (ms), memoria RAM pico (MB), tasa de éxito en concurrencia (100%) y veredicto final `✅ STRESS TEST OK — APTO PARA PRODUCCIÓN`.
   - Ejecutar `npx tsc --noEmit` para asegurar 0 errores de tipos tras la creación de los tests.
+
+---
+
+## 📌 FASE 24: BLINDAJE DE COOKIES (LEY 1581) Y DÍA DEL EVENTO / DÍA DESPUÉS (PARA CLINE)
+
+> **Frente A — Landing Page: Banner de Cookies y Privacidad (Ley 1581 de 2012)**
+> - Integrar banner persistente de primera visita (`ronda_cookie_consent_v1` en `localStorage`) con opciones "Aceptar todas" y "Solo esenciales".
+> - Vincular el enlace legal con el modal de Política de Privacidad existente en el footer para evitar navegación rota.
+> - Asegurar que cualquier script analítico escuche el evento `ronda:analytics-enabled` antes de inicializarse.
+
+> **Frente B — Blindaje Día del Evento y Día Después (Check-in QR + Corte 10:00 AM)**
+> - Exigir `checkedInAt` válido antes de habilitar la vista de rondas en vivo (`mem-rr-v2`) y el panel de votación en `src/client.ts`.
+> - Bloquear emisión/edición de votos después de las 10:00 AM (America/Bogota) del día siguiente tanto en UI como en `firestore.rules`.
+
+### 📋 Tareas de Implementación para Cline:
+
+- [x] **T-24.1: Banner de cookies persistente en `landing.html`**
+  - Banner `#cookie-banner` con `ronda_cookie_consent_v1` en localStorage; opciones "Aceptar todas" / "Solo esenciales"; dispara `ronda:analytics-enabled` al aceptar todas.
+  - Listener `ronda:analytics-enabled` inicializa gtag consent si existe.
+
+- [x] **T-24.2: Modal de Privacidad y enlaces legales sin navegación rota en `landing.html`**
+  - Modal `#modal-legal-privacidad` con Política de Tratamiento de Datos (Ley 1581).
+  - Enlaces del footer y formularios (waitlist, B2B) apuntan al modal vía `onclick="openLegalPrivacyModal(); return false;"`.
+
+- [x] **T-24.3: Campo `checkedInAt` en reserva y check-in (`src/db.ts`, `src/host-admin.ts`, `src/bar.ts`)**
+  - `checkedInAt?: string` en `Reservation`.
+  - `host-admin.ts` `processCheckinFlow` graba `activeReservation.checkedInAt`.
+  - `bar.ts` `checkinAttendee` graba `user.activeReservation.checkedInAt`.
+
+- [x] **T-24.4: Gate de check-in antes de rondas en vivo y votación en `src/client.ts`**
+  - `voteCutoffAt?: string | Timestamp` en `RondaEvent`.
+  - `hasValidCheckIn(res)`, `renderCheckInPendingView(res)`.
+  - `initClientDashboard` y `renderClientView` exigen check-in válido antes de suscripción en vivo y panel de votación.
+
+- [x] **T-24.5: Corte de votación a las 10:00 AM (Bogotá) del día siguiente**
+  - `isVoteCutoffPassed(eventDay)`: 10:00 AM America/Bogota día siguiente.
+  - `handleVote` bloquea emisión tras el corte; botones de voto deshabilitados + alerta en render.
+  - `firestore.rules`: `voteCutoffPassed(eventId)` bloquea create/update de likes tras el corte.
+
+- [x] **T-24.6: Verificación técnica**
+  - `npx tsc --noEmit` (0 errores).
+  - `node src/mem-rr-v2/bench.ts` (PASS).
+  - `node test/test-integrity-zero-functions.cjs` (5/5 PASS).
+  - `npm run build` (exit 0).

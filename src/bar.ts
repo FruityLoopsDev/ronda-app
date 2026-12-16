@@ -629,6 +629,9 @@ class HostConsoleService {
     const user = await DB.getUser(uid);
     if (!user) return;
     user.checkedIn = true;
+    if (user.activeReservation) {
+      user.activeReservation.checkedInAt = new Date().toISOString();
+    }
     await DB.saveUser(user);
     this.showToastQR(`✅ ${user.name || uid} registrado`);
     this.renderDashboard();

@@ -1362,6 +1362,69 @@
       100% { box-shadow: 0 0 0 0 rgba(240, 168, 48, 0); }
     }
   </style>
+
+  <!-- ==================== COOKIES / PRIVACIDAD (LEY 1581 DE 2012) ==================== -->
+  <style>
+    /* --- Banner de Cookies / Privacidad (Ley 1581 de 2012) --- */
+    #cookie-banner {
+      position: fixed; inset: 0 auto 0 0; z-index: 50000;
+      display: none; flex-direction: column; gap: 10px;
+      background: #0e0a12; border: 1px solid rgba(240,168,48,0.35);
+      border-radius: 14px; padding: 16px 18px; margin: 16px;
+      color: #f3ede2; font-family: var(--font-body, system-ui);
+      max-width: 420px; box-shadow: 0 10px 40px rgba(0,0,0,0.6);
+    }
+    #cookie-banner .cookie-title {
+      font-size: 15px; font-weight: 800; letter-spacing: 0.06em;
+      color: var(--luz, #f0a830); margin: 0;
+    }
+    #cookie-banner .cookie-msg {
+      font-size: 12.5px; line-height: 1.5; color: #dcd4c4; margin: 0;
+    }
+    #cookie-banner .cookie-msg a {
+      color: var(--luz-brillo, #ffbe4d); text-decoration: underline;
+    }
+    #cookie-banner .cookie-actions {
+      display: flex; gap: 10px; justify-content: flex-end; margin-top: 6px;
+    }
+    #cookie-banner .cookie-btn {
+      flex: 1; border: none; border-radius: 10px; padding: 10px 14px;
+      font-size: 12.5px; font-weight: 800; cursor: pointer; font-family: inherit;
+    }
+    #cookie-banner .cookie-btn-accept { background: var(--luz, #f0a830); color: #1a1020; }
+    #cookie-banner .cookie-btn-essential { background: rgba(255,255,255,0.06); color: #f3ede2; border: 1px solid rgba(243,237,226,0.25); }
+    #cookie-banner.consent-given { display: none !important; }
+
+    /* --- Modal: Política de Privacidad (Ley 1581 de 2012) --- */
+    #modal-legal-privacidad {
+      display: none; position: fixed; inset: 0; z-index: 60000;
+      background: rgba(14,10,18,0.85); backdrop-filter: blur(6px);
+      align-items: center; justify-content: center;
+    }
+    #modal-legal-privacidad .modal-card {
+      background: #16101b; border: 1px solid var(--barra-borde, rgba(243,237,226,0.18));
+      border-radius: 20px; width: 90%; max-width: 520px; max-height: 80vh;
+      overflow-y: auto; padding: 24px; color: #f3ede2;
+      font-family: var(--font-body, system-ui);
+    }
+    #modal-legal-privacidad .modal-close {
+      position: absolute; top: 14px; right: 16px; background: transparent;
+      border: none; color: var(--humo, #8c8378); font-size: 22px; cursor: pointer;
+    }
+    #modal-legal-privacidad h3 {
+      font-family: var(--font-display, serif); font-size: 20px; color: var(--papel, #f5f5f5);
+      margin: 0 0 10px; display: flex; align-items: center; gap: 8px;
+    }
+    #modal-legal-privacidad p { font-size: 12.5px; line-height: 1.6; color: #dcd4c4; margin: 0 0 10px; }
+    #modal-legal-privacidad a { color: var(--luz, #f0a830); text-decoration: underline; }
+    #modal-legal-privacidad .modal-actions {
+      display: flex; justify-content: flex-end; gap: 10px; margin-top: 14px;
+    }
+    #modal-legal-privacidad .btn-privacy-close {
+      background: var(--luz, #f0a830); border: none; border-radius: 10px;
+      color: #1a1020; font-weight: 800; padding: 9px 16px; font-size: 12.5px; cursor: pointer;
+    }
+  </style>
 </head>
 <body>
 
@@ -1664,7 +1727,7 @@
           <div style="margin: 4px 0 6px; font-size: 11px; color: var(--humo); display: flex; align-items: flex-start; gap: 8px; line-height: 1.35; text-align: left;">
             <input type="checkbox" id="b2b-consent" style="margin-top: 2px; accent-color: var(--luz); cursor: pointer;">
             <label for="b2b-consent" style="cursor: pointer;">
-              Autorizo de forma previa, expresa e informada el tratamiento de estos datos comerciales conforme a la <a href="/app#legal-privacidad" target="_blank" rel="noopener noreferrer" style="color: var(--luz); text-decoration: underline;">Política de Tratamiento de Datos (Ley 1581)</a>.
+              Autorizo de forma previa, expresa e informada el tratamiento de estos datos comerciales conforme a la <a href="#" onclick="openLegalPrivacyModal(); return false;" style="color: var(--luz); text-decoration: underline;">Política de Tratamiento de Datos (Ley 1581)</a>.
             </label>
           </div>
           <button class="btn luz" onclick="submitB2BForm()">Solicitar Alianza Comercial ➔</button>
@@ -1768,7 +1831,7 @@
             <li><a href="/invest">Pista Privada Inversionistas FFF</a></li>
             <li><a href="/app#legal-terminos">Términos y Condiciones del Servicio</a></li>
             <li><a href="/app#politica-cookies">Política de Cookies y Tecnologías de Rastreo</a></li>
-            <li><a href="/app#legal-privacidad">Política de Tratamiento de Datos (Ley 1581)</a></li>
+            <li><a href="#" onclick="openLegalPrivacyModal(); return false;">Política de Tratamiento de Datos (Ley 1581)</a></li>
           </ul>
         </div>
 
@@ -1849,7 +1912,7 @@
         <div style="font-size: 10.5px; color: var(--humo); text-align: left; display: flex; align-items: flex-start; gap: 8px; line-height: 1.35;">
           <input type="checkbox" id="wl-consent" style="margin-top: 2px; accent-color: var(--luz); cursor: pointer;">
           <label for="wl-consent" style="cursor: pointer;">
-            Autorizo de manera previa, expresa e informada a RONDA System a tratar mis datos personales para gestionar mi cupo en la lista de espera y contactarme con la invitación de apertura, conforme a la <a href="/app#legal-privacidad" target="_blank" rel="noopener noreferrer" style="color: var(--luz); text-decoration: underline;">Política de Tratamiento de Datos (Ley 1581 de 2012)</a>.
+            Autorizo de manera previa, expresa e informada a RONDA System a tratar mis datos personales para gestionar mi cupo en la lista de espera y contactarme con la invitación de apertura, conforme a la <a href="#" onclick="openLegalPrivacyModal(); return false;" style="color: var(--luz); text-decoration: underline;">Política de Tratamiento de Datos (Ley 1581 de 2012)</a>.
           </label>
         </div>
         <button type="submit" id="btn-wl-submit" class="btn luz" style="width: 100%; margin-top: 6px; font-weight: 700;">
@@ -2374,6 +2437,73 @@
       }
     }
   </script>
+<!-- ==================== BANNER DE COOKIES / PRIVACIDAD (LEY 1581 DE 2012) ==================== -->
+<div id="cookie-banner" role="dialog" aria-modal="true" aria-label="Cookies y Privacidad">
+  <h3 class="cookie-title">🍪 Cookies y privacidad</h3>
+  <p class="cookie-msg">
+    Usamos cookies propias y de terceros para analizar el tráfico y mejorar tu experiencia.
+    Puedes aceptar todas o solo las esenciales. Consulta nuestra
+    <a href="#" onclick="openLegalPrivacyModal(); return false;">Política de Privacidad (Ley 1581 de 2012)</a>.
+  </p>
+  <div class="cookie-actions">
+    <button id="cookie-btn-essential" class="cookie-btn cookie-btn-essential" onclick="setCookieConsent('essential'); return false;">Solo esenciales</button>
+    <button id="cookie-btn-accept" class="cookie-btn cookie-btn-accept" onclick="setCookieConsent('all'); return false;">Aceptar todas</button>
+  </div>
+</div>
+
+<!-- ==================== MODAL: POLÍTICA DE PRIVACIDAD (LEY 1581 DE 2012) ==================== -->
+<div id="modal-legal-privacidad" class="modal-legal-privacidad" onclick="if(event.target===this){closeLegalPrivacyModal();}">
+  <button class="modal-close" onclick="closeLegalPrivacyModal(); return false;">✕</button>
+  <div class="modal-card">
+    <h3>🔒 Política de Privacidad</h3>
+    <p>En cumplimiento de la <strong>Ley 1581 de 2012</strong> (Habeas Data), RONDA trata tus datos personales únicamente para gestionar tu reserva, tu acceso a los eventos de speed dating y comunicarte novedades de la comunidad.</p>
+    <p>Tus datos no se venden ni se comparten con terceros fuera de los proveedores tecnológicos necesarios (Firebase, Vercel). Puedes ejercer tus derechos de consulta, corrección, supresión y revocación en cualquier momento desde tu perfil o escribiendo a <strong>hola@ronda.uno</strong>.</p>
+    <p>El consentimiento de cookies se registra en tu navegador (<code>ronda_cookie_consent_v1</code>) y puedes cambiarlo eliminando el dato de almacenamiento local.</p>
+    <div class="modal-actions">
+      <button class="btn-privacy-close" onclick="closeLegalPrivacyModal(); return false;">Entendido</button>
+    </div>
+  </div>
+</div>
+
+<script>
+  const COOKIE_KEY = 'ronda_cookie_consent_v1';
+  const bannerEl = document.getElementById('cookie-banner');
+  const modalEl = document.getElementById('modal-legal-privacidad');
+
+  function openLegalPrivacyModal() { if (modalEl) modalEl.style.display = 'flex'; }
+  function closeLegalPrivacyModal() { if (modalEl) modalEl.style.display = 'none'; }
+
+  function setCookieConsent(type) {
+    try { localStorage.setItem(COOKIE_KEY, JSON.stringify({ type, at: new Date().toISOString() })); } catch {}
+    if (bannerEl) bannerEl.classList.add('consent-given');
+    if (type === 'all') {
+      window.dispatchEvent(new CustomEvent('ronda:analytics-enabled', { detail: { consent: 'all', at: new Date().toISOString() } }));
+    }
+  }
+
+  (function initCookieBanner() {
+    if (!bannerEl) return;
+    let consent = null;
+    try { consent = JSON.parse(localStorage.getItem(COOKIE_KEY) || 'null'); } catch {}
+    if (consent && consent.type) {
+      bannerEl.classList.add('consent-given');
+      if (consent.type === 'all') {
+        window.dispatchEvent(new CustomEvent('ronda:analytics-enabled', { detail: { consent: 'all', at: consent.at } }));
+      }
+    } else {
+      bannerEl.style.display = 'flex';
+    }
+  })();
+
+  // Listener de analítica: cualquier script analítico debe inicializarse solo tras este evento.
+  window.addEventListener('ronda:analytics-enabled', (e) => {
+    console.log('[Analytics] Consentimiento habilitado:', e.detail);
+    if (typeof gtag === 'function') {
+      gtag('consent', 'update', { ad_storage: 'granted', analytics_storage: 'granted' });
+    }
+  });
+</script>
+
 <script type="module" src="/src/entry-footer.ts"></script>
 </body>
 </html>

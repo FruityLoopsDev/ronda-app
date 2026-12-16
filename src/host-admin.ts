@@ -2133,6 +2133,7 @@ export class HostAdminController {
         paymentStatus: 'approved',
         checkedIn: true,
         'activeReservation.status': 'checked_in',
+        'activeReservation.checkedInAt': new Date().toISOString(),
         updatedAt: new Date().toISOString()
       });
     }

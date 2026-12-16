@@ -597,6 +597,9 @@ document.getElementById('btn-chat-send')?.addEventListener('click', () => {
   subscribeToActiveEvent(user: any) {
     const eventId = user?.activeEventId || user?.activeReservation?.eventId;
     if (!eventId) return;
+    // Blindaje Día del Evento: sin check-in válido no se activa la suscripción en vivo (rondas en vivo).
+    const res = user?.activeReservation;
+    if (res && !this.hasValidCheckIn(res)) return;
     
     // Si el eventId cambió, desuscribir el listener anterior
     if (this.subscribedEventId !== eventId && this.unsubscribeLive) {
@@ -661,7 +664,17 @@ document.getElementById('btn-chat-send')?.addEventListener('click', () => {
     console.log("Iniciando Dashboard Cliente...", user);
     this.subscribeToCurrentUser(user);
     
-    if (user.postEventState || user.activeReservation || user.activeEventId) {
+    if (user.postEventState) {
+      this.renderClientView();
+      return;
+    }
+    const res = user.activeReservation;
+    // Blindaje Día del Evento: sin check-in válido no se habilitan rondas en vivo ni votación.
+    if (res && !this.hasValidCheckIn(res)) {
+      this.renderCheckInPendingView(res);
+      return;
+    }
+    if (res || user.activeEventId) {
       this.renderClientView();
       this.subscribeToActiveEvent(user);
       return;
@@ -1711,9 +1724,65 @@ document.getElementById('btn-chat-send')?.addEventListener('click', () => {
   }
 
 
+  // ========================================================================
+  // Blindaje Día del Evento / Día Después
+  // ========================================================================
+
+  private hasValidCheckIn(res: any): boolean {
+    return Boolean(res?.checkedInAt);
+  }
+
+  private getVoteCutoffIso(eventDay?: string): string | null {
+    if (!eventDay) return null;
+    try {
+      const parts = new Intl.DateTimeFormat('es-CO', {
+        timeZone: 'America/Bogota',
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit'
+      }).formatToParts(new Date());
+      const get = (t: string) => Number(parts.find((p) => p.type === t)?.value);
+      const cutoff = new Date(get('year'), get('month') - 1, get('day') + 1, 10, 0, 0, 0);
+      return cutoff.toISOString();
+    } catch {
+      return null;
+    }
+  }
+
+  private isVoteCutoffPassed(eventDay?: string): boolean {
+    const cutoff = this.getVoteCutoffIso(eventDay);
+    if (!cutoff) return false;
+    return Date.now() > new Date(cutoff).getTime();
+  }
+
+  renderCheckInPendingView(res: any) {
+    const container = document.getElementById('client-content');
+    if (!container) return;
+    container.innerHTML = `
+      <div style="background: rgba(240,168,48,0.12); border: 1px solid rgba(240,168,48,0.35); border-radius: 18px; padding: 40px 20px; text-align: center; margin-top: 20px;">
+        <span style="font-size: 46px; display: block; margin-bottom: 12px;">🪪</span>
+        <h3 style="font-family: var(--font-display); font-size: 22px; color: var(--papel); margin: 0 0 8px;">Pendiente de Check-in en Puerta</h3>
+        <p style="font-size: 13px; color: var(--humo); line-height: 1.5; margin: 0 auto 24px; max-width: 320px;">
+          Antes de acceder a las rondas en vivo y al panel de votación, pasa por la entrada del local para que el anfitrión registre tu check-in (QR o código).
+        </p>
+        <div style="background: rgba(22,15,29,0.6); border: 1px solid var(--linea); border-radius: 14px; padding: 16px; margin: 0 auto 20px; max-width: 340px; text-align: left;">
+          <p style="font-size: 11px; color: var(--humo); margin: 0 0 6px; font-family: var(--font-mono); text-transform: uppercase;">Tu reserva</p>
+          <p style="font-size: 13px; color: var(--papel); margin: 0 0 4px;"><b>${res?.venueName || '—'}</b></p>
+          <p style="font-size: 12px; color: var(--humo); margin: 0 0 4px;">Mesa ${res?.tableNumber || '—'} · Código ${res?.bookingCode || '—'}</p>
+          <p style="font-size: 12px; color: var(--humo); margin: 0;">${res?.dayDate || ''}</p>
+        </div>
+      </div>
+    `;
+  }
+
   async handleVote(targetUid: string, isYes: boolean) {
     const myUid = Auth.currentUser?.uid;
     const eventId = this.currentEvent?.id;
+    // Corte de votación: 10:00 AM (America/Bogota) del día siguiente al evento.
+    if (this.isVoteCutoffPassed(this.currentEvent?.dayDate)) {
+      this.showToast('Votación cerrada: ya no se aceptan votos tras las 10:00 AM del día siguiente.');
+      return;
+    }
     if (!myUid || !targetUid || !eventId) {
       console.warn('No hay sesión o evento activo para registrar voto.');
       return;
@@ -2102,6 +2171,12 @@ document.getElementById('btn-chat-send')?.addEventListener('click', () => {
     const match = this.getMyCurrentMatch(user);
 
     if (match) {
+      // Blindaje Día del Evento: sin check-in válido no se habilita el panel de votación.
+      const res = user.activeReservation;
+      if (!this.hasValidCheckIn(res)) {
+        this.renderCheckInPendingView(res);
+        return;
+      }
       const partner = match.p1.uid === user.uid ? match.p2 : match.p1;
       const partnerUser: any = partner as any;
       const partnerTags = (partnerUser.tags && partnerUser.tags.length > 0)
@@ -2321,9 +2396,24 @@ document.getElementById('btn-chat-send')?.addEventListener('click', () => {
 
     const btnVoteYes = document.getElementById('btn-vote-yes');
     const btnVoteNo = document.getElementById('btn-vote-no');
-    if (btnVoteYes && btnVoteNo) {
+    const btnVoteYesEl = document.getElementById('btn-vote-yes');
+    const btnVoteNoEl = document.getElementById('btn-vote-no');
+    if (btnVoteYesEl && btnVoteNoEl) {
+      const btnVoteYes = btnVoteYesEl as HTMLButtonElement;
+      const btnVoteNo = btnVoteNoEl as HTMLButtonElement;
       btnVoteYes.addEventListener('click', () => this.handleVote(btnVoteYes.getAttribute('data-target') || '', true));
       btnVoteNo.addEventListener('click', () => this.handleVote(btnVoteNo.getAttribute('data-target') || '', false));
+      // Corte de votación: deshabilitar emisión tras las 10:00 AM (Bogotá) del día siguiente.
+      if (this.isVoteCutoffPassed(this.currentEvent?.dayDate)) {
+        btnVoteYes.disabled = true;
+        btnVoteNo.disabled = true;
+        const alertEl = document.getElementById('match-transition-alert');
+        if (alertEl) {
+          alertEl.style.display = 'flex';
+          alertEl.innerHTML =
+            '<span style="font-size:14px;">🔔</span><p style="font-size:12px;color:var(--luz);margin:0;">Votación cerrada: corte a las 10:00 AM del día siguiente superado.</p>';
+        }
+      }
     }
   }
 

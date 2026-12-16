@@ -19,7 +19,8 @@ import {
   FirestoreError,
   runTransaction,
   Transaction,
-  QueryDocumentSnapshot
+  QueryDocumentSnapshot,
+  Timestamp
 } from "firebase/firestore";
 import { deleteUser } from "firebase/auth";
 import { RondaServices } from "./firebase-config.js";
@@ -49,6 +50,8 @@ export interface Reservation {
   hostTips?: string[];
   status?: 'confirmed' | 'checked_in' | 'completed' | 'cancelled';
   createdAt?: string;
+  /** Timestamp ISO del check-in efectivo en puerta / QR. Obligatorio para habilitar rondas en vivo y votación. */
+  checkedInAt?: string;
 }
 
 export interface User {
@@ -257,6 +260,8 @@ export interface RondaEvent {
     instructions?: string;
   };
   roundEndsAt?: number; // Timestamp (epoch ms) de fin de ronda activa
+  /** Timestamp ISO del corte de votación (día siguiente al evento a las 10:00 AM America/Bogota). */
+  voteCutoffAt?: string | Timestamp;
   menu?: NightMenu;    // Carta de la noche (cócteles de cortesía + precio)
   cancelledAt?: string;
   cancelledBy?: string;
@@ -1552,6 +1557,23 @@ export class DatabaseInterface {
     }
   }
 
+  // Día siguiente al evento a las 10:00 AM (America/Bogota) como Firestore Timestamp.
+  private computeVoteCutoff(): Timestamp {
+    const now = new Date();
+    const parts = new Intl.DateTimeFormat('es-CO', {
+      timeZone: 'America/Bogota',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit'
+    }).formatToParts(now);
+    const get = (t: string) => Number(parts.find((p) => p.type === t)?.value);
+    const y = get('year');
+    const m = get('month') - 1;
+    const d = get('day');
+    const cutoff = new Date(y, m, d + 1, 10, 0, 0, 0);
+    return Timestamp.fromDate(cutoff);
+  }
+
   async confirmarSala(eventId: string, usersConfirmed: string[]): Promise<{ event: RondaEvent; matchesCount: number } | null> {
     console.log(`[DB] Confirmando sala y finalizando evento: ${eventId}...`);
     
@@ -1560,6 +1582,9 @@ export class DatabaseInterface {
     
     event.status = 'finished';
     event.participants = usersConfirmed;
+    if (!event.voteCutoffAt) {
+      event.voteCutoffAt = this.computeVoteCutoff();
+    }
 
     // Inicializar/actualizar postEventState con estado limpio al finalizar la noche
     if (!event.postEventState) {
