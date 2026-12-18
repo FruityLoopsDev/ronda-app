@@ -1,4 +1,4 @@
-import { Search, X, CheckCircle2, AlertTriangle, KeyRound } from 'lucide-react';
+import { Search, X, CheckCircle2, AlertTriangle, KeyRound, LogOut, ShieldCheck } from 'lucide-react';
 
 const STATUS_FILTERS = [
   { id: 'all', label: 'Todos' },
@@ -14,6 +14,9 @@ export function TopBar({
   onStatusFilterChange,
   hasApiKey,
   onOpenSettings,
+  canManageSettings = true,
+  currentUser = null,
+  onSignOut,
 }) {
   return (
     <header className="h-14 shrink-0 bg-[#141414] border-b border-[#262626] px-4 flex items-center justify-between gap-3">
@@ -62,29 +65,52 @@ export function TopBar({
           </div>
         )}
 
-        {/* API Key status pill */}
-        <button
-          type="button"
-          onClick={onOpenSettings}
-          className={`hidden sm:flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs border transition-colors cursor-pointer ${
-            hasApiKey
-              ? 'bg-emerald-500/10 border-emerald-500/25 text-emerald-300 hover:bg-emerald-500/15'
-              : 'bg-amber-500/10 border-amber-500/30 text-amber-300 hover:bg-amber-500/15'
-          }`}
-        >
-          {hasApiKey ? (
-            <>
-              <CheckCircle2 className="w-3.5 h-3.5" />
-              <span>Worker listo</span>
-            </>
-          ) : (
-            <>
-              <KeyRound className="w-3.5 h-3.5" />
-              <span>Sin X-Ronda-Key</span>
-              <AlertTriangle className="w-3 h-3" />
-            </>
-          )}
-        </button>
+        {/* API Key status pill (solo SuperAdmin) */}
+        {canManageSettings && (
+          <button
+            type="button"
+            onClick={onOpenSettings}
+            className={`hidden sm:flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs border transition-colors cursor-pointer ${
+              hasApiKey
+                ? 'bg-emerald-500/10 border-emerald-500/25 text-emerald-300 hover:bg-emerald-500/15'
+                : 'bg-amber-500/10 border-amber-500/30 text-amber-300 hover:bg-amber-500/15'
+            }`}
+          >
+            {hasApiKey ? (
+              <>
+                <CheckCircle2 className="w-3.5 h-3.5" />
+                <span>Worker listo</span>
+              </>
+            ) : (
+              <>
+                <KeyRound className="w-3.5 h-3.5" />
+                <span>Sin X-Ronda-Key</span>
+                <AlertTriangle className="w-3 h-3" />
+              </>
+            )}
+          </button>
+        )}
+
+        {/* Usuario autenticado + Cerrar sesión */}
+        {currentUser && (
+          <div className="flex items-center gap-2 pl-2 border-l border-[#262626]">
+            <div className="hidden md:flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-[#0A0A0A] border border-[#262626] text-xs">
+              <ShieldCheck className="w-3.5 h-3.5 text-[#D4AF37]" />
+              <span className="text-neutral-200 max-w-[130px] truncate">{currentUser.name}</span>
+              <span className="text-[10px] font-mono uppercase px-1.5 py-0.5 rounded bg-[#D4AF37]/15 text-[#D4AF37]">
+                {currentUser.roleLabel || currentUser.role}
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={onSignOut}
+              title="Cerrar sesión"
+              className="p-2 rounded-xl bg-[#0A0A0A] border border-[#262626] text-neutral-400 hover:text-red-300 hover:border-red-500/40 transition-colors cursor-pointer"
+            >
+              <LogOut className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        )}
       </div>
     </header>
   );

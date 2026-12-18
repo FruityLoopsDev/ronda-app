@@ -21,6 +21,7 @@ export function Sidebar({
   onToggleCollapse,
   onOpenComposer,
   onOpenSettings,
+  canManageSettings = true,
   counts,
   sentTodayCount,
   dailyLimit,
@@ -189,27 +190,29 @@ export function Sidebar({
           </div>
         )}
 
-        <button
-          type="button"
-          onClick={onOpenSettings}
-          title="Configuración"
-          className={`w-full flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-sm transition-colors cursor-pointer border ${
-            !hasApiKey
-              ? 'bg-amber-500/10 border-amber-500/30 text-amber-200 hover:bg-amber-500/15'
-              : 'bg-transparent border-transparent text-neutral-400 hover:text-white hover:bg-[#1C1C1C]'
-          } ${collapsed ? 'justify-center px-0' : ''}`}
-        >
-          {!hasApiKey ? (
-            <ShieldAlert className="w-4 h-4 text-amber-400 shrink-0" />
-          ) : (
-            <Settings className="w-4 h-4 shrink-0" />
-          )}
-          {!collapsed && (
-            <span className="flex-1 text-left truncate">
-              {!hasApiKey ? 'Configurar Key' : 'Configuración'}
-            </span>
-          )}
-        </button>
+        {canManageSettings && (
+          <button
+            type="button"
+            onClick={onOpenSettings}
+            title="Configuración"
+            className={`w-full flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-sm transition-colors cursor-pointer border ${
+              !hasApiKey
+                ? 'bg-amber-500/10 border-amber-500/30 text-amber-200 hover:bg-amber-500/15'
+                : 'bg-transparent border-transparent text-neutral-400 hover:text-white hover:bg-[#1C1C1C]'
+            } ${collapsed ? 'justify-center px-0' : ''}`}
+          >
+            {!hasApiKey ? (
+              <ShieldAlert className="w-4 h-4 text-amber-400 shrink-0" />
+            ) : (
+              <Settings className="w-4 h-4 shrink-0" />
+            )}
+            {!collapsed && (
+              <span className="flex-1 text-left truncate">
+                {!hasApiKey ? 'Configurar Key' : 'Configuración'}
+              </span>
+            )}
+          </button>
+        )}
       </div>
     </aside>
   );

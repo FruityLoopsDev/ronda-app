@@ -17,6 +17,16 @@
 
 ## 📅 Registro Histórico de Interacciones y Decisiones Clave
 
+### [2026-12-18] — Documentación de RONDA Mail Studio y Gestor de Correos (`ronda-mailer`)
+- **Solicitud del Usuario:** Revisar el avance del gestor de correos, ubicar el panel independiente y documentarlo formalmente.
+- **Hallazgos Clave:**
+  1. El panel visual ya existe como app independiente en `ronda-mail-studio/` (React 19 + Vite + Tailwind en puerto `5175`), con vistas de Enviados, Borradores, Plantillas (`defaultTemplates.js`), Alias, Contactos, Cola por lotes (`700 ms`), Notificaciones y Configuración (`X-Ronda-Key`).
+  2. La capa transaccional está conectada en `src/services/mailer.ts` (7 puntos en `auth.ts`, `client.ts`, `nequi-payments-panel.ts`, `kyc-panel.ts`) hacia `ronda-mailer/src/index.js` y `functions/src/index.ts`.
+  3. Se detectó desalineación entre el payload `{ to, subject, html }` enviado por ambos clientes y el esquema estricto actual de `ronda-mailer/src/schema.js` (`{ eventType, email, ... }`), además de un fallo en `test/test-mailer-security.cjs:85` (`Bearer ` vacío).
+- **Acciones Realizadas:**
+  - Creado [docs/RONDA_MAIL_STUDIO.md](file:///c:/Users/Cesar%20Dla%20Croix/Desktop/ronda-app/docs/RONDA_MAIL_STUDIO.md) con arquitectura, componentes, comandos, flujos conectados y brechas pendientes.
+  - Indexados `docs/RONDA_MAIL_STUDIO.md` y `docs/SECURITY_MAILER_AUDIT_LOG.md` en [docs/index.md](file:///c:/Users/Cesar%20Dla%20Croix/Desktop/ronda-app/docs/index.md).
+
 ### [2026-12-08] — Orden Visual de Tarjetas y Botones en Lobby (Cline Loop)
 
 - **Solicitud del Usuario:** Ordenar y alinear visualmente las tarjetas de estado y sus botones (`#btn-feed-resubmit-nequi`, `#btn-feed-wa-nequi`, `#btn-feed-manage-res`) en el lobby siguiendo `docs/CLINE_LOOP_BANNER_LAYOUT.md` (T0–T3).

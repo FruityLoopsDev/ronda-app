@@ -495,15 +495,19 @@ service cloud.firestore {
       allow create: if request.resource.data.keys().hasOnly([
             'name', 'linkedin', 'whatsapp', 'email', 'interestZone', 'source', 'createdAt',
             'utmSource', 'utmMedium', 'utmCampaign', 'utmContent', 'utmTerm', 'referredBy',
-            'consentAcceptedAt', 'consentVersion'
+            'consentAcceptedAt', 'consentVersion', 'preferredZones', 'otherPreferredZone'
           ])
-          && request.resource.data.keys().size() <= 16
+          && request.resource.data.keys().size() <= 18
           && request.resource.data.name is string && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 120
           && request.resource.data.linkedin is string && request.resource.data.linkedin.size() <= 300
           && request.resource.data.email is string && request.resource.data.email.size() > 0 && request.resource.data.email.size() <= 150
           && request.resource.data.whatsapp is string && request.resource.data.whatsapp.size() <= 40
           && request.resource.data.source is string && request.resource.data.source.size() <= 80
           && request.resource.data.createdAt is string
+          && request.resource.data.interestZone is string && request.resource.data.interestZone.size() <= 200
+          && request.resource.data.preferredZones is list && request.resource.data.preferredZones.size() <= 3
+          && request.resource.data.preferredZones.all(z, z is string)
+          && (!request.resource.data.keys().hasAny(['otherPreferredZone']) || request.resource.data.otherPreferredZone == null || (request.resource.data.otherPreferredZone is string && request.resource.data.otherPreferredZone.size() <= 80))
           && (!request.resource.data.keys().hasAny(['utmSource']) || (request.resource.data.utmSource is string && request.resource.data.utmSource.size() <= 100))
           && (!request.resource.data.keys().hasAny(['utmMedium']) || (request.resource.data.utmMedium is string && request.resource.data.utmMedium.size() <= 100))
           && (!request.resource.data.keys().hasAny(['utmCampaign']) || (request.resource.data.utmCampaign is string && request.resource.data.utmCampaign.size() <= 150))

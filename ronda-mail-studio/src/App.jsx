@@ -1,4 +1,4 @@
-import { useState, useMemo, useCallback } from 'react';
+import { useState, useMemo, useCallback, useEffect } from 'react';
 import {
   CheckCircle2,
   XCircle,
@@ -7,8 +7,12 @@ import {
   Inbox,
   Send,
   AlertTriangle,
+  Loader2,
 } from 'lucide-react';
 import { useMailStore } from './store/useMailStore';
+import { subscribeAuthSession, signOutStudio } from './services/firebaseAuth';
+import { LoginView } from './components/LoginView';
+import { AccessDeniedView } from './components/AccessDeniedView';
 import { Sidebar } from './components/Sidebar';
 import { TopBar } from './components/TopBar';
 import { MailDetailPane } from './components/MailDetailPane';
@@ -45,8 +49,9 @@ function formatShortTime(iso) {
   }
 }
 
-export default function App() {
+function MailStudioWorkspace({ currentUser, onSignOut }) {
   const store = useMailStore();
+  const canManageSettings = Boolean(currentUser?.permissions?.canManageSettings);
 
   const [activeTab, setActiveTab] = useState('sent');
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
@@ -126,6 +131,14 @@ export default function App() {
     notify('Duplicado a borrador y abierto en el compositor.', 'success');
   };
 
+  const openSettingsSafe = useCallback(() => {
+    if (!canManageSettings) {
+      notify('Solo SuperAdmin puede modificar la configuración del Mailer.', 'error');
+      return;
+    }
+    setSettingsOpen(true);
+  }, [canManageSettings, notify]);
+
   const hasApiKey = Boolean(store.settings.apiKey?.trim());
 
   return (
@@ -137,7 +150,8 @@ export default function App() {
         collapsed={sidebarCollapsed}
         onToggleCollapse={() => setSidebarCollapsed((c) => !c)}
         onOpenComposer={openNewComposer}
-        onOpenSettings={() => setSettingsOpen(true)}
+        onOpenSettings={openSettingsSafe}
+        canManageSettings={canManageSettings}
         counts={{
           sent: store.sent.length,
           drafts: store.drafts.length,
@@ -163,7 +177,10 @@ export default function App() {
           statusFilter={statusFilter}
           onStatusFilterChange={setStatusFilter}
           hasApiKey={hasApiKey}
-          onOpenSettings={() => setSettingsOpen(true)}
+          onOpenSettings={openSettingsSafe}
+          canManageSettings={canManageSettings}
+          currentUser={currentUser}
+          onSignOut={onSignOut}
         />
 
         {/* Main Content Area */}
@@ -377,7 +394,7 @@ export default function App() {
               }}
               onAction={(item) => {
                 store.markNotificationRead(item.id);
-                if (item.actionType === 'open-settings') setSettingsOpen(true);
+                if (item.actionType === 'open-settings') openSettingsSafe();
                 else if (item.actionType === 'view-queue') setActiveTab('queue');
                 else if (item.actionType === 'view-sent') setActiveTab('sent');
                 else if (item.actionType === 'view-contacts') setActiveTab('contacts');
@@ -411,7 +428,7 @@ export default function App() {
                 });
                 setComposerOpen(true);
               }}
-              onOpenSettings={() => setSettingsOpen(true)}
+              onOpenSettings={openSettingsSafe}
               onNotify={notify}
             />
           )}
@@ -466,21 +483,23 @@ export default function App() {
         onSaveDraft={store.saveDraft}
         onSaveTemplate={store.saveTemplate}
         onEnqueueSend={store.enqueueAndSend}
-        onOpenSettings={() => setSettingsOpen(true)}
+        onOpenSettings={openSettingsSafe}
         onNotify={notify}
       />
 
-      {/* Settings Modal */}
-      <SettingsModal
-        key={settingsOpen ? 'open' : 'closed'}
-        isOpen={settingsOpen}
-        onClose={() => setSettingsOpen(false)}
-        settings={store.settings}
-        onSaveSettings={store.updateSettings}
-        onExportBackup={store.exportBackup}
-        onImportBackup={store.importBackup}
-        onNotify={notify}
-      />
+      {/* Settings Modal (solo SuperAdmin) */}
+      {canManageSettings && (
+        <SettingsModal
+          key={settingsOpen ? 'open' : 'closed'}
+          isOpen={settingsOpen}
+          onClose={() => setSettingsOpen(false)}
+          settings={store.settings}
+          onSaveSettings={store.updateSettings}
+          onExportBackup={store.exportBackup}
+          onImportBackup={store.importBackup}
+          onNotify={notify}
+        />
+      )}
 
       {/* Toast Notification */}
       {toast && (
@@ -503,6 +522,43 @@ export default function App() {
         </div>
       )}
     </div>
+  );
+}
+
+export default function App() {
+  const [authState, setAuthState] = useState({ status: 'loading', user: null });
+
+  useEffect(() => {
+    const unsubscribe = subscribeAuthSession((nextState) => {
+      setAuthState(nextState);
+    });
+    return () => unsubscribe();
+  }, []);
+
+  if (authState.status === 'loading') {
+    return (
+      <div className="min-h-screen bg-[#0A0A0A] text-[#F5F5F5] flex flex-col items-center justify-center gap-3">
+        <Loader2 className="w-7 h-7 text-[#D4AF37] animate-spin" />
+        <span className="text-xs font-mono text-neutral-400">
+          Verificando sesión en RONDA...
+        </span>
+      </div>
+    );
+  }
+
+  if (authState.status === 'unauthenticated') {
+    return <LoginView />;
+  }
+
+  if (authState.status === 'denied') {
+    return <AccessDeniedView user={authState.user} />;
+  }
+
+  return (
+    <MailStudioWorkspace
+      currentUser={authState.user}
+      onSignOut={() => signOutStudio()}
+    />
   );
 }
 

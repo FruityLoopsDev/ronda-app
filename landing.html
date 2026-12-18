@@ -1356,6 +1356,62 @@
       color: var(--papel, #f3ede2);
       border-color: rgba(240, 168, 48, 0.4);
     }
+    /* --- Zonas preferidas (Lista de Espera Exclusiva) --- */
+    .zone-group {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 8px;
+    }
+    .zone-chip {
+      appearance: none;
+      border: 1px solid var(--linea);
+      border-radius: var(--r-full);
+      padding: 7px 14px;
+      font-size: 12.5px;
+      font-family: var(--font-sans);
+      font-weight: 600;
+      color: var(--humo);
+      background: rgba(22,16,27,0.55);
+      cursor: pointer;
+      transition: all 0.2s ease;
+    }
+    .zone-chip:hover {
+      border-color: rgba(240,168,48,0.5);
+      color: var(--papel);
+    }
+    .zone-chip[aria-pressed="true"] {
+      background: var(--luz-fondo);
+      border: 1px solid #D4AF37;
+      color: var(--luz-brillo);
+    }
+    .zone-chip:focus-visible {
+      outline: 2px solid var(--luz);
+      outline-offset: 2px;
+    }
+    #otherZoneInput {
+      display: none;
+      width: 100%;
+      margin-top: 8px;
+      padding: 10px 12px;
+      border: 1px solid var(--linea);
+      border-radius: 8px;
+      background: rgba(22,16,27,0.6);
+      color: var(--papel);
+      font-family: inherit;
+      font-size: 14px;
+    }
+    #otherZoneInput:focus {
+      border-color: var(--luz);
+      outline: none;
+    }
+    .zone-hint {
+      font-size: 10.5px;
+      color: var(--humo);
+      margin-top: 6px;
+      line-height: 1.35;
+    }
+
     @keyframes pulse-visit {
       0% { box-shadow: 0 0 0 0 rgba(240, 168, 48, 0.4); }
       70% { box-shadow: 0 0 0 6px rgba(240, 168, 48, 0); }
@@ -1902,6 +1958,19 @@
           <label style="display: block; font-size: 11.5px; color: var(--humo); margin-bottom: 4px; font-family: var(--font-mono);">Correo electrónico *</label>
           <input type="email" id="wl-email" required placeholder="tu@correo.com" style="width: 100%; padding: 12px 14px; background: rgba(22,16,27,0.6); border: 1px solid var(--linea); color: var(--papel); border-radius: 8px; font-family: inherit; font-size: 14px;">
         </div>
+        <div>
+          <label style="display: block; font-size: 11.5px; color: var(--humo); margin-bottom: 6px; font-family: var(--font-mono);">Zonas preferidas (elige hasta 3)</label>
+          <div class="zone-group" role="group" aria-label="Zonas preferidas">
+            <button type="button" class="zone-chip" data-zone="Zona G" aria-pressed="false">Zona G</button>
+            <button type="button" class="zone-chip" data-zone="Chapinero Alto" aria-pressed="false">Chapinero Alto</button>
+            <button type="button" class="zone-chip" data-zone="Parque de la 93" aria-pressed="false">Parque de la 93</button>
+            <button type="button" class="zone-chip" data-zone="Usaquén" aria-pressed="false">Usaquén</button>
+            <button type="button" class="zone-chip" data-zone="Quinta Camacho" aria-pressed="false">Quinta Camacho</button>
+            <button type="button" class="zone-chip" data-zone="Otra" aria-pressed="false">Otra</button>
+          </div>
+          <input type="text" id="otherZoneInput" maxlength="80" placeholder="Ej. Rosales, Chico Norte...">
+          <p class="zone-hint">Usamos esto solo para priorizar tu convocatoria según la sede.</p>
+        </div>
         <div style="font-size: 10.5px; color: var(--humo); text-align: left; display: flex; align-items: flex-start; gap: 8px; line-height: 1.35;">
           <input type="checkbox" id="wl-consent" style="margin-top: 2px; accent-color: var(--luz); cursor: pointer;">
           <label for="wl-consent" style="cursor: pointer;">
@@ -2429,6 +2498,124 @@
         navLinks.classList.toggle('mobile-open');
       }
     }
+    // =========================================================================
+    // LISTA DE ESPERA EXCLUSIVA — Zonas preferidas + envío (submitWaitlist)
+    // =========================================================================
+    const MAX_PREFERRED_ZONES = 3;
+    const preferredZonesSet = new Set();
+    const zoneChipEls = document.querySelectorAll('.zone-chip');
+    const otherZoneInput = document.getElementById('otherZoneInput');
+
+    function setOtherZoneInputVisible(show) {
+      if (!otherZoneInput) return;
+      otherZoneInput.style.display = show ? 'block' : 'none';
+      if (!show) otherZoneInput.value = '';
+    }
+
+    zoneChipEls.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const zone = btn.getAttribute('data-zone');
+        const pressed = btn.getAttribute('aria-pressed') === 'true';
+        if (pressed) {
+          btn.setAttribute('aria-pressed', 'false');
+          preferredZonesSet.delete(zone);
+          if (zone === 'Otra') setOtherZoneInputVisible(false);
+        } else {
+          if (preferredZonesSet.size >= MAX_PREFERRED_ZONES) return; // ignora 4.ª selección
+          btn.setAttribute('aria-pressed', 'true');
+          preferredZonesSet.add(zone);
+          if (zone === 'Otra') setOtherZoneInputVisible(true);
+        }
+      });
+    });
+
+    async function submitWaitlist() {
+      const nameEl = document.getElementById('wl-name');
+      const emailEl = document.getElementById('wl-email');
+      const phoneEl = document.getElementById('wl-phone');
+      const linkedinEl = document.getElementById('wl-linkedin');
+      const consentEl = document.getElementById('wl-consent');
+      const btn = document.getElementById('btn-wl-submit');
+      const form = document.getElementById('landing-waitlist-form');
+      const successBox = document.getElementById('wl-success-box');
+
+      const name = (nameEl?.value || '').trim();
+      const email = (emailEl?.value || '').trim();
+      const phone = (phoneEl?.value || '').trim();
+      const linkedin = (linkedinEl?.value || '').trim();
+      const consent = consentEl?.checked === true;
+
+      if (!name || !email || !phone) {
+        const msg = 'Completa nombre, WhatsApp y correo electrónico.';
+        if (window.RondaDialog) await RondaDialog.alert({ title: 'Campos requeridos', message: msg });
+        else alert(msg);
+        return;
+      }
+      if (!consent) {
+        const msg = 'Debes autorizar el tratamiento de datos (Ley 1581 de 2012).';
+        if (window.RondaDialog) await RondaDialog.alert({ title: 'Consentimiento requerido', message: msg });
+        else alert(msg);
+        return;
+      }
+
+      const zones = Array.from(preferredZonesSet);
+      const otherRaw = (otherZoneInput?.value || '').trim();
+      const otherPreferredZone = preferredZonesSet.has('Otra') && otherRaw ? otherRaw : null;
+
+      const isLocal = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
+      const firebaseUrl = isLocal ? 'http://127.0.0.1:8081' : 'https://firestore.googleapis.com';
+
+      const now = new Date().toISOString();
+      const urlParams = new URLSearchParams(window.location.search);
+      const getUtm = (k) => urlParams.get(k) || '';
+      const referredBy = getUtm('referred_by');
+
+      const fields = {
+        name: { stringValue: name },
+        email: { stringValue: email },
+        whatsapp: { stringValue: phone },
+        linkedin: { stringValue: linkedin },
+        interestZone: { stringValue: zones.join(', ') },
+        source: { stringValue: 'landing_modal' },
+        createdAt: { stringValue: now },
+        preferredZones: { arrayValue: { values: zones.map((z) => ({ stringValue: z })) } },
+        otherPreferredZone: otherPreferredZone === null ? { nullValue: null } : { stringValue: otherPreferredZone },
+        consentAcceptedAt: { stringValue: now },
+        consentVersion: { stringValue: '2026-12-v2.4' },
+      };
+      ['utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term'].forEach((k) => {
+        const v = getUtm(k);
+        if (v) fields['utm' + k.charAt(0).toUpperCase() + k.slice(1)] = { stringValue: v };
+      });
+      if (referredBy) fields.referredBy = { stringValue: referredBy };
+
+      const originalBtnText = btn?.textContent || 'Unirme';
+      if (btn) { btn.disabled = true; btn.textContent = 'Enviando…'; }
+
+      try {
+        const res = await fetch(`${firebaseUrl}/v1/projects/ronda-uno/databases/(default)/documents/landing_waitlist`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ fields })
+        });
+        if (!res.ok) throw new Error(`Firestore ${res.status}`);
+
+        // Éxito: reset del formulario, Set y chips
+        preferredZonesSet.clear();
+        zoneChipEls.forEach((b) => b.setAttribute('aria-pressed', 'false'));
+        setOtherZoneInputVisible(false);
+        if (form) { form.reset(); form.style.display = 'none'; }
+        if (successBox) successBox.style.display = 'block';
+      } catch (err) {
+        console.error('submitWaitlist error:', err);
+        const msg = 'No se pudo guardar tu inscripción. Intenta de nuevo.';
+        if (window.RondaDialog) await RondaDialog.alert({ title: 'Error', message: msg });
+        else alert(msg);
+      } finally {
+        if (btn) { btn.disabled = false; btn.textContent = originalBtnText; }
+      }
+    }
+
   </script>
 <!-- ==================== BANNER DE COOKIES / PRIVACIDAD (LEY 1581 DE 2012) ==================== -->
 <div id="cookie-banner" role="dialog" aria-modal="true" aria-label="Cookies y Privacidad">
