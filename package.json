@@ -22,6 +22,7 @@
     "simulate:b2b": "node src/b2b-simulation.ts",
     "test:b2b": "node test/test-b2b-scouts-hosters.cjs && node src/b2b-simulation.ts",
     "test:face": "node test/test-face-verification-suite.cjs",
+    "test:stress": "node src/mem-rr-v2/bench.ts && node scripts/stress-test.ts && node test/test-stress-concurrency.cjs",
     "emulator:status": "node scripts/firebase-emulator.cjs status",
     "emulator:stop": "node scripts/firebase-emulator.cjs stop",
     "emulator:start": "firebase emulators:start --only firestore,auth,hosting",
