@@ -45,12 +45,15 @@ export function InboxView({
   canDelete = false,
   onMarkRead,
   onDelete,
+  onBulkDelete,
   onReply,
   onSimulateIncoming,
 }) {
   const [filterMode, setFilterMode] = useState('all'); // 'all' | 'unread'
   const [selectedId, setSelectedId] = useState(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState(null);
+  const [checkedIds, setCheckedIds] = useState([]);
+  const [confirmBulkDelete, setConfirmBulkDelete] = useState(false);
 
   const filtered = useMemo(() => {
     const q = (searchQuery || '').trim().toLowerCase();
@@ -66,6 +69,24 @@ export function InboxView({
       );
     });
   }, [emails, filterMode, searchQuery]);
+
+  const visibleIds = useMemo(() => filtered.map((m) => m.id), [filtered]);
+  const activeCheckedIds = useMemo(
+    () => checkedIds.filter((id) => visibleIds.includes(id)),
+    [checkedIds, visibleIds]
+  );
+  const allVisibleChecked =
+    visibleIds.length > 0 && activeCheckedIds.length === visibleIds.length;
+
+  const toggleCheck = (id) => {
+    setCheckedIds((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
+    );
+  };
+
+  const toggleCheckAll = () => {
+    setCheckedIds(allVisibleChecked ? [] : visibleIds);
+  };
 
   const selected = useMemo(() => {
     if (!filtered.length) return null;
@@ -84,44 +105,90 @@ export function InboxView({
       {/* Lista de correos recibidos */}
       <section className="w-full md:w-[340px] lg:w-[380px] shrink-0 bg-[#141414] border-r border-[#262626] flex flex-col min-h-0">
         <div className="px-4 py-2.5 border-b border-[#262626] flex items-center justify-between gap-2 text-xs text-neutral-400">
-          <div className="flex items-center gap-1.5">
-            <span className="font-medium text-neutral-200">Recibidos ({filtered.length})</span>
-            <div className="flex items-center bg-[#0A0A0A] border border-[#262626] rounded-lg p-0.5 ml-1">
-              <button
-                type="button"
-                onClick={() => setFilterMode('all')}
-                className={`px-2 py-0.5 rounded text-[11px] cursor-pointer ${
-                  filterMode === 'all'
-                    ? 'bg-[#D4AF37] text-[#0A0A0A] font-semibold'
-                    : 'text-neutral-400 hover:text-neutral-200'
-                }`}
-              >
-                Todos
-              </button>
-              <button
-                type="button"
-                onClick={() => setFilterMode('unread')}
-                className={`px-2 py-0.5 rounded text-[11px] cursor-pointer ${
-                  filterMode === 'unread'
-                    ? 'bg-[#D4AF37] text-[#0A0A0A] font-semibold'
-                    : 'text-neutral-400 hover:text-neutral-200'
-                }`}
-              >
-                No leídos
-              </button>
+          {canDelete && activeCheckedIds.length > 0 ? (
+            <div className="flex items-center justify-between gap-2 w-full">
+              <div className="flex items-center gap-2">
+                <input
+                  type="checkbox"
+                  checked={allVisibleChecked}
+                  onChange={toggleCheckAll}
+                  aria-label="Seleccionar todos los correos recibidos"
+                  className="w-3.5 h-3.5 accent-[#D4AF37] cursor-pointer"
+                />
+                <span className="text-neutral-200 font-medium">
+                  {activeCheckedIds.length} seleccionado{activeCheckedIds.length > 1 ? 's' : ''}
+                </span>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setConfirmBulkDelete(true)}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-red-500/15 border border-red-500/40 text-red-300 hover:bg-red-500/25 text-[11px] font-semibold cursor-pointer"
+                >
+                  <Trash2 className="w-3 h-3" />
+                  <span>Eliminar ({activeCheckedIds.length})</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setCheckedIds([])}
+                  className="text-[11px] text-neutral-400 hover:text-white cursor-pointer"
+                >
+                  Cancelar
+                </button>
+              </div>
             </div>
-          </div>
+          ) : (
+            <>
+              <div className="flex items-center gap-1.5">
+                {canDelete && filtered.length > 0 && (
+                  <input
+                    type="checkbox"
+                    checked={allVisibleChecked}
+                    onChange={toggleCheckAll}
+                    title="Seleccionar todos"
+                    aria-label="Seleccionar todos los correos recibidos"
+                    className="w-3.5 h-3.5 mr-1 accent-[#D4AF37] cursor-pointer"
+                  />
+                )}
+                <span className="font-medium text-neutral-200">Recibidos ({filtered.length})</span>
+                <div className="flex items-center bg-[#0A0A0A] border border-[#262626] rounded-lg p-0.5 ml-1">
+                  <button
+                    type="button"
+                    onClick={() => setFilterMode('all')}
+                    className={`px-2 py-0.5 rounded text-[11px] cursor-pointer ${
+                      filterMode === 'all'
+                        ? 'bg-[#D4AF37] text-[#0A0A0A] font-semibold'
+                        : 'text-neutral-400 hover:text-neutral-200'
+                    }`}
+                  >
+                    Todos
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setFilterMode('unread')}
+                    className={`px-2 py-0.5 rounded text-[11px] cursor-pointer ${
+                      filterMode === 'unread'
+                        ? 'bg-[#D4AF37] text-[#0A0A0A] font-semibold'
+                        : 'text-neutral-400 hover:text-neutral-200'
+                    }`}
+                  >
+                    No leídos
+                  </button>
+                </div>
+              </div>
 
-          {isEmulatorMode && onSimulateIncoming && (
-            <button
-              type="button"
-              onClick={onSimulateIncoming}
-              title="Crear un correo recibido de prueba en el emulador"
-              className="text-[11px] font-mono text-[#D4AF37] hover:underline flex items-center gap-1 cursor-pointer"
-            >
-              <Sparkles className="w-3 h-3" />
-              <span>Simular</span>
-            </button>
+              {isEmulatorMode && onSimulateIncoming && (
+                <button
+                  type="button"
+                  onClick={onSimulateIncoming}
+                  title="Crear un correo recibido de prueba en el emulador"
+                  className="text-[11px] font-mono text-[#D4AF37] hover:underline flex items-center gap-1 cursor-pointer"
+                >
+                  <Sparkles className="w-3 h-3" />
+                  <span>Simular</span>
+                </button>
+              )}
+            </>
           )}
         </div>
 
@@ -176,6 +243,16 @@ export function InboxView({
                 >
                   <div className="flex items-center justify-between gap-2 mb-1">
                     <div className="flex items-center gap-2 min-w-0">
+                      {canDelete && (
+                        <input
+                          type="checkbox"
+                          checked={activeCheckedIds.includes(item.id)}
+                          onClick={(e) => e.stopPropagation()}
+                          onChange={() => toggleCheck(item.id)}
+                          aria-label={`Seleccionar correo ${item.subject}`}
+                          className="w-3.5 h-3.5 accent-[#D4AF37] shrink-0 cursor-pointer"
+                        />
+                      )}
                       {!item.read && (
                         <span className="w-2 h-2 rounded-full bg-[#D4AF37] shrink-0" />
                       )}
@@ -312,6 +389,26 @@ export function InboxView({
           const targetId = confirmDeleteId;
           setConfirmDeleteId(null);
           if (targetId) onDelete?.(targetId);
+        }}
+      />
+
+      <ConfirmModal
+        isOpen={confirmBulkDelete}
+        title={`Eliminar ${activeCheckedIds.length} correo(s) recibido(s)`}
+        message={`Se eliminarán permanentemente ${activeCheckedIds.length} correos seleccionados de la bandeja de entrada en Firestore.`}
+        confirmLabel={`Eliminar (${activeCheckedIds.length})`}
+        onCancel={() => setConfirmBulkDelete(false)}
+        onConfirm={() => {
+          const targets = [...activeCheckedIds];
+          setConfirmBulkDelete(false);
+          setCheckedIds([]);
+          if (targets.length) {
+            if (onBulkDelete) {
+              onBulkDelete(targets);
+            } else {
+              targets.forEach((id) => onDelete?.(id));
+            }
+          }
         }}
       />
     </>

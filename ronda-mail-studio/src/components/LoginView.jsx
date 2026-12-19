@@ -93,15 +93,24 @@ export function LoginView() {
         {isEmulatorMode && (
           <button
             type="button"
-            onClick={() => {
+            disabled={loading}
+            onClick={async () => {
               setEmail('superadmin@ronda.uno');
               setPassword('Ronda2026*');
               setError('');
-              setInfo('Credenciales de SuperAdmin Local cargadas. Haz clic en Ingresar.');
+              setInfo('');
+              setLoading(true);
+              try {
+                await signInWithEmail('superadmin@ronda.uno', 'Ronda2026*');
+              } catch (err) {
+                setError(getFriendlyAuthErrorMessage(err));
+              } finally {
+                setLoading(false);
+              }
             }}
-            className="w-full mb-4 py-2 px-3 rounded-xl bg-[#0E0E0E] hover:bg-[#1C1C1C] border border-[#D4AF37]/35 text-[11px] font-mono text-[#D4AF37] transition-colors cursor-pointer"
+            className="w-full mb-4 py-2.5 px-3 rounded-xl bg-[#D4AF37]/15 hover:bg-[#D4AF37]/25 border border-[#D4AF37]/45 text-xs font-semibold text-[#F5E6B3] transition-colors disabled:opacity-60 cursor-pointer"
           >
-            ⚡ Autocompletar SuperAdmin Local (superadmin@ronda.uno)
+            ⚡ Entrar directo como SuperAdmin Local (1 clic)
           </button>
         )}
 

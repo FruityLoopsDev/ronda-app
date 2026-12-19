@@ -55,14 +55,43 @@ function formatWaitDuration(avgDays: number | null): { value: string; hint: stri
   return { value: `${avgDays.toFixed(1)} días`, hint: 'Promedio desde registro' };
 }
 
+type WaitlistCollection = 'waitlist' | 'landing_waitlist';
+type WaitlistItem = WaitlistEntry & { _collection?: WaitlistCollection };
+
 export class WaitlistPanel implements SuperAdminPanel {
-  private entries: WaitlistEntry[] = [];
+  private entries: WaitlistItem[] = [];
+  private waitlistEntries: WaitlistItem[] = [];
+  private landingEntries: WaitlistItem[] = [];
   private unsub: Unsubscribe | null = null;
+  private unsubLanding: Unsubscribe | null = null;
   private stage: HTMLElement | null = null;
   private loading = true;
   private search = '';
   private zoneFilter = 'all';
   private statusFilter: 'all' | WaitlistStatus = 'all';
+
+  private syncMergedEntries(): void {
+    this.entries = [...this.landingEntries, ...this.waitlistEntries]
+      .sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
+    this.loading = false;
+    this.updateView();
+  }
+
+  private async updateEntryStatus(entry: WaitlistItem | undefined, id: string, status: WaitlistStatus, extra?: { notifiedAt?: string; notes?: string }): Promise<void> {
+    if (entry?._collection === 'landing_waitlist') {
+      await DB.updateLandingWaitlistEntryStatus(id, status, extra);
+    } else {
+      await DB.updateWaitlistEntryStatus(id, status, extra);
+    }
+  }
+
+  private async deleteEntry(entry: WaitlistItem | undefined, id: string): Promise<void> {
+    if (entry?._collection === 'landing_waitlist') {
+      await DB.deleteLandingWaitlistEntry(id);
+    } else {
+      await DB.deleteWaitlistEntry(id);
+    }
+  }
 
   async render(stage: HTMLElement): Promise<void> {
     this.stage = stage;
@@ -73,16 +102,23 @@ export class WaitlistPanel implements SuperAdminPanel {
   }
 
   async refresh(): Promise<void> {
-    const fresh = await DB.getWaitlistEntries();
-    this.entries = fresh;
-    this.loading = false;
-    this.updateView();
+    const [wl, lwl] = await Promise.all([
+      DB.getWaitlistEntries(),
+      DB.getLandingWaitlistEntries(),
+    ]);
+    this.waitlistEntries = wl.map((e) => ({ ...e, _collection: 'waitlist' as const }));
+    this.landingEntries = lwl.map((e) => ({ ...e, _collection: 'landing_waitlist' as const }));
+    this.syncMergedEntries();
   }
 
   destroy(): void {
     if (this.unsub) {
       this.unsub();
       this.unsub = null;
+    }
+    if (this.unsubLanding) {
+      this.unsubLanding();
+      this.unsubLanding = null;
     }
     this.stage = null;
   }
@@ -186,7 +222,7 @@ export class WaitlistPanel implements SuperAdminPanel {
       markBtn.textContent = 'Actualizando…';
       try {
         const now = new Date().toISOString();
-        await Promise.all(targets.map((e) => DB.updateWaitlistEntryStatus(e.id, 'notified', { notifiedAt: now })));
+        await Promise.all(targets.map((e) => this.updateEntryStatus(e, e.id, 'notified', { notifiedAt: now })));
         close();
         await RondaDialog.alert({
           title: 'Lote marcado como notificado',
@@ -232,19 +268,30 @@ export class WaitlistPanel implements SuperAdminPanel {
       this.unsub();
       this.unsub = null;
     }
+    if (this.unsubLanding) {
+      this.unsubLanding();
+      this.unsubLanding = null;
+    }
+    const onErr = (label: string) => (err: Error) => {
+      this.loading = false;
+      const tbody = document.getElementById('sa-wl-tbody');
+      if (tbody) {
+        tbody.innerHTML = `<tr><td colspan="5" style="padding:20px; color:#ff8ca8; font-size:12px;">⚠️ Error cargando ${escapeHtml(label)} en tiempo real: ${escapeHtml(err.message)}</td></tr>`;
+      }
+    };
     this.unsub = DB.subscribeToWaitlistEntries(
       (entries) => {
-        this.entries = entries;
-        this.loading = false;
-        this.updateView();
+        this.waitlistEntries = entries.map((e) => ({ ...e, _collection: 'waitlist' as const }));
+        this.syncMergedEntries();
       },
-      (err) => {
-        this.loading = false;
-        const tbody = document.getElementById('sa-wl-tbody');
-        if (tbody) {
-          tbody.innerHTML = `<tr><td colspan="5" style="padding:20px; color:#ff8ca8; font-size:12px;">⚠️ Error cargando waitlist en tiempo real: ${escapeHtml(err.message)}</td></tr>`;
-        }
-      }
+      onErr('waitlist')
+    );
+    this.unsubLanding = DB.subscribeToLandingWaitlistEntries(
+      (entries) => {
+        this.landingEntries = entries.map((e) => ({ ...e, _collection: 'landing_waitlist' as const }));
+        this.syncMergedEntries();
+      },
+      onErr('landing_waitlist')
     );
   }
 
@@ -336,7 +383,8 @@ export class WaitlistPanel implements SuperAdminPanel {
       const nextStatus = sel.value as WaitlistStatus;
       if (!id) return;
       try {
-        await DB.updateWaitlistEntryStatus(id, nextStatus);
+        const entry = this.entries.find((item) => item.id === id);
+        await this.updateEntryStatus(entry, id, nextStatus);
       } catch (err: any) {
         console.error('[WaitlistPanel] Error actualizando estado:', err);
         await RondaDialog.alert({ title: 'Error', message: err?.message || 'No se pudo actualizar el estado.', icon: '⚠️', type: 'danger' });
@@ -359,7 +407,8 @@ export class WaitlistPanel implements SuperAdminPanel {
       });
       if (!ok) return;
       try {
-        await DB.deleteWaitlistEntry(id);
+        const entry = this.entries.find((item) => item.id === id);
+        await this.deleteEntry(entry, id);
       } catch (err: any) {
         console.error('[WaitlistPanel] Error eliminando registro:', err);
         await RondaDialog.alert({ title: 'Error', message: err?.message || 'No se pudo eliminar el registro.', icon: '⚠️', type: 'danger' });

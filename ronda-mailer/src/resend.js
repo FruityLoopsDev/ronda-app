@@ -24,7 +24,11 @@ export function resolveSenderAddress(requestedFrom, env) {
 	}
 	const pureEmail = extractEmailAddress(requestedFrom);
 	const fallbackEmail = extractEmailAddress(fallback);
-	if (pureEmail.endsWith("@ronda.uno") || pureEmail === fallbackEmail) {
+	if (
+		pureEmail.endsWith("@ronda.uno") ||
+		pureEmail === "onboarding@resend.dev" ||
+		pureEmail === fallbackEmail
+	) {
 		return requestedFrom.trim();
 	}
 	return fallback;

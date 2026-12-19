@@ -1,0 +1,1378 @@
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>RONDA · Tareas para Cline</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #0a0a0a;
+      --surface: #141414;
+      --surface-2: #1b1b1b;
+      --border: #262626;
+      --text: #f5f5f5;
+      --muted: #9ca3af;
+      --subtle: #6b7280;
+      --gold: #d4af37;
+      --gold-soft: rgba(212, 175, 55, 0.14);
+      --gold-border: rgba(212, 175, 55, 0.35);
+      --green: #34d399;
+      --red: #f87171;
+      --amber: #fbbf24;
+      --radius: 14px;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body { height: 100%; }
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      -webkit-font-smoothing: antialiased;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    button, input, textarea, select {
+      font-family: inherit;
+      color: inherit;
+    }
+    button { cursor: pointer; }
+
+    /* Top Header */
+    .topbar {
+      height: 56px;
+      flex-shrink: 0;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      padding: 0 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+    .brand-icon {
+      width: 32px;
+      height: 32px;
+      border-radius: 10px;
+      background: var(--gold-soft);
+      border: 1px solid var(--gold-border);
+      display: grid;
+      place-items: center;
+      color: var(--gold);
+      font-weight: 700;
+      font-size: 14px;
+      flex-shrink: 0;
+    }
+    .brand-text { line-height: 1.15; }
+    .brand-text strong {
+      display: block;
+      font-size: 11px;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+      color: var(--gold);
+    }
+    .brand-text span {
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    .topbar-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: nowrap;
+    }
+    .btn {
+      height: 34px;
+      padding: 0 12px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--text);
+      font-size: 12px;
+      font-weight: 500;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: background 0.15s, border-color 0.15s, transform 0.1s;
+      white-space: nowrap;
+    }
+    .btn:hover { background: #232323; border-color: #3a3a3a; }
+    .btn:active { transform: scale(0.98); }
+    .btn-gold {
+      background: var(--gold);
+      border-color: var(--gold);
+      color: #0a0a0a;
+      font-weight: 600;
+    }
+    .btn-gold:hover { background: #e3c258; border-color: #e3c258; }
+    .btn-danger {
+      border-color: rgba(248, 113, 113, 0.35);
+      color: var(--red);
+      background: rgba(248, 113, 113, 0.08);
+    }
+    .btn-danger:hover { background: rgba(248, 113, 113, 0.16); }
+    .btn-icon { width: 34px; padding: 0; justify-content: center; }
+
+    /* Layout */
+    .workspace {
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      overflow: hidden;
+    }
+
+    /* Sidebar */
+    .sidebar {
+      width: 248px;
+      flex-shrink: 0;
+      background: var(--surface);
+      border-right: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      padding: 14px 10px;
+      gap: 10px;
+      overflow-y: auto;
+    }
+    .sidebar-section-title {
+      font-size: 10px;
+      font-family: 'JetBrains Mono', monospace;
+      text-transform: uppercase;
+      letter-spacing: 0.12em;
+      color: var(--subtle);
+      padding: 0 10px;
+      margin-top: 6px;
+    }
+    .list-item {
+      width: 100%;
+      border: 1px solid transparent;
+      background: transparent;
+      border-radius: 10px;
+      padding: 9px 10px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      text-align: left;
+      font-size: 13px;
+      color: var(--muted);
+      transition: background 0.15s, color 0.15s, border-color 0.15s;
+    }
+    .list-item:hover { background: var(--surface-2); color: var(--text); }
+    .list-item.active {
+      background: var(--gold-soft);
+      border-color: var(--gold-border);
+      color: #f6e7b3;
+      font-weight: 500;
+    }
+    .list-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 999px;
+      flex-shrink: 0;
+    }
+    .list-name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .list-count {
+      font-size: 11px;
+      font-family: 'JetBrains Mono', monospace;
+      color: var(--subtle);
+      background: #0d0d0d;
+      padding: 2px 6px;
+      border-radius: 6px;
+    }
+    .list-item.active .list-count { color: var(--gold); background: rgba(212, 175, 55, 0.15); }
+    .sidebar-footer {
+      margin-top: auto;
+      padding-top: 10px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    /* Main Tasks Column */
+    .main {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    .list-header {
+      padding: 18px 24px 12px;
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .list-header h1 {
+      font-size: 20px;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .list-header p {
+      font-size: 12px;
+      color: var(--muted);
+      margin-top: 4px;
+    }
+    .header-meta {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    /* Filter Chips & Search */
+    .toolbar {
+      padding: 0 24px 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .chips {
+      display: flex;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 3px;
+      gap: 2px;
+    }
+    .chip {
+      border: none;
+      background: transparent;
+      color: var(--muted);
+      font-size: 12px;
+      font-weight: 500;
+      padding: 5px 10px;
+      border-radius: 7px;
+    }
+    .chip.active { background: var(--gold); color: #0a0a0a; font-weight: 600; }
+    .search-input {
+      height: 34px;
+      width: 240px;
+      max-width: 100%;
+      padding: 0 12px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      font-size: 12.5px;
+      outline: none;
+    }
+    .search-input:focus { border-color: var(--gold-border); }
+
+    /* Quick Add (Google Tasks style) */
+    .quick-add {
+      margin: 0 24px 14px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 10px 12px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      transition: border-color 0.15s;
+    }
+    .quick-add:focus-within { border-color: var(--gold-border); }
+    .quick-add input {
+      flex: 1;
+      border: none;
+      background: transparent;
+      font-size: 13.5px;
+      outline: none;
+      min-width: 0;
+    }
+    .quick-add select {
+      height: 30px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      font-size: 11px;
+      font-family: 'JetBrains Mono', monospace;
+      padding: 0 8px;
+      outline: none;
+    }
+
+    /* Tasks Scroll Area */
+    .tasks-scroll {
+      flex: 1;
+      overflow-y: auto;
+      padding: 0 24px 32px;
+    }
+    .task-list { display: flex; flex-direction: column; gap: 8px; }
+
+    .task-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 12px 14px;
+      display: flex;
+      align-items: flex-start;
+      gap: 12px;
+      transition: border-color 0.15s, background 0.15s;
+    }
+    .task-card:hover { border-color: #363636; background: #171717; }
+    .task-card.selected { border-color: var(--gold-border); background: #1a1710; }
+    .task-card.done { opacity: 0.6; }
+    .task-card.done .task-title { text-decoration: line-through; color: var(--muted); }
+
+    .check-circle {
+      width: 20px;
+      height: 20px;
+      border-radius: 999px;
+      border: 1.8px solid #525252;
+      background: transparent;
+      display: grid;
+      place-items: center;
+      margin-top: 2px;
+      flex-shrink: 0;
+      transition: all 0.15s;
+      color: #0a0a0a;
+      font-size: 12px;
+      font-weight: 700;
+    }
+    .check-circle:hover { border-color: var(--gold); }
+    .check-circle.checked {
+      background: var(--gold);
+      border-color: var(--gold);
+    }
+
+    .task-body { flex: 1; min-width: 0; cursor: pointer; }
+    .task-title { font-size: 13.5px; font-weight: 500; line-height: 1.4; word-break: break-word; }
+    .task-notes {
+      font-size: 12px;
+      color: var(--muted);
+      margin-top: 4px;
+      line-height: 1.4;
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+    .task-tags {
+      margin-top: 8px;
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    .tag {
+      font-size: 10.5px;
+      font-family: 'JetBrains Mono', monospace;
+      padding: 2px 7px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--muted);
+    }
+    .tag.p0 { color: var(--red); border-color: rgba(248, 113, 113, 0.35); background: rgba(248, 113, 113, 0.08); }
+    .tag.p1 { color: var(--amber); border-color: rgba(251, 191, 36, 0.35); background: rgba(251, 191, 36, 0.08); }
+    .tag.p2 { color: var(--green); border-color: rgba(52, 211, 153, 0.3); background: rgba(52, 211, 153, 0.08); }
+
+    .task-actions {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      flex-shrink: 0;
+    }
+    .star-btn {
+      border: none;
+      background: transparent;
+      font-size: 16px;
+      color: #525252;
+      padding: 4px;
+      border-radius: 8px;
+    }
+    .star-btn.starred { color: var(--gold); }
+    .star-btn:hover { background: var(--surface-2); }
+
+    .completed-toggle {
+      margin-top: 18px;
+      width: 100%;
+      border: none;
+      background: transparent;
+      color: var(--muted);
+      font-size: 12px;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px 4px;
+      border-top: 1px solid var(--border);
+    }
+    .completed-toggle:hover { color: var(--text); }
+
+    .empty-state {
+      text-align: center;
+      padding: 48px 16px;
+      color: var(--muted);
+      font-size: 13px;
+      border: 1px dashed var(--border);
+      border-radius: var(--radius);
+    }
+    .empty-state strong { color: var(--gold); display: block; margin-bottom: 6px; font-size: 14px; }
+
+    /* Detail Drawer (Right Pane) */
+    .drawer {
+      width: 340px;
+      flex-shrink: 0;
+      background: var(--surface);
+      border-left: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    .drawer.hidden { display: none; }
+    .drawer-header {
+      padding: 14px 16px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--muted);
+    }
+    .drawer-body {
+      flex: 1;
+      overflow-y: auto;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .field label {
+      display: block;
+      font-size: 11px;
+      font-family: 'JetBrains Mono', monospace;
+      color: var(--subtle);
+      margin-bottom: 5px;
+    }
+    .field input, .field textarea, .field select {
+      width: 100%;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      padding: 9px 11px;
+      font-size: 13px;
+      outline: none;
+    }
+    .field input:focus, .field textarea:focus, .field select:focus { border-color: var(--gold-border); }
+    .field textarea { resize: vertical; min-height: 76px; }
+    .subtask-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 8px;
+      border-radius: 8px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      margin-bottom: 6px;
+      font-size: 12.5px;
+    }
+    .subtask-row span { flex: 1; word-break: break-word; }
+    .subtask-row.done span { text-decoration: line-through; color: var(--subtle); }
+    .drawer-footer {
+      padding: 12px 16px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    /* Modal */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.8);
+      backdrop-filter: blur(4px);
+      display: grid;
+      place-items: center;
+      padding: 16px;
+      z-index: 60;
+    }
+    .modal-backdrop.hidden { display: none; }
+    .modal {
+      width: 100%;
+      max-width: 640px;
+      max-height: 90dvh;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    .modal-header {
+      padding: 14px 18px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .modal-header h3 { font-size: 15px; font-weight: 600; }
+    .modal-body {
+      padding: 16px 18px;
+      overflow-y: auto;
+      flex: 1;
+    }
+    .modal pre {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 11.5px;
+      line-height: 1.55;
+      white-space: pre-wrap;
+      word-break: break-word;
+      color: #e5e7eb;
+    }
+    .modal-footer {
+      padding: 12px 18px;
+      background: #101010;
+      border-top: 1px solid var(--border);
+      display: flex;
+      justify-content: flex-end;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    /* Toast */
+    .toast {
+      position: fixed;
+      bottom: 18px;
+      right: 18px;
+      background: var(--surface);
+      border: 1px solid var(--gold-border);
+      color: #f6e7b3;
+      padding: 10px 14px;
+      border-radius: 12px;
+      font-size: 12px;
+      font-weight: 500;
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.5);
+      z-index: 80;
+    }
+    .toast.hidden { display: none; }
+
+    /* Responsive Mobile */
+    .mobile-menu-btn { display: none; }
+    @media (max-width: 900px) {
+      .drawer {
+        position: fixed;
+        inset: 0 0 0 auto;
+        width: min(360px, 100vw);
+        z-index: 50;
+        box-shadow: -12px 0 32px rgba(0, 0, 0, 0.6);
+      }
+    }
+    @media (max-width: 720px) {
+      .mobile-menu-btn { display: inline-flex; }
+      .sidebar {
+        position: fixed;
+        inset: 56px auto 0 0;
+        z-index: 45;
+        transform: translateX(-100%);
+        transition: transform 0.2s ease;
+        box-shadow: 12px 0 32px rgba(0, 0, 0, 0.6);
+      }
+      .sidebar.open { transform: translateX(0); }
+      .list-header, .toolbar, .quick-add, .tasks-scroll { padding-left: 14px; padding-right: 14px; }
+      .quick-add { margin-left: 14px; margin-right: 14px; flex-wrap: wrap; }
+      .search-input { width: 100%; }
+      .btn-label-hide-sm { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <button type="button" class="btn btn-icon mobile-menu-btn" id="btn-mobile-menu" title="Listas">☰</button>
+      <div class="brand-icon">✓</div>
+      <div class="brand-text">
+        <strong>RONDA</strong>
+        <span>Cline Tasks</span>
+      </div>
+    </div>
+
+    <div class="topbar-actions">
+      <button type="button" class="btn" id="btn-export-json" title="Exportar respaldo JSON">
+        ⬇ <span class="btn-label-hide-sm">Respaldo</span>
+      </button>
+      <label class="btn" title="Importar respaldo JSON">
+        ⬆ <span class="btn-label-hide-sm">Importar</span>
+        <input type="file" id="input-import-json" accept="application/json,.json" hidden />
+      </label>
+      <button type="button" class="btn btn-gold" id="btn-open-loop">
+        ⚡ <span class="btn-label-hide-sm">Generar Loop Cline</span><span class="only-sm" style="display:none">Loop</span>
+      </button>
+    </div>
+  </header>
+
+  <div class="workspace">
+    <!-- Sidebar: Lists -->
+    <aside class="sidebar" id="sidebar">
+      <button type="button" class="btn btn-gold" id="btn-new-list" style="width:100%;justify-content:center;">
+        + Nueva lista
+      </button>
+
+      <div class="sidebar-section-title">Vistas</div>
+      <button type="button" class="list-item" id="btn-view-starred">
+        <span>⭐</span>
+        <span class="list-name">Destacadas</span>
+        <span class="list-count" id="count-starred">0</span>
+      </button>
+
+      <div class="sidebar-section-title">Mis listas para Cline</div>
+      <div id="lists-container" style="display:flex;flex-direction:column;gap:3px;"></div>
+
+      <div class="sidebar-footer">
+        <button type="button" class="btn" id="btn-delete-list" style="width:100%;justify-content:center;font-size:11.5px;">
+          Eliminar lista actual
+        </button>
+      </div>
+    </aside>
+
+    <!-- Main: Tasks -->
+    <main class="main">
+      <div class="list-header">
+        <div>
+          <h1 id="active-list-title">Producción Mailer</h1>
+          <p id="active-list-subtitle">0 pendientes · 0 completadas</p>
+        </div>
+        <div class="header-meta">
+          <button type="button" class="btn" id="btn-copy-loop-quick">📋 Copiar Loop</button>
+        </div>
+      </div>
+
+      <div class="toolbar">
+        <div class="chips" role="tablist">
+          <button type="button" class="chip active" data-filter="all">Todas</button>
+          <button type="button" class="chip" data-filter="pending">Pendientes</button>
+          <button type="button" class="chip" data-filter="p0">P0</button>
+          <button type="button" class="chip" data-filter="done">Completadas</button>
+        </div>
+        <input type="search" class="search-input" id="search-input" placeholder="Buscar tarea o archivo..." />
+      </div>
+
+      <form class="quick-add" id="quick-add-form">
+        <span style="color:var(--gold);font-size:18px;font-weight:700;padding:0 2px;">+</span>
+        <input type="text" id="quick-add-input" placeholder="Agregar tarea para Cline y presionar Enter..." autocomplete="off" />
+        <select id="quick-add-priority" title="Prioridad">
+          <option value="P0">P0</option>
+          <option value="P1" selected>P1</option>
+          <option value="P2">P2</option>
+        </select>
+        <button type="submit" class="btn btn-gold" style="height:30px;">Agregar</button>
+      </form>
+
+      <div class="tasks-scroll">
+        <div class="task-list" id="pending-tasks"></div>
+
+        <button type="button" class="completed-toggle" id="btn-toggle-completed" style="display:none;">
+          <span id="completed-label">Completadas (0)</span>
+          <span id="completed-arrow">▾</span>
+        </button>
+        <div class="task-list" id="completed-tasks" style="margin-top:8px;"></div>
+      </div>
+    </main>
+
+    <!-- Right Pane: Task Details -->
+    <aside class="drawer hidden" id="detail-drawer">
+      <div class="drawer-header">
+        <span>DETALLES DE LA TAREA</span>
+        <button type="button" class="btn btn-icon" id="btn-close-drawer" style="height:28px;width:28px;">✕</button>
+      </div>
+      <div class="drawer-body">
+        <div class="field">
+          <label>Título</label>
+          <input type="text" id="detail-title" />
+        </div>
+        <div class="field" style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+          <div>
+            <label>Prioridad</label>
+            <select id="detail-priority">
+              <option value="P0">P0 · Crítica</option>
+              <option value="P1">P1 · Alta</option>
+              <option value="P2">P2 · Normal</option>
+            </select>
+          </div>
+          <div>
+            <label>Fecha objetivo</label>
+            <input type="date" id="detail-due" />
+          </div>
+        </div>
+        <div class="field">
+          <label>Archivos / rutas involucradas</label>
+          <input type="text" id="detail-files" placeholder="ej: firestore.rules, src/bar.ts" />
+        </div>
+        <div class="field">
+          <label>Notas / Criterio de aceptación para Cline</label>
+          <textarea id="detail-notes" placeholder="Describe exactamente qué debe hacer Cline y cómo verificarlo..."></textarea>
+        </div>
+        <div class="field">
+          <label>Subtareas (pasos)</label>
+          <div id="detail-subtasks"></div>
+          <form id="add-subtask-form" style="display:flex;gap:6px;margin-top:6px;">
+            <input type="text" id="add-subtask-input" placeholder="Nuevo paso..." style="height:34px;flex:1;" />
+            <button type="submit" class="btn" style="height:34px;">+</button>
+          </form>
+        </div>
+      </div>
+      <div class="drawer-footer">
+        <button type="button" class="btn btn-danger" id="btn-delete-task">🗑 Eliminar</button>
+        <button type="button" class="btn btn-gold" id="btn-save-task">Guardar</button>
+      </div>
+    </aside>
+  </div>
+
+  <!-- Modal: Cline Loop Preview -->
+  <div class="modal-backdrop hidden" id="loop-modal">
+    <div class="modal" role="dialog" aria-modal="true" aria-label="Loop para Cline">
+      <div class="modal-header">
+        <h3>⚡ Loop Markdown listo para Cline</h3>
+        <button type="button" class="btn btn-icon" id="btn-close-loop" style="height:30px;width:30px;">✕</button>
+      </div>
+      <div class="modal-body">
+        <pre id="loop-preview"></pre>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn" id="btn-download-loop">⬇ Descargar .md</button>
+        <button type="button" class="btn btn-gold" id="btn-copy-loop">📋 Copiar prompt</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: New List -->
+  <div class="modal-backdrop hidden" id="list-modal">
+    <div class="modal" style="max-width:400px;" role="dialog" aria-modal="true" aria-label="Nueva lista">
+      <div class="modal-header">
+        <h3>Nueva lista de tareas</h3>
+        <button type="button" class="btn btn-icon" id="btn-close-list-modal" style="height:30px;width:30px;">✕</button>
+      </div>
+      <form id="new-list-form">
+        <div class="modal-body" style="display:flex;flex-direction:column;gap:12px;">
+          <div class="field">
+            <label>Nombre de la lista</label>
+            <input type="text" id="new-list-name" required placeholder="Ej: Sprint Día del Evento" />
+          </div>
+          <div class="field">
+            <label>Color indicador</label>
+            <select id="new-list-color">
+              <option value="#d4af37">Dorado RONDA</option>
+              <option value="#34d399">Verde</option>
+              <option value="#60a5fa">Azul</option>
+              <option value="#f87171">Rojo (Urgente)</option>
+              <option value="#c084fc">Violeta</option>
+            </select>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn" id="btn-cancel-list-modal">Cancelar</button>
+          <button type="submit" class="btn btn-gold">Crear lista</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div class="toast hidden" id="toast"></div>
+
+  <script>
+    const STORAGE_KEY = 'ronda_cline_tasks_v1';
+
+    const SEED_DATA = {
+      activeListId: 'list-mailer-prod',
+      lists: [
+        { id: 'list-mailer-prod', name: 'Producción Mailer', color: '#d4af37' },
+        { id: 'list-seguridad', name: 'Seguridad & Rules', color: '#f87171' },
+        { id: 'list-backlog', name: 'Backlog General', color: '#60a5fa' },
+      ],
+      tasks: [
+        {
+          id: 't-1',
+          listId: 'list-mailer-prod',
+          title: 'Corregir validación de Bearer vacío en test-mailer-security.cjs',
+          notes: 'Validar que el token después de "Bearer " no esté vacío y confirmar exit code 0 en node test/test-mailer-security.cjs.',
+          files: 'test/test-mailer-security.cjs',
+          priority: 'P0',
+          starred: true,
+          done: false,
+          due: '',
+          subtasks: [
+            { id: 's-1', text: 'Ajustar simulateRequireAuth en línea 72', done: false },
+            { id: 's-2', text: 'Ejecutar node test/test-mailer-security.cjs', done: false },
+          ],
+          createdAt: '2026-12-18T20:00:00.000Z',
+        },
+        {
+          id: 't-2',
+          listId: 'list-mailer-prod',
+          title: 'Agregar registros DNS de Resend en Cloudflare y verificar ronda.uno',
+          notes: 'Copiar DKIM TXT, SPF TXT y MX de send desde resend.com/domains hacia Cloudflare (nube gris). Una vez en Verified, quitar onboarding@resend.dev.',
+          files: 'ronda-mailer/src/resend.js',
+          priority: 'P0',
+          starred: true,
+          done: false,
+          due: '',
+          subtasks: [
+            { id: 's-3', text: 'Agregar TXT resend._domainkey y MX/TXT send.ronda.uno', done: false },
+            { id: 's-4', text: 'Confirmar estado Verified en Resend', done: false },
+            { id: 's-5', text: 'Eliminar permiso temporal de onboarding@resend.dev y redesplegar', done: false },
+          ],
+          createdAt: '2026-12-18T20:01:00.000Z',
+        },
+        {
+          id: 't-3',
+          listId: 'list-mailer-prod',
+          title: 'Desplegar firestore.rules con regla inbox_emails y fix de sintaxis',
+          notes: 'Verificar que no existan sentencias if (...) return ...; y ejecutar firebase deploy --only firestore:rules con confirmación del usuario.',
+          files: 'firestore.rules',
+          priority: 'P0',
+          starred: false,
+          done: false,
+          due: '',
+          subtasks: [],
+          createdAt: '2026-12-18T20:02:00.000Z',
+        },
+        {
+          id: 't-4',
+          listId: 'list-mailer-prod',
+          title: 'Cargar FIREBASE_CLIENT_EMAIL y FIREBASE_PRIVATE_KEY en ronda-mailer',
+          notes: 'Usar wrangler secret put para habilitar escritura en Firestore producción (inbox_emails y worker_events) y activar Email Routing hacia ronda-mailer.',
+          files: 'ronda-mailer/wrangler.jsonc',
+          priority: 'P1',
+          starred: false,
+          done: false,
+          due: '',
+          subtasks: [],
+          createdAt: '2026-12-18T20:03:00.000Z',
+        },
+        {
+          id: 't-5',
+          listId: 'list-mailer-prod',
+          title: 'Publicar ronda-mail-studio/dist/ y actualizar RONDA_MAIL_STUDIO.md',
+          notes: 'Documentar Login RBAC, módulo Recibidos, eliminación masiva y modales accesibles. Correr graphify update . al finalizar.',
+          files: 'ronda-mail-studio/, docs/RONDA_MAIL_STUDIO.md',
+          priority: 'P2',
+          starred: false,
+          done: false,
+          due: '',
+          subtasks: [],
+          createdAt: '2026-12-18T20:04:00.000Z',
+        },
+      ],
+    };
+
+    const uid = (prefix = 'id') => `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return structuredClone(SEED_DATA);
+        const parsed = JSON.parse(raw);
+        if (!Array.isArray(parsed.lists) || !Array.isArray(parsed.tasks)) {
+          return structuredClone(SEED_DATA);
+        }
+        return parsed;
+      } catch {
+        return structuredClone(SEED_DATA);
+      }
+    }
+
+    let state = loadState();
+    let viewingStarred = false;
+    let activeFilter = 'all';
+    let searchQuery = '';
+    let showCompleted = true;
+    let selectedTaskId = null;
+
+    function saveState() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    }
+
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.remove('hidden');
+      clearTimeout(window.__toastTimer);
+      window.__toastTimer = setTimeout(() => el.classList.add('hidden'), 2600);
+    }
+
+    function escapeHtml(str) {
+      return String(str || '').replace(/[&<>"']/g, (c) => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      }[c]));
+    }
+
+    function getActiveList() {
+      return state.lists.find((l) => l.id === state.activeListId) || state.lists[0] || null;
+    }
+
+    function getFilteredTasks() {
+      const q = searchQuery.trim().toLowerCase();
+      return state.tasks
+        .filter((t) => {
+          if (viewingStarred) {
+            if (!t.starred) return false;
+          } else if (t.listId !== state.activeListId) {
+            return false;
+          }
+          if (activeFilter === 'pending' && t.done) return false;
+          if (activeFilter === 'done' && !t.done) return false;
+          if (activeFilter === 'p0' && t.priority !== 'P0') return false;
+          if (q) {
+            const hay = `${t.title} ${t.notes || ''} ${t.files || ''}`.toLowerCase();
+            if (!hay.includes(q)) return false;
+          }
+          return true;
+        })
+        .sort((a, b) => {
+          if (a.starred !== b.starred) return a.starred ? -1 : 1;
+          const pRank = { P0: 0, P1: 1, P2: 2 };
+          if ((pRank[a.priority] ?? 2) !== (pRank[b.priority] ?? 2)) {
+            return (pRank[a.priority] ?? 2) - (pRank[b.priority] ?? 2);
+          }
+          return (a.createdAt || '').localeCompare(b.createdAt || '');
+        });
+    }
+
+    function renderSidebar() {
+      const starredCount = state.tasks.filter((t) => t.starred && !t.done).length;
+      document.getElementById('count-starred').textContent = starredCount;
+      document.getElementById('btn-view-starred').classList.toggle('active', viewingStarred);
+
+      const container = document.getElementById('lists-container');
+      container.innerHTML = '';
+      state.lists.forEach((list) => {
+        const pendingCount = state.tasks.filter((t) => t.listId === list.id && !t.done).length;
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `list-item ${!viewingStarred && state.activeListId === list.id ? 'active' : ''}`;
+        btn.innerHTML = `
+          <span class="list-dot" style="background:${escapeHtml(list.color)}"></span>
+          <span class="list-name">${escapeHtml(list.name)}</span>
+          <span class="list-count">${pendingCount}</span>
+        `;
+        btn.addEventListener('click', () => {
+          viewingStarred = false;
+          state.activeListId = list.id;
+          selectedTaskId = null;
+          saveState();
+          document.getElementById('sidebar').classList.remove('open');
+          render();
+        });
+        container.appendChild(btn);
+      });
+    }
+
+    function createTaskElement(task) {
+      const card = document.createElement('div');
+      card.className = `task-card ${task.done ? 'done' : ''} ${selectedTaskId === task.id ? 'selected' : ''}`;
+
+      const subDone = (task.subtasks || []).filter((s) => s.done).length;
+      const subTotal = (task.subtasks || []).length;
+      const pClass = (task.priority || 'P1').toLowerCase();
+
+      card.innerHTML = `
+        <button type="button" class="check-circle ${task.done ? 'checked' : ''}" title="${task.done ? 'Marcar pendiente' : 'Completar'}">
+          ${task.done ? '✓' : ''}
+        </button>
+        <div class="task-body">
+          <div class="task-title">${escapeHtml(task.title)}</div>
+          ${task.notes ? `<div class="task-notes">${escapeHtml(task.notes)}</div>` : ''}
+          <div class="task-tags">
+            <span class="tag ${pClass}">${escapeHtml(task.priority || 'P1')}</span>
+            ${task.files ? `<span class="tag">📄 ${escapeHtml(task.files)}</span>` : ''}
+            ${subTotal > 0 ? `<span class="tag">☑ ${subDone}/${subTotal}</span>` : ''}
+            ${task.due ? `<span class="tag">📅 ${escapeHtml(task.due)}</span>` : ''}
+          </div>
+        </div>
+        <div class="task-actions">
+          <button type="button" class="star-btn ${task.starred ? 'starred' : ''}" title="Destacar">
+            ${task.starred ? '★' : '☆'}
+          </button>
+        </div>
+      `;
+
+      card.querySelector('.check-circle').addEventListener('click', (e) => {
+        e.stopPropagation();
+        task.done = !task.done;
+        saveState();
+        render();
+      });
+
+      card.querySelector('.star-btn').addEventListener('click', (e) => {
+        e.stopPropagation();
+        task.starred = !task.starred;
+        saveState();
+        render();
+      });
+
+      card.querySelector('.task-body').addEventListener('click', () => {
+        selectedTaskId = task.id;
+        render();
+      });
+
+      return card;
+    }
+
+    function renderTasks() {
+      const list = getActiveList();
+      const titleEl = document.getElementById('active-list-title');
+      titleEl.textContent = viewingStarred ? '⭐ Tareas destacadas' : (list ? list.name : 'Sin lista');
+
+      const scopedAll = state.tasks.filter((t) => viewingStarred ? t.starred : t.listId === state.activeListId);
+      const totalPending = scopedAll.filter((t) => !t.done).length;
+      const totalDone = scopedAll.filter((t) => t.done).length;
+      document.getElementById('active-list-subtitle').textContent = `${totalPending} pendiente${totalPending === 1 ? '' : 's'} · ${totalDone} completada${totalDone === 1 ? '' : 's'}`;
+
+      const filtered = getFilteredTasks();
+      const pending = filtered.filter((t) => !t.done);
+      const completed = filtered.filter((t) => t.done);
+
+      const pendingEl = document.getElementById('pending-tasks');
+      pendingEl.innerHTML = '';
+      if (activeFilter !== 'done') {
+        if (pending.length === 0) {
+          pendingEl.innerHTML = `
+            <div class="empty-state">
+              <strong>Todo limpio por aquí</strong>
+              Agrega una nueva tarea arriba para que Cline la ejecute en el próximo loop.
+            </div>
+          `;
+        } else {
+          pending.forEach((t) => pendingEl.appendChild(createTaskElement(t)));
+        }
+      }
+
+      const toggleBtn = document.getElementById('btn-toggle-completed');
+      const completedEl = document.getElementById('completed-tasks');
+      completedEl.innerHTML = '';
+      if (completed.length > 0 && activeFilter !== 'pending') {
+        toggleBtn.style.display = 'flex';
+        document.getElementById('completed-label').textContent = `Completadas (${completed.length})`;
+        document.getElementById('completed-arrow').textContent = showCompleted ? '▾' : '▸';
+        if (showCompleted || activeFilter === 'done') {
+          completed.forEach((t) => completedEl.appendChild(createTaskElement(t)));
+        }
+      } else {
+        toggleBtn.style.display = 'none';
+      }
+    }
+
+    function renderDrawer() {
+      const drawer = document.getElementById('detail-drawer');
+      const task = state.tasks.find((t) => t.id === selectedTaskId);
+      if (!task) {
+        drawer.classList.add('hidden');
+        return;
+      }
+      drawer.classList.remove('hidden');
+      document.getElementById('detail-title').value = task.title || '';
+      document.getElementById('detail-priority').value = task.priority || 'P1';
+      document.getElementById('detail-due').value = task.due || '';
+      document.getElementById('detail-files').value = task.files || '';
+      document.getElementById('detail-notes').value = task.notes || '';
+
+      const subWrap = document.getElementById('detail-subtasks');
+      subWrap.innerHTML = '';
+      (task.subtasks || []).forEach((s) => {
+        const row = document.createElement('div');
+        row.className = `subtask-row ${s.done ? 'done' : ''}`;
+        row.innerHTML = `
+          <button type="button" class="check-circle ${s.done ? 'checked' : ''}" style="width:16px;height:16px;font-size:10px;margin:0;">${s.done ? '✓' : ''}</button>
+          <span>${escapeHtml(s.text)}</span>
+          <button type="button" style="border:none;background:transparent;color:var(--subtle);font-size:12px;">✕</button>
+        `;
+        row.children[0].addEventListener('click', () => {
+          s.done = !s.done;
+          saveState();
+          render();
+        });
+        row.children[2].addEventListener('click', () => {
+          task.subtasks = task.subtasks.filter((x) => x.id !== s.id);
+          saveState();
+          render();
+        });
+        subWrap.appendChild(row);
+      });
+    }
+
+    function buildClineLoopMarkdown() {
+      const list = getActiveList();
+      const title = viewingStarred ? 'Tareas Destacadas' : (list ? list.name : 'RONDA');
+      const pending = getFilteredTasks().filter((t) => !t.done);
+      const lines = [
+        `# TASK LOOP — ${title}`,
+        ``,
+        `Sigue estrictamente las reglas de \`AGENTS.md\`. Ejecuta en orden (T0 → T${Math.max(0, pending.length - 1)}), no avances si falla un check y entrega una tabla final de resultados (✅/⚠️/🔴).`,
+        ``,
+      ];
+
+      if (pending.length === 0) {
+        lines.push(`_(No hay tareas pendientes en esta vista.)_`);
+      } else {
+        pending.forEach((t, idx) => {
+          lines.push(`## T${idx} — [${t.priority || 'P1'}] ${t.title}`);
+          if (t.files) lines.push(`- **Archivos:** \`${t.files}\``);
+          if (t.due) lines.push(`- **Fecha objetivo:** ${t.due}`);
+          if (t.notes) lines.push(`- **Detalle / Criterio:** ${t.notes}`);
+          if (Array.isArray(t.subtasks) && t.subtasks.length > 0) {
+            t.subtasks.forEach((s) => {
+              lines.push(`  - [${s.done ? 'x' : ' '}] ${s.text}`);
+            });
+          }
+          lines.push(``);
+        });
+      }
+
+      lines.push(`## Verificación Final`);
+      lines.push(`- \`npx tsc --noEmit\` (0 errores si hubo cambios en TypeScript).`);
+      lines.push(`- \`graphify update .\` tras modificar archivos de código.`);
+      return lines.join('\n');
+    }
+
+    function render() {
+      renderSidebar();
+      renderTasks();
+      renderDrawer();
+    }
+
+    // Events
+    document.getElementById('btn-mobile-menu').addEventListener('click', () => {
+      document.getElementById('sidebar').classList.toggle('open');
+    });
+
+    document.getElementById('btn-view-starred').addEventListener('click', () => {
+      viewingStarred = true;
+      selectedTaskId = null;
+      document.getElementById('sidebar').classList.remove('open');
+      render();
+    });
+
+    document.querySelectorAll('.chip').forEach((chip) => {
+      chip.addEventListener('click', () => {
+        document.querySelectorAll('.chip').forEach((c) => c.classList.remove('active'));
+        chip.classList.add('active');
+        activeFilter = chip.dataset.filter;
+        renderTasks();
+      });
+    });
+
+    document.getElementById('search-input').addEventListener('input', (e) => {
+      searchQuery = e.target.value;
+      renderTasks();
+    });
+
+    document.getElementById('quick-add-form').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const input = document.getElementById('quick-add-input');
+      const title = input.value.trim();
+      if (!title) return;
+      const listId = viewingStarred ? (state.lists[0]?.id || 'list-backlog') : state.activeListId;
+      state.tasks.unshift({
+        id: uid('task'),
+        listId,
+        title,
+        notes: '',
+        files: '',
+        priority: document.getElementById('quick-add-priority').value,
+        starred: viewingStarred,
+        done: false,
+        due: '',
+        subtasks: [],
+        createdAt: new Date().toISOString(),
+      });
+      input.value = '';
+      saveState();
+      render();
+      showToast('Tarea agregada.');
+    });
+
+    document.getElementById('btn-toggle-completed').addEventListener('click', () => {
+      showCompleted = !showCompleted;
+      renderTasks();
+    });
+
+    document.getElementById('btn-close-drawer').addEventListener('click', () => {
+      selectedTaskId = null;
+      renderDrawer();
+      renderTasks();
+    });
+
+    document.getElementById('btn-save-task').addEventListener('click', () => {
+      const task = state.tasks.find((t) => t.id === selectedTaskId);
+      if (!task) return;
+      task.title = document.getElementById('detail-title').value.trim() || task.title;
+      task.priority = document.getElementById('detail-priority').value;
+      task.due = document.getElementById('detail-due').value;
+      task.files = document.getElementById('detail-files').value.trim();
+      task.notes = document.getElementById('detail-notes').value.trim();
+      saveState();
+      render();
+      showToast('Tarea guardada.');
+    });
+
+    document.getElementById('btn-delete-task').addEventListener('click', () => {
+      if (!selectedTaskId) return;
+      state.tasks = state.tasks.filter((t) => t.id !== selectedTaskId);
+      selectedTaskId = null;
+      saveState();
+      render();
+      showToast('Tarea eliminada.');
+    });
+
+    document.getElementById('add-subtask-form').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const task = state.tasks.find((t) => t.id === selectedTaskId);
+      const input = document.getElementById('add-subtask-input');
+      const text = input.value.trim();
+      if (!task || !text) return;
+      task.subtasks = task.subtasks || [];
+      task.subtasks.push({ id: uid('sub'), text, done: false });
+      input.value = '';
+      saveState();
+      renderDrawer();
+      renderTasks();
+    });
+
+    // Loop modal
+    function openLoopModal() {
+      document.getElementById('loop-preview').textContent = buildClineLoopMarkdown();
+      document.getElementById('loop-modal').classList.remove('hidden');
+    }
+    document.getElementById('btn-open-loop').addEventListener('click', openLoopModal);
+    document.getElementById('btn-close-loop').addEventListener('click', () => {
+      document.getElementById('loop-modal').classList.add('hidden');
+    });
+    document.getElementById('btn-copy-loop').addEventListener('click', async () => {
+      await navigator.clipboard.writeText(buildClineLoopMarkdown());
+      showToast('Loop copiado para pegar en Cline.');
+    });
+    document.getElementById('btn-copy-loop-quick').addEventListener('click', async () => {
+      await navigator.clipboard.writeText(buildClineLoopMarkdown());
+      showToast('Loop copiado para pegar en Cline.');
+    });
+    document.getElementById('btn-download-loop').addEventListener('click', () => {
+      const list = getActiveList();
+      const slug = (viewingStarred ? 'DESTACADAS' : (list?.name || 'TAREAS'))
+        .toUpperCase()
+        .replace(/[^A-Z0-9]+/g, '_');
+      const blob = new Blob([buildClineLoopMarkdown()], { type: 'text/markdown' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `CLINE_LOOP_${slug}.md`;
+      a.click();
+      URL.revokeObjectURL(a.href);
+      showToast(`Descargado CLINE_LOOP_${slug}.md`);
+    });
+
+    // New List modal
+    document.getElementById('btn-new-list').addEventListener('click', () => {
+      document.getElementById('new-list-name').value = '';
+      document.getElementById('list-modal').classList.remove('hidden');
+      setTimeout(() => document.getElementById('new-list-name').focus(), 40);
+    });
+    const closeListModal = () => document.getElementById('list-modal').classList.add('hidden');
+    document.getElementById('btn-close-list-modal').addEventListener('click', closeListModal);
+    document.getElementById('btn-cancel-list-modal').addEventListener('click', closeListModal);
+    document.getElementById('new-list-form').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const name = document.getElementById('new-list-name').value.trim();
+      if (!name) return;
+      const newList = {
+        id: uid('list'),
+        name,
+        color: document.getElementById('new-list-color').value,
+      };
+      state.lists.push(newList);
+      state.activeListId = newList.id;
+      viewingStarred = false;
+      saveState();
+      closeListModal();
+      render();
+      showToast(`Lista "${name}" creada.`);
+    });
+
+    document.getElementById('btn-delete-list').addEventListener('click', () => {
+      if (state.lists.length <= 1) {
+        showToast('Debe existir al menos una lista.');
+        return;
+      }
+      const current = getActiveList();
+      if (!current || !window.confirm(`¿Eliminar la lista "${current.name}" y todas sus tareas?`)) return;
+      state.lists = state.lists.filter((l) => l.id !== current.id);
+      state.tasks = state.tasks.filter((t) => t.listId !== current.id);
+      state.activeListId = state.lists[0].id;
+      selectedTaskId = null;
+      saveState();
+      render();
+      showToast('Lista eliminada.');
+    });
+
+    // Export / Import JSON
+    document.getElementById('btn-export-json').addEventListener('click', () => {
+      const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `ronda-cline-tasks-${new Date().toISOString().slice(0, 10)}.json`;
+      a.click();
+      URL.revokeObjectURL(a.href);
+      showToast('Respaldo JSON exportado.');
+    });
+
+    document.getElementById('input-import-json').addEventListener('change', (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          const parsed = JSON.parse(String(reader.result || ''));
+          if (!Array.isArray(parsed.lists) || !Array.isArray(parsed.tasks)) {
+            throw new Error('Formato inválido');
+          }
+          state = parsed;
+          selectedTaskId = null;
+          saveState();
+          render();
+          showToast('Respaldo importado.');
+        } catch {
+          showToast('No se pudo importar el JSON.');
+        }
+      };
+      reader.readAsText(file);
+      e.target.value = '';
+    });
+
+    // Close modals with Escape or backdrop click
+    document.querySelectorAll('.modal-backdrop').forEach((backdrop) => {
+      backdrop.addEventListener('mousedown', (e) => {
+        if (e.target === backdrop) backdrop.classList.add('hidden');
+      });
+    });
+    window.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        document.getElementById('loop-modal').classList.add('hidden');
+        document.getElementById('list-modal').classList.add('hidden');
+      }
+    });
+
+    render();
+  </script>
+</body>
+</html>

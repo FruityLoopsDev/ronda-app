@@ -150,6 +150,17 @@ export function ComposerModal({
     [html, variables]
   );
 
+  useEffect(() => {
+    if (!isOpen) return undefined;
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape' && !queue.isRunning) {
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen, queue.isRunning, onClose]);
+
   if (!isOpen) return null;
 
   const commitRecipientTokens = (rawText) => {
@@ -412,17 +423,6 @@ export function ComposerModal({
       onNotify?.(err.message || 'No se pudo iniciar el envío.', 'error');
     }
   };
-
-  useEffect(() => {
-    if (!isOpen) return undefined;
-    const handleKeyDown = (e) => {
-      if (e.key === 'Escape' && !queue.isRunning) {
-        onClose();
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, queue.isRunning, onClose]);
 
   const queueDone = queue.items.filter(
     (i) => i.status === 'success' || i.status === 'failed'

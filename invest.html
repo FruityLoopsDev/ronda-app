@@ -2773,9 +2773,35 @@ function updateSim() {
 if(document.getElementById('sim-ticket')) updateSim();
 
 /* ---- soft commitment form ---- */
+function persistInvestorLead(payload) {
+  try {
+    const isLocal = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
+    const firebaseUrl = isLocal ? 'http://127.0.0.1:8081' : 'https://firestore.googleapis.com';
+    const fields = {
+      type: { stringValue: String(payload.type || 'contact') },
+      name: { stringValue: String(payload.name || '').trim() },
+      source: { stringValue: 'invest.html' },
+      createdAt: { stringValue: new Date().toISOString() },
+    };
+    if (payload.email) fields.email = { stringValue: String(payload.email).trim() };
+    if (payload.amount) fields.amount = { stringValue: String(payload.amount).trim() };
+    if (payload.topic) fields.topic = { stringValue: String(payload.topic).trim() };
+    if (payload.ref) fields.ref = { stringValue: String(payload.ref).trim() };
+    fetch(`${firebaseUrl}/v1/projects/ronda-uno/databases/(default)/documents/investor_leads`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ fields }),
+    }).then((r) => {
+      if (!r.ok) console.warn('[RONDA] investor_lead no persistido, status', r.status);
+    }).catch((err) => console.warn('[RONDA] investor_lead no persistido', err));
+  } catch (err) {
+    console.warn('[RONDA] investor_lead no persistido', err);
+  }
+}
+
 function sendCommit() {
-  const name = document.getElementById('commit-name').value;
-  const amount = document.getElementById('commit-ticket').value;
+  const name = document.getElementById('commit-name').value.trim();
+  const amount = document.getElementById('commit-ticket').value.trim();
   
   if (!name || !amount) {
     if (window.RondaDialog) {
@@ -2786,11 +2812,13 @@ function sendCommit() {
     return;
   }
   
-  const refTag = RondaTracker.getParams().ref !== 'direct' ? ` [Ref: ${RondaTracker.getParams().ref}]` : '';
+  const ref = RondaTracker.getParams().ref || 'direct';
+  const refTag = ref !== 'direct' ? ` [Ref: ${ref}]` : '';
   RondaTracker.track('investor_commit_click', {
     name: name,
     amount: amount
   });
+  persistInvestorLead({ type: 'commit', name, amount, ref });
 
   const msg = `Hola, mi nombre/fondo es ${name} y me interesa participar en la micro-ronda FFF de RONDA con un ticket estimado de ${amount}. Quiero conversar los detalles.${refTag}`;
   const whatsappUrl = `https://wa.me/573026543854?text=${encodeURIComponent(msg)}`;
@@ -2799,9 +2827,9 @@ function sendCommit() {
 }
 
 function sendContact() {
-  const name = document.getElementById('contact-name').value;
-  const email = document.getElementById('contact-email').value;
-  const topic = document.getElementById('contact-topic').value;
+  const name = document.getElementById('contact-name').value.trim();
+  const email = document.getElementById('contact-email').value.trim();
+  const topic = document.getElementById('contact-topic').value.trim();
 
   if (!name || !topic) {
     if (window.RondaDialog) {
@@ -2812,12 +2840,14 @@ function sendContact() {
     return;
   }
 
-  const refTag = RondaTracker.getParams().ref !== 'direct' ? ` [Ref: ${RondaTracker.getParams().ref}]` : '';
+  const ref = RondaTracker.getParams().ref || 'direct';
+  const refTag = ref !== 'direct' ? ` [Ref: ${ref}]` : '';
   RondaTracker.track('investor_contact_click', {
     name: name,
     email: email,
     topic: topic
   });
+  persistInvestorLead({ type: 'contact', name, email, topic, ref });
 
   const msg = `Hola, soy ${name}. Me interesa contactarlos sobre: ${topic}. ${email ? 'Mi correo es '+email : ''}${refTag}`;
   const whatsappUrl = `https://wa.me/573026543854?text=${encodeURIComponent(msg)}`;

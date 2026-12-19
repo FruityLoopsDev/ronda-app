@@ -37,27 +37,25 @@ export const ROLE_LABELS = {
 function detectEmulatorMode() {
   if (typeof window === 'undefined') return false;
   const params = new URLSearchParams(window.location.search);
-  const rawParam = params.get('emulator');
+  const rawParam = (params.get('emulator') || '').trim().toLowerCase();
 
-  if (rawParam === 'false') {
+  if (rawParam === 'false' || rawParam === '0') {
     sessionStorage.setItem('ronda_use_emulator', 'false');
     return false;
   }
-  if (rawParam === 'true') {
+  if (rawParam.startsWith('t') || rawParam === '1') {
     sessionStorage.setItem('ronda_use_emulator', 'true');
     return true;
   }
 
+  const host = window.location.hostname;
+  const isLocal = host === 'localhost' || host === '127.0.0.1';
   const stored = sessionStorage.getItem('ronda_use_emulator');
   if (stored === 'true') return true;
   if (stored === 'false') return false;
 
   const envFlag = import.meta.env?.VITE_USE_FIREBASE_EMULATOR === 'true';
-  if (envFlag) return true;
-
-  // En desarrollo local (localhost / 127.0.0.1), usar el Emulador Local por defecto
-  const host = window.location.hostname;
-  return host === 'localhost' || host === '127.0.0.1';
+  return Boolean(envFlag || isLocal);
 }
 
 export function setEmulatorMode(enabled) {

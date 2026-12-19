@@ -25,6 +25,7 @@ interface AcquisitionMetrics {
 export class AcquisitionPanel implements SuperAdminPanel {
   private stage: HTMLElement | null = null;
   private unsub: Unsubscribe | null = null;
+  private recentLeads: any[] = [];
   private metrics: AcquisitionMetrics = {
     leadsTotales: 0,
     leadsPorFuente: {},
@@ -60,13 +61,16 @@ export class AcquisitionPanel implements SuperAdminPanel {
   private async loadMetrics(): Promise<void> {
     try {
       const leadsSnap = await DB.getLeadsForAcquisition();
-      const leads = leadsSnap.docs.map((d: any) => d.data());
+      const leads = leadsSnap.docs.map((d: any) => ({ id: d.id, ...(d.data() as any) }));
+      this.recentLeads = [...leads]
+        .sort((a: any, b: any) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')))
+        .slice(0, 50);
 
       this.metrics.leadsTotales = leads.length;
 
       const porFuente: Record<string, number> = {};
       leads.forEach((lead: any) => {
-        const source = lead.utm_source || 'desconocida';
+        const source = lead.utm_source || lead.utmSource || lead.source || 'desconocida';
         porFuente[source] = (porFuente[source] || 0) + 1;
       });
       this.metrics.leadsPorFuente = porFuente;
@@ -177,7 +181,41 @@ export class AcquisitionPanel implements SuperAdminPanel {
           <div style="font-size:28px; font-weight:700; color:var(--humo); font-family:var(--font-display);" id="acq-tasa-asistencia">0%</div>
         </div>
       </div>
-`;
+
+      <section class="sa-panel-card" style="grid-column: 1 / -1; padding:18px 20px; margin-bottom:20px;">
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:12px;">
+          <h4 style="font-family:var(--font-display); font-size:16px; color:var(--papel); margin:0;">Leads por Fuente</h4>
+          <a href="/crm" style="font-size:11px; font-family:var(--font-mono); color:var(--luz); text-decoration:none;">Abrir CRM Comercial →</a>
+        </div>
+        <div id="acq-leads-fuente" style="display:flex; flex-wrap:wrap; gap:14px; font-size:12px;"></div>
+      </section>
+
+      <section class="sa-panel-card" style="grid-column: 1 / -1; padding:0; overflow:hidden;">
+        <div style="padding:16px 20px; border-bottom:1px solid var(--linea); display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap;">
+          <div>
+            <h4 style="font-family:var(--font-display); font-size:16px; color:var(--papel); margin:0;">Leads B2B Recientes (Bares y Gastrobares)</h4>
+            <span id="acq-b2b-count" style="font-size:11px; color:var(--humo); font-family:var(--font-mono);">Cargando postulaciones…</span>
+          </div>
+        </div>
+        <div style="overflow-x:auto;">
+          <table style="width:100%; border-collapse:collapse; text-align:left;">
+            <thead>
+              <tr style="border-bottom:1px solid var(--linea); background:rgba(243,237,226,0.02);">
+                <th style="padding:11px 16px; font-size:10.5px; font-family:var(--font-mono); color:var(--humo);">ESTABLECIMIENTO</th>
+                <th style="padding:11px 16px; font-size:10.5px; font-family:var(--font-mono); color:var(--humo);">ZONA</th>
+                <th style="padding:11px 16px; font-size:10.5px; font-family:var(--font-mono); color:var(--humo);">WHATSAPP</th>
+                <th style="padding:11px 16px; font-size:10.5px; font-family:var(--font-mono); color:var(--humo);">FUENTE</th>
+                <th style="padding:11px 16px; font-size:10.5px; font-family:var(--font-mono); color:var(--humo);">ESTADO</th>
+                <th style="padding:11px 16px; font-size:10.5px; font-family:var(--font-mono); color:var(--humo);">NOTAS & FECHA</th>
+              </tr>
+            </thead>
+            <tbody id="acq-b2b-tbody">
+              <tr><td colspan="6" style="padding:20px; color:var(--humo); font-size:12px;">Cargando leads B2B…</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+</div>`;
   }
 
   private errorState(): string {
@@ -238,8 +276,39 @@ export class AcquisitionPanel implements SuperAdminPanel {
     const elFuente = this.stage.querySelector('#acq-leads-fuente');
     if (elFuente) {
       elFuente.innerHTML = Object.entries(this.metrics.leadsPorFuente)
-        .map(([fuente, count]) => `<div style="margin-bottom:6px;"><span style="color:var(--humo);">${escapeHtml(fuente)}:</span> <b style="color:var(--papel);">${count}</b></div>`)
+        .map(([fuente, count]) => `<div style="padding:6px 12px; border:1px solid var(--linea); border-radius:999px;"><span style="color:var(--humo);">${escapeHtml(fuente)}:</span> <b style="color:var(--papel);">${count}</b></div>`)
         .join('') || '<div style="color:#9ca3af;">Sin datos</div>';
+    }
+
+    const elB2bCount = this.stage.querySelector('#acq-b2b-count');
+    if (elB2bCount) {
+      elB2bCount.textContent = `${this.recentLeads.length} registro(s) recientes en colección leads`;
+    }
+
+    const elB2bTbody = this.stage.querySelector('#acq-b2b-tbody');
+    if (elB2bTbody) {
+      if (this.recentLeads.length === 0) {
+        elB2bTbody.innerHTML = '<tr><td colspan="6" style="padding:20px; color:var(--humo); font-size:12px;">No hay leads B2B registrados aún.</td></tr>';
+      } else {
+        elB2bTbody.innerHTML = this.recentLeads.map((l: any) => {
+          const digits = String(l.phone || '').replace(/\D/g, '');
+          const waPhone = digits.startsWith('57') ? digits : (digits.length === 10 && digits.startsWith('3') ? `57${digits}` : digits);
+          const phoneHtml = waPhone
+            ? `<a href="https://wa.me/${escapeHtml(waPhone)}" target="_blank" rel="noopener" style="color:#79D3AC; text-decoration:none;">${escapeHtml(String(l.phone || ''))}</a>`
+            : '<span style="color:var(--humo);">—</span>';
+          const dateStr = l.createdAt ? new Date(l.createdAt).toLocaleString('es-CO', { dateStyle: 'short', timeStyle: 'short' }) : '—';
+          return `
+            <tr style="border-bottom:1px solid rgba(243,237,226,0.06);">
+              <td style="padding:12px 16px; font-size:12.5px; font-weight:600; color:var(--papel);">${escapeHtml(String(l.name || 'Sin nombre'))}</td>
+              <td style="padding:12px 16px; font-size:12px; color:var(--papel);">${escapeHtml(String(l.zone || '—'))}</td>
+              <td style="padding:12px 16px; font-size:12px; font-family:var(--font-mono);">${phoneHtml}</td>
+              <td style="padding:12px 16px; font-size:11.5px; color:var(--humo);">${escapeHtml(String(l.source || l.utmSource || l.utm_source || '—'))}</td>
+              <td style="padding:12px 16px; font-size:11px; font-family:var(--font-mono); color:var(--luz);">${escapeHtml(String(l.status || 'lead'))}</td>
+              <td style="padding:12px 16px; font-size:11.5px; color:var(--humo);">${escapeHtml(String(l.notes || '—'))}<div style="font-size:10px; font-family:var(--font-mono); opacity:0.75; margin-top:2px;">${escapeHtml(dateStr)}</div></td>
+            </tr>
+          `;
+        }).join('');
+      }
     }
   }
 }

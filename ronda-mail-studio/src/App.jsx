@@ -15,6 +15,7 @@ import {
   subscribeInboxEmails,
   setInboxEmailRead,
   deleteInboxEmail,
+  deleteInboxEmails,
   createSimulatedInboxEmail,
 } from './services/inboxService';
 import { LoginView } from './components/LoginView';
@@ -95,6 +96,8 @@ function MailStudioWorkspace({ currentUser, onSignOut }) {
   const [composerInitial, setComposerInitial] = useState(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [confirmClearSent, setConfirmClearSent] = useState(false);
+  const [checkedSentIds, setCheckedSentIds] = useState([]);
+  const [confirmBulkDeleteSent, setConfirmBulkDeleteSent] = useState(false);
   const [toast, setToast] = useState(null);
 
   const notify = useCallback((message, type = 'info') => {
@@ -127,6 +130,24 @@ function MailStudioWorkspace({ currentUser, onSignOut }) {
       );
     });
   }, [store.drafts, searchQuery]);
+
+  const visibleSentIds = useMemo(() => filteredSent.map((m) => m.id), [filteredSent]);
+  const activeCheckedSentIds = useMemo(
+    () => checkedSentIds.filter((id) => visibleSentIds.includes(id)),
+    [checkedSentIds, visibleSentIds]
+  );
+  const allVisibleSentChecked =
+    visibleSentIds.length > 0 && activeCheckedSentIds.length === visibleSentIds.length;
+
+  const toggleCheckSent = (id) => {
+    setCheckedSentIds((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
+    );
+  };
+
+  const toggleCheckAllSent = () => {
+    setCheckedSentIds(allVisibleSentChecked ? [] : visibleSentIds);
+  };
 
   const selectedMail = useMemo(() => {
     if (!filteredSent.length) return null;
@@ -258,6 +279,15 @@ function MailStudioWorkspace({ currentUser, onSignOut }) {
                     notify(err?.message || 'Error eliminando correo.', 'error')
                   );
               }}
+              onBulkDelete={(ids) => {
+                deleteInboxEmails(ids)
+                  .then(() =>
+                    notify(`${ids.length} correo(s) recibido(s) eliminados.`, 'info')
+                  )
+                  .catch((err) =>
+                    notify(err?.message || 'Error eliminando correos.', 'error')
+                  );
+              }}
               onReply={handleReplyInbox}
               onSimulateIncoming={() => {
                 createSimulatedInboxEmail()
@@ -273,16 +303,64 @@ function MailStudioWorkspace({ currentUser, onSignOut }) {
             <>
               {/* Zone 2: Sent Mail List */}
               <section className="w-full md:w-[340px] lg:w-[380px] shrink-0 bg-[#141414] border-r border-[#262626] flex flex-col min-h-0">
-                <div className="px-4 py-2.5 border-b border-[#262626] flex items-center justify-between text-xs text-neutral-400">
-                  <span>Enviados ({filteredSent.length})</span>
-                  {store.sent.length > 0 && (
-                    <button
-                      type="button"
-                      onClick={() => setConfirmClearSent(true)}
-                      className="text-[11px] text-neutral-500 hover:text-red-400 cursor-pointer"
-                    >
-                      Limpiar historial
-                    </button>
+                <div className="px-4 py-2.5 border-b border-[#262626] flex items-center justify-between gap-2 text-xs text-neutral-400">
+                  {activeCheckedSentIds.length > 0 ? (
+                    <div className="flex items-center justify-between gap-2 w-full">
+                      <div className="flex items-center gap-2">
+                        <input
+                          type="checkbox"
+                          checked={allVisibleSentChecked}
+                          onChange={toggleCheckAllSent}
+                          aria-label="Seleccionar todos los correos enviados"
+                          className="w-3.5 h-3.5 accent-[#D4AF37] cursor-pointer"
+                        />
+                        <span className="text-neutral-200 font-medium">
+                          {activeCheckedSentIds.length} seleccionado{activeCheckedSentIds.length > 1 ? 's' : ''}
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setConfirmBulkDeleteSent(true)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-red-500/15 border border-red-500/40 text-red-300 hover:bg-red-500/25 text-[11px] font-semibold cursor-pointer"
+                        >
+                          <Trash2 className="w-3 h-3" />
+                          <span>Eliminar ({activeCheckedSentIds.length})</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setCheckedSentIds([])}
+                          className="text-[11px] text-neutral-400 hover:text-white cursor-pointer"
+                        >
+                          Cancelar
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <>
+                      <div className="flex items-center gap-2">
+                        {filteredSent.length > 0 && (
+                          <input
+                            type="checkbox"
+                            checked={allVisibleSentChecked}
+                            onChange={toggleCheckAllSent}
+                            title="Seleccionar todos"
+                            aria-label="Seleccionar todos los correos enviados"
+                            className="w-3.5 h-3.5 accent-[#D4AF37] cursor-pointer"
+                          />
+                        )}
+                        <span>Enviados ({filteredSent.length})</span>
+                      </div>
+                      {store.sent.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => setConfirmClearSent(true)}
+                          className="text-[11px] text-neutral-500 hover:text-red-400 cursor-pointer"
+                        >
+                          Limpiar historial
+                        </button>
+                      )}
+                    </>
                   )}
                 </div>
 
@@ -317,6 +395,14 @@ function MailStudioWorkspace({ currentUser, onSignOut }) {
                         >
                           <div className="flex items-center justify-between gap-2 mb-1">
                             <div className="flex items-center gap-1.5 min-w-0">
+                              <input
+                                type="checkbox"
+                                checked={activeCheckedSentIds.includes(item.id)}
+                                onClick={(e) => e.stopPropagation()}
+                                onChange={() => toggleCheckSent(item.id)}
+                                aria-label={`Seleccionar correo ${item.subject || item.to}`}
+                                className="w-3.5 h-3.5 mr-0.5 accent-[#D4AF37] shrink-0 cursor-pointer"
+                              />
                               {item.status === 'success' ? (
                                 <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
                               ) : (
@@ -607,7 +693,27 @@ function MailStudioWorkspace({ currentUser, onSignOut }) {
           setConfirmClearSent(false);
           store.clearSentHistory();
           setSelectedSentId(null);
+          setCheckedSentIds([]);
           notify('Historial local vaciado.', 'info');
+        }}
+      />
+
+      {/* Confirm Bulk Delete Sent Modal */}
+      <ConfirmModal
+        isOpen={confirmBulkDeleteSent}
+        title={`Eliminar ${activeCheckedSentIds.length} correo(s) enviado(s)`}
+        message={`Se eliminarán ${activeCheckedSentIds.length} correos seleccionados del historial local de enviados.`}
+        confirmLabel={`Eliminar (${activeCheckedSentIds.length})`}
+        onCancel={() => setConfirmBulkDeleteSent(false)}
+        onConfirm={() => {
+          const targets = [...activeCheckedSentIds];
+          setConfirmBulkDeleteSent(false);
+          setCheckedSentIds([]);
+          store.deleteSentRecords(targets);
+          if (selectedSentId && targets.includes(selectedSentId)) {
+            setSelectedSentId(null);
+          }
+          notify(`${targets.length} correo(s) eliminados del historial.`, 'info');
         }}
       />
 

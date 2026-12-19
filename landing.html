@@ -2256,7 +2256,7 @@
       }
     }
 
-    function submitB2BForm() {
+    async function submitB2BForm() {
       const venue = document.getElementById('b2b-venue-name').value.trim();
       const zone = document.getElementById('b2b-venue-zone').value.trim();
       const contact = document.getElementById('b2b-contact-name').value.trim();
@@ -2279,7 +2279,36 @@
         return;
       }
 
-      const msg = encodeURIComponent(`Hola RONDA, soy ${contact} del local ${venue} en ${zone}. Quiero recibir información para llenar mi bar en días valle.`);
+      const isLocal = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
+      const firebaseUrl = isLocal ? 'http://127.0.0.1:8081' : 'https://firestore.googleapis.com';
+      const nowIso = new Date().toISOString();
+
+      try {
+        const res = await fetch(`${firebaseUrl}/v1/projects/ronda-uno/databases/(default)/documents/leads`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            fields: {
+              id: { stringValue: 'lead_' + Date.now() },
+              name: { stringValue: venue },
+              zone: { stringValue: zone },
+              phone: { stringValue: phone },
+              status: { stringValue: 'lead' },
+              source: { stringValue: 'Landing B2B' },
+              notes: { stringValue: `Contacto: ${contact} · Origen: landing.html (#b2b)` },
+              consentAcceptedAt: { stringValue: nowIso },
+              consentVersion: { stringValue: '2026-12-v2.4' },
+              createdAt: { stringValue: nowIso },
+              sales_uid: { stringValue: 'unassigned' }
+            }
+          })
+        });
+        if (!res.ok) console.warn('[RONDA] lead B2B no persistido, status', res.status);
+      } catch (err) {
+        console.warn('[RONDA] lead B2B no persistido', err);
+      }
+
+      const msg = encodeURIComponent(`Hola RONDA, soy ${contact} del local ${venue} en ${zone} (WhatsApp: ${phone}). Quiero recibir información para llenar mi bar en días valle.`);
       window.open(`https://wa.me/573026543854?text=${msg}`, '_blank');
     }
 
@@ -2616,9 +2645,15 @@
         consentAcceptedAt: { stringValue: now },
         consentVersion: { stringValue: '2026-12-v2.4' },
       };
-      ['utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term'].forEach((k) => {
-        const v = getUtm(k);
-        if (v) fields['utm' + k.charAt(0).toUpperCase() + k.slice(1)] = { stringValue: v };
+      [
+        ['utm_source', 'utmSource'],
+        ['utm_medium', 'utmMedium'],
+        ['utm_campaign', 'utmCampaign'],
+        ['utm_content', 'utmContent'],
+        ['utm_term', 'utmTerm'],
+      ].forEach(([param, field]) => {
+        const v = getUtm(param);
+        if (v) fields[field] = { stringValue: v };
       });
       if (referredBy) fields.referredBy = { stringValue: referredBy };
 

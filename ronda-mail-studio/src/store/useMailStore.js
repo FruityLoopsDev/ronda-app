@@ -262,6 +262,11 @@ export function useMailStore() {
     setSent((prev) => prev.filter((item) => item.id !== id));
   }, []);
 
+  const deleteSentRecords = useCallback((ids) => {
+    const idSet = new Set(ids);
+    setSent((prev) => prev.filter((item) => !idSet.has(item.id)));
+  }, []);
+
   const clearSentHistory = useCallback(() => {
     setSent([]);
   }, []);
@@ -647,6 +652,7 @@ export function useMailStore() {
     updateSettings,
     addSentRecord,
     deleteSentRecord,
+    deleteSentRecords,
     clearSentHistory,
     saveDraft,
     deleteDraft,

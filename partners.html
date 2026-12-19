@@ -2263,7 +2263,9 @@ footer.site-footer {
           sales_uid: { stringValue: 'unassigned' }
         }
       };
-      fetch('https://firestore.googleapis.com/v1/projects/ronda-uno/databases/(default)/documents/leads', {
+      const isLocal = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
+      const firebaseUrl = isLocal ? 'http://127.0.0.1:8081' : 'https://firestore.googleapis.com';
+      fetch(`${firebaseUrl}/v1/projects/ronda-uno/databases/(default)/documents/leads`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(leadPayload)

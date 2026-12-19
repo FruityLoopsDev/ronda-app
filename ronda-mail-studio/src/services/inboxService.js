@@ -7,6 +7,7 @@ import {
   doc,
   updateDoc,
   deleteDoc,
+  writeBatch,
   addDoc,
   Timestamp,
 } from 'firebase/firestore';
@@ -65,6 +66,16 @@ export async function setInboxEmailRead(id, read = true) {
 export async function deleteInboxEmail(id) {
   if (!id) return;
   await deleteDoc(doc(db, INBOX_COLLECTION, id));
+}
+
+export async function deleteInboxEmails(ids = []) {
+  const uniqueIds = [...new Set(ids.filter(Boolean))];
+  if (!uniqueIds.length) return;
+  const batch = writeBatch(db);
+  for (const id of uniqueIds) {
+    batch.delete(doc(db, INBOX_COLLECTION, id));
+  }
+  await batch.commit();
 }
 
 export async function createSimulatedInboxEmail({
