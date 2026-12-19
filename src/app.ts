@@ -275,8 +275,9 @@ function initApp() {
         </div>
       `;
       document.getElementById('btn-notifications')?.addEventListener('click', () => {
-        if ((window as any).Notifications) (window as any).Notifications.togglePanel();
+        notifications.togglePanel();
       });
+      notifications.refreshUI();
       document.getElementById('btn-open-profile')?.addEventListener('click', () => {
         if (Auth.currentUser) {
           Profile.setCurrentUser(Auth.currentUser);

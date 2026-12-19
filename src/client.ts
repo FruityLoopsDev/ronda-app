@@ -95,6 +95,8 @@ class ClientAppService {
   filterZone = 'all';
   filterStatus: 'all' | 'available' | 'waitlist' = 'all';
   searchQuery = '';
+  private activeResBannerTimer: number | null = null;
+  private activeResBannerHidden = false;
 
   getMyCurrentMatch(user: any = Auth.currentUser) {
     if (!this.currentEvent?.activeMatches || !user) return null;
@@ -127,6 +129,11 @@ class ClientAppService {
       this.stopTimer();
       this.stopCountdown();
       this.selectedEvent = null;
+      this.activeResBannerHidden = false;
+      if (this.activeResBannerTimer) {
+        clearTimeout(this.activeResBannerTimer);
+        this.activeResBannerTimer = null;
+      }
     });
 
     this.setupModalListeners();
@@ -672,6 +679,14 @@ document.getElementById('btn-chat-send')?.addEventListener('click', () => {
       this.renderOnboardingPassport(Auth.currentUser);
       this.renderDiscoveryFeed();
 
+      if (Auth.currentUser?.activeReservation && !Auth.currentUser?.postEventState) {
+        void notifications.syncEventReminders(
+          uid,
+          Auth.currentUser.activeReservation,
+          this.currentEvent?.startIso
+        );
+      }
+
       const clientView = document.getElementById('view-client');
       if (clientView?.classList.contains('on')) {
         this.renderClientView();
@@ -707,6 +722,9 @@ document.getElementById('btn-chat-send')?.addEventListener('click', () => {
       return;
     }
     const res = user.activeReservation;
+    if (res) {
+      void notifications.syncEventReminders(user.uid, res, this.currentEvent?.startIso);
+    }
     // Blindaje Día del Evento: sin check-in válido no se habilitan rondas en vivo ni votación.
     if (res && !this.hasValidCheckIn(res, user)) {
       this.renderCheckInPendingView(res);
@@ -888,10 +906,10 @@ document.getElementById('btn-chat-send')?.addEventListener('click', () => {
       `;
     }
 
-    if (hasActiveBooking) {
+    if (hasActiveBooking && !this.activeResBannerHidden) {
       const r = user!.activeReservation!;
       html += `
-        <div class="feed-status-card is-confirmed feed-status-card--compact">
+        <div id="feed-active-res-banner" class="feed-status-card is-confirmed feed-status-card--compact" style="transition: opacity 0.35s ease, transform 0.35s ease;">
           <div class="feed-status-header">
             <span class="kicker">🎟️ RESERVA CONFIRMADA</span>
             <b class="title">${escapeHtml(r.venueName)}</b>
@@ -902,6 +920,18 @@ document.getElementById('btn-chat-send')?.addEventListener('click', () => {
           </div>
         </div>
       `;
+      if (!this.activeResBannerTimer) {
+        this.activeResBannerTimer = window.setTimeout(() => {
+          this.activeResBannerHidden = true;
+          this.activeResBannerTimer = null;
+          const bannerEl = document.getElementById('feed-active-res-banner');
+          if (bannerEl) {
+            bannerEl.style.opacity = '0';
+            bannerEl.style.transform = 'translateY(-6px)';
+            setTimeout(() => bannerEl.remove(), 350);
+          }
+        }, 30000);
+      }
     }
 
     const countChip = document.getElementById('catalog-count-chip');
@@ -989,7 +1019,7 @@ document.getElementById('btn-chat-send')?.addEventListener('click', () => {
         </div>
         <div class="leyenda">
           <span>${escapeHtml(evt.registeredText)}</span>
-          <span>${escapeHtml(evt.neededText)}</span>
+          <span>${escapeHtml(hasActiveBooking ? 'Reserva activa' : evt.neededText)}</span>
         </div>
       ` : `
         <div style="background: rgba(243,237,226,.05); border-radius: 8px; padding: 6px 10px; margin-top: 8px; font-size: 11px; color: var(--humo); font-family: var(--font-mono); display: flex; justify-content: space-between;">
@@ -998,7 +1028,12 @@ document.getElementById('btn-chat-send')?.addEventListener('click', () => {
         </div>
       `;
 
-      const statusBadge = `<span class="chip ${isThisBooked ? 'verde' : evt.chipClass}">${isThisBooked ? '✓ Tu Reserva' : escapeHtml(evt.statusLabel)}</span>`;
+      const statusBadge = hasActiveBooking
+        ? `<span class="chip ${isThisBooked ? 'verde' : 'ambar'}">${isThisBooked ? '✓ Tu Reserva' : 'Reservado'}</span>`
+        : `<span class="chip ${evt.chipClass}">${escapeHtml(evt.statusLabel)}</span>`;
+      const priceSubLabel = hasActiveBooking
+        ? (isThisBooked ? 'Cupo confirmado' : 'Ya tienes una reserva')
+        : evt.priceSub;
 
       html += `
         <article class="noche-card ${evt.status}" data-event-id="${escapeHtml(evt.id)}" style="cursor: pointer;">
@@ -1014,7 +1049,7 @@ document.getElementById('btn-chat-send')?.addEventListener('click', () => {
           <div class="linea-precio">
             <div class="precio">
               ${escapeHtml(evt.priceFormatted)}
-              <small>${escapeHtml(evt.priceSub)}</small>
+              <small>${escapeHtml(priceSubLabel)}</small>
             </div>
             ${statusBadge}
           </div>
@@ -1435,6 +1470,7 @@ document.getElementById('btn-chat-send')?.addEventListener('click', () => {
             venueAddress: evt.venueAddress,
             mapsUrl: evt.mapsUrl,
             dayDate: evt.dayDate,
+            startIso: evt.startIso,
             tableNumber: this.resolveStartingTableNumber(evt, user.uid),
             cocktailName: drink.name,
             cocktailDesc: drink.desc,
@@ -1527,6 +1563,7 @@ document.getElementById('btn-chat-send')?.addEventListener('click', () => {
             venueAddress: evt.venueAddress,
             mapsUrl: evt.mapsUrl,
             dayDate: evt.dayDate,
+            startIso: evt.startIso,
             tableNumber: this.resolveStartingTableNumber(evt, user.uid),
             cocktailName: drink.name,
             cocktailDesc: drink.desc,
@@ -1611,6 +1648,7 @@ document.getElementById('btn-chat-send')?.addEventListener('click', () => {
           venueAddress: evt.venueAddress,
           mapsUrl: evt.mapsUrl,
           dayDate: evt.dayDate,
+          startIso: evt.startIso,
           tableNumber: this.resolveStartingTableNumber(evt, user.uid),
           cocktailName: drink.name,
           cocktailDesc: drink.desc,

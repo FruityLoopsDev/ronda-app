@@ -42,6 +42,7 @@ export interface Reservation {
   venueAddress: string;
   mapsUrl: string;
   dayDate: string;
+  startIso?: string;
   tableNumber: string;
   cocktailName: string;
   cocktailDesc?: string;

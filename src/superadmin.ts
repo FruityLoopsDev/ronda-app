@@ -183,6 +183,28 @@ export class SuperAdminController {
     await this.renderSectionContent(section);
   }
 
+  private bindRefreshButton(btnId: string, action: () => Promise<void> | void): void {
+    const btn = document.getElementById(btnId) as HTMLButtonElement | null;
+    if (!btn) return;
+    btn.addEventListener('click', async () => {
+      const prevHtml = btn.innerHTML;
+      btn.disabled = true;
+      btn.innerHTML = '↻ Actualizando…';
+      try {
+        await action();
+        btn.innerHTML = '✓ Actualizado';
+        setTimeout(() => {
+          if (btn.isConnected) btn.innerHTML = prevHtml;
+        }, 1200);
+      } catch (err) {
+        console.error(`[SuperAdmin] Error en ${btnId}:`, err);
+        btn.innerHTML = prevHtml;
+      } finally {
+        btn.disabled = false;
+      }
+    });
+  }
+
   // Renderiza la cabecera dinámica de cada vista
   private renderHeader(section: AdminSection) {
     const titleEl = document.getElementById('admin-view-title');
@@ -209,9 +231,7 @@ export class SuperAdminController {
             Bogotá D.C. · Versión ${APP_VERSION}
           </span>
         `;
-        document.getElementById('sa-header-refresh-summary')?.addEventListener('click', () => {
-          void this.loadRealMetrics();
-        });
+        this.bindRefreshButton('sa-header-refresh-summary', () => this.loadRealMetrics());
         break;
 
       case 'kyc':
@@ -230,7 +250,7 @@ export class SuperAdminController {
             Aprobar eleva al usuario a Tier 2 y desbloquea reservas
           </span>
         `;
-        document.getElementById('sa-kyc-refresh')?.addEventListener('click', () => void this.kyc.refresh());
+        this.bindRefreshButton('sa-kyc-refresh', () => this.kyc.refresh());
         break;
 
       case 'treasury':
@@ -249,7 +269,7 @@ export class SuperAdminController {
             Desembolso exclusivamente manual aprobado por SuperAdmin
           </span>
         `;
-        document.getElementById('sa-liq-refresh')?.addEventListener('click', () => void this.treasury.refresh());
+        this.bindRefreshButton('sa-liq-refresh', () => this.treasury.refresh());
         break;
 
       case 'venues':
@@ -271,7 +291,7 @@ export class SuperAdminController {
             <option value="paused">Pausados</option>
           </select>
         `;
-        document.getElementById('sa-venues-refresh')?.addEventListener('click', () => void this.venues.refresh());
+        this.bindRefreshButton('sa-venues-refresh', () => this.venues.refresh());
         document.getElementById('sa-btn-new-venue')?.addEventListener('click', () => this.venues.openCreate());
         break;
 
@@ -407,7 +427,7 @@ export class SuperAdminController {
             ● Datos en tiempo real desde Firestore
           </span>
         `;
-        document.getElementById('sa-acq-refresh')?.addEventListener('click', () => void this.acquisition.refresh());
+        this.bindRefreshButton('sa-acq-refresh', () => this.acquisition.refresh());
         break;
 
       case 'payments':
@@ -423,7 +443,7 @@ export class SuperAdminController {
             ● Sincronizando en tiempo real…
           </span>
         `;
-        document.getElementById('sa-payments-refresh')?.addEventListener('click', () => void this.payments.refresh());
+        this.bindRefreshButton('sa-payments-refresh', () => this.payments.refresh());
         break;
 
       case 'services':
@@ -447,7 +467,7 @@ export class SuperAdminController {
             <option value="cancelled">Canceladas</option>
           </select>
         `;
-        document.getElementById('sa-services-refresh')?.addEventListener('click', () => void this.services.refresh());
+        this.bindRefreshButton('sa-services-refresh', () => this.services.refresh());
         document.getElementById('sa-services-new')?.addEventListener('click', () => void this.services.openServiceModal());
         document.getElementById('sa-services-search')?.addEventListener('input', (ev) => {
           this.services.setSearch((ev.target as HTMLInputElement).value);
@@ -480,7 +500,7 @@ export class SuperAdminController {
             <option value="P3">P3 · Baja</option>
           </select>
         `;
-        document.getElementById('sa-tickets-refresh')?.addEventListener('click', () => void this.tickets.refresh());
+        this.bindRefreshButton('sa-tickets-refresh', () => this.tickets.refresh());
         document.getElementById('sa-tickets-search')?.addEventListener('input', (ev) => {
           this.tickets.setSearch((ev.target as HTMLInputElement).value);
         });
