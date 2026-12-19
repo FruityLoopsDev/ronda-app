@@ -94,6 +94,17 @@ function ensurePrivacyModal(): HTMLElement {
   return modal;
 }
 
+export function hasAcceptedAllCookies(): boolean {
+  try {
+    const raw = localStorage.getItem(COOKIE_KEY);
+    if (!raw) return false;
+    const parsed = JSON.parse(raw);
+    return parsed?.type === 'all';
+  } catch {
+    return false;
+  }
+}
+
 function dispatchAnalyticsEnabled(at: string): void {
   window.dispatchEvent(new CustomEvent('ronda:analytics-enabled', {
     detail: { consent: 'all', at }

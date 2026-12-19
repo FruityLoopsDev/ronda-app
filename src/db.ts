@@ -1687,7 +1687,7 @@ export class DatabaseInterface {
     }
 
     const nowMs = Date.now();
-    const revealTs = Timestamp.fromMillis(nowMs - 5000);
+    const revealTs = Timestamp.fromMillis(nowMs - 60000);
     const expiresTs = Timestamp.fromMillis(defaultExpMs);
     const participants = [myUid, partnerUid].sort();
 

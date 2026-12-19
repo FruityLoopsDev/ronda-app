@@ -86,6 +86,7 @@ class ClientAppService {
   activeChatPartnerUid: string | null = null;
   activeChatPartnerName: string = '';
   chatUnsub: (() => void) | null = null;
+  chatReadyPromise: Promise<void> | null = null;
   eventsLoaded = false;
   eventsLoading = false;
   private eventsPromise: Promise<void> | null = null;
@@ -1892,35 +1893,35 @@ document.getElementById('btn-chat-send')?.addEventListener('click', () => {
       <div id="letter-parchment" class="vintage-letter-parchment ${isRevealed ? 'revealed' : ''}" style="${isLetterBurned ? 'background: #180f20; border-color: rgba(240,168,48,0.4); color: var(--papel);' : ''}">
         <div style="text-align: center; border-bottom: 1px dashed ${isLetterBurned ? 'var(--linea)' : 'rgba(26,18,11,0.25)'}; padding-bottom: 12px; margin-bottom: 16px;">
           <p style="font-family: var(--font-display); font-size: 20px; font-weight: 800; letter-spacing: 0.2em; color: ${isLetterBurned ? 'var(--luz)' : '#1a120b'}; margin: 0 0 3px;">R O N D A</p>
-          <span style="font-family: var(--font-mono); font-size: 10px; text-transform: uppercase; color: ${isLetterBurned ? 'var(--humo)' : '#73675a'}; letter-spacing: 0.1em;">Correspondencia Confidencial · 10:00 AM</span>
+          <span style="font-family: var(--font-mono); font-size: 10px; text-transform: uppercase; color: ${isLetterBurned ? 'var(--humo)' : '#54463a'}; letter-spacing: 0.1em; font-weight: 600;">Correspondencia Confidencial · 10:00 AM</span>
         </div>
 
         <p style="font-family: var(--font-display); font-style: italic; font-size: 14.5px; color: ${isLetterBurned ? 'var(--papel)' : '#2b1c18'}; margin: 0 0 14px; line-height: 1.5;">
-          Apreciado/a <b>${user.name || 'Invitado/a'}</b>, tras el cruce de votaciones anoche en <b>${postState.venueName}</b>, nos complace presentarte tu correspondencia de afinidad mutua:
+          Apreciado/a <b>${escapeHtml(user.name || 'Invitado/a')}</b>, tras el cruce de votaciones anoche en <b>${escapeHtml(postState.venueName || '')}</b>, nos complace presentarte tu correspondencia de afinidad mutua:
         </p>
 
         <!-- Match Card Destacado -->
         ${(postState.matches || []).map((m: any) => `
-          <div style="background: ${isLetterBurned ? 'rgba(243,237,226,.04)' : 'rgba(240,168,48,0.12)'}; border: 1.5px solid ${isLetterBurned ? 'var(--linea)' : '#d4af37'}; border-radius: 14px; padding: 14px 16px; margin-bottom: 16px; box-shadow: 0 4px 14px rgba(0,0,0,0.06);">
-            <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 6px;">
-              <div>
-                <b style="font-family: var(--font-display); font-size: 18px; color: ${isLetterBurned ? 'var(--papel)' : '#1a120b'};">${m.name} (${m.age})</b>
-                <span style="font-size: 11px; color: ${isLetterBurned ? 'var(--humo)' : '#73675a'}; display: block; font-family: var(--font-mono);">${m.profession} · ${m.zone}</span>
-                <div style="display: flex; gap: 6px; flex-wrap: wrap; margin-top: 4px;">
-                  <span class="chip verde" style="font-size: 9px; padding: 2px 6px; display: inline-block;">💼 LinkedIn Verificado</span>
-                  <span class="chip gris" style="font-size: 9px; padding: 2px 6px; display: inline-block;">🔒 Contacto Privado</span>
+          <div style="background: ${isLetterBurned ? 'rgba(243,237,226,.04)' : 'rgba(240,168,48,0.12)'}; border: 1.5px solid ${isLetterBurned ? 'var(--linea)' : '#b8891e'}; border-radius: 14px; padding: 14px 16px; margin-bottom: 16px; box-shadow: 0 4px 14px rgba(0,0,0,0.06);">
+            <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; margin-bottom: 6px;">
+              <div style="min-width: 0;">
+                <b style="font-family: var(--font-display); font-size: 18px; color: ${isLetterBurned ? 'var(--papel)' : '#1a120b'};">${escapeHtml(m.name)} (${escapeHtml(m.age)})</b>
+                <span style="font-size: 11px; color: ${isLetterBurned ? 'var(--humo)' : '#4a3b2e'}; display: block; font-family: var(--font-mono); font-weight: 600; margin-top: 2px;">${escapeHtml(m.profession)} · ${escapeHtml(m.zone)}</span>
+                <div style="display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px;">
+                  <span class="chip verde" style="font-size: 9px; padding: 3px 8px; display: inline-flex; align-items: center; gap: 4px; ${isLetterBurned ? '' : 'background: #e1efe7; border: 1px solid #2e6b54; color: #194736; font-weight: 700;'}">💼 LinkedIn Verificado</span>
+                  <span class="chip gris" style="font-size: 9px; padding: 3px 8px; display: inline-flex; align-items: center; gap: 4px; ${isLetterBurned ? '' : 'background: rgba(26,18,11,0.08); border: 1px solid rgba(26,18,11,0.28); color: #2b1c18; font-weight: 700;'}">🔒 Contacto Privado</span>
                 </div>
               </div>
-              <span class="chip verde" style="font-size: 9.5px; padding: 3px 8px; background: #2e6b54; color: #fff;">Match Mutuo ✓</span>
+              <span class="chip verde" style="font-size: 9.5px; padding: 4px 9px; background: #1e5642; color: #fff; font-weight: 700; white-space: nowrap; flex-shrink: 0;">Match Mutuo ✓</span>
             </div>
 
-            <p style="font-size: 12px; color: ${isLetterBurned ? 'var(--papel)' : '#3d2b1f'}; margin: 6px 0 12px; line-height: 1.4; font-style: italic;">
-              "${m.icebreakerSummary}"
+            <p style="font-size: 12px; color: ${isLetterBurned ? 'var(--papel)' : '#2b1c18'}; margin: 8px 0 12px; line-height: 1.45; font-style: italic;">
+              "${escapeHtml(m.icebreakerSummary || '')}"
             </p>
 
             ${postState.secondDateBooking ? `
-              <div style="background: rgba(46,107,84,0.15); border: 1px solid var(--botella); border-radius: 10px; padding: 8px 12px; margin-bottom: 10px; font-size: 11px; color: #79D3AC; text-align: center;">
-                🍸 <b>2ª Cita Agendada (-25%)</b>: ${postState.secondDateBooking.date} · ${postState.secondDateBooking.time} en ${postState.secondDateBooking.venueName}
+              <div style="background: ${isLetterBurned ? 'rgba(46,107,84,0.15)' : '#e1efe7'}; border: 1px solid ${isLetterBurned ? 'var(--botella)' : '#2e6b54'}; border-radius: 10px; padding: 8px 12px; margin-bottom: 10px; font-size: 11px; color: ${isLetterBurned ? '#79D3AC' : '#194736'}; text-align: center; font-weight: 600;">
+                🍸 <b>2ª Cita Agendada (-25%)</b>: ${escapeHtml(postState.secondDateBooking.date)} · ${escapeHtml(postState.secondDateBooking.time)} en ${escapeHtml(postState.secondDateBooking.venueName)}
               </div>
             ` : ''}
 
@@ -1933,15 +1934,15 @@ document.getElementById('btn-chat-send')?.addEventListener('click', () => {
         `).join('')}
 
         <div style="border-top: 1px dashed ${isLetterBurned ? 'var(--linea)' : 'rgba(26,18,11,0.25)'}; padding-top: 12px; margin-top: 16px; text-align: right;">
-          <p style="font-family: var(--font-display); font-size: 13.5px; font-style: italic; margin: 0; color: ${isLetterBurned ? 'var(--humo)' : '#5a4a3a'};">
+          <p style="font-family: var(--font-display); font-size: 13.5px; font-style: italic; margin: 0; color: ${isLetterBurned ? 'var(--humo)' : '#3d2b1f'};">
             Afectuosamente,<br>
             <b>El Anfitrión de Sala</b><br>
-            <small style="font-family: var(--font-mono); font-size: 10px; color: ${isLetterBurned ? 'var(--humo)' : '#8c7b6b'};">RONDA System · Bogotá</small>
+            <small style="font-family: var(--font-mono); font-size: 10px; color: ${isLetterBurned ? 'var(--humo)' : '#5c4c3d'};">RONDA System · Bogotá</small>
           </p>
         </div>
 
         ${Auth.currentUser?.satisfactionFeedback ? '' : `
-        <button id="btn-open-satisfaction" class="btn" style="width: 100%; margin-top: 14px; font-size: 11.5px; font-weight: 700; padding: 11px; border: 1px dashed rgba(240,168,48,0.4); background: rgba(240,168,48,0.06); color: var(--luz); display: flex; align-items: center; justify-content: center; gap: 8px;">
+        <button id="btn-open-satisfaction" class="btn" style="width: 100%; margin-top: 14px; font-size: 11.5px; font-weight: 700; padding: 11px; border: 1px dashed ${isLetterBurned ? 'rgba(240,168,48,0.4)' : 'rgba(168,108,14,0.6)'}; background: ${isLetterBurned ? 'rgba(240,168,48,0.06)' : 'rgba(240,168,48,0.16)'}; color: ${isLetterBurned ? 'var(--luz)' : '#5c3a06'}; display: flex; align-items: center; justify-content: center; gap: 8px;">
           🥂 ¿Cómo vibró tu noche? Sellar veredicto
         </button>
         `}
@@ -2082,14 +2083,17 @@ document.getElementById('btn-chat-send')?.addEventListener('click', () => {
       this.chatUnsub = null;
     }
 
-    const firstMatch: any = user.postEventState?.matches?.[0];
-    const resolvedPartnerUid = partnerUid || firstMatch?.uid || firstMatch?.id || '';
+    const matchesList: any[] = Array.isArray(user.postEventState?.matches) ? user.postEventState.matches : [];
+    const matchedByName = matchesList.find((m: any) => m?.name === partnerName);
+    const firstMatch: any = matchesList[0];
+    const resolvedPartnerUid = partnerUid || matchedByName?.uid || matchedByName?.id || firstMatch?.uid || firstMatch?.id || '';
     this.activeChatPartnerUid = resolvedPartnerUid;
     this.activeChatPartnerName = partnerName;
 
     const elPartnerName = document.getElementById('chat-partner-name');
     if (elPartnerName) elPartnerName.textContent = partnerName;
 
+    this.activeChatId = null;
     this.chatMessages = [];
     this.renderChatStream();
     modal.classList.add('active');
@@ -2099,43 +2103,48 @@ document.getElementById('btn-chat-send')?.addEventListener('click', () => {
       : Date.now() + 48 * 3600000;
 
     if (resolvedPartnerUid) {
-      try {
-        const eventId = user.postEventState?.eventId || user.activeEventId || 'ronda';
-        const { chatId, chatExpiresAtMs } = await DB.ensureMatchChat(
-          eventId,
-          user.uid,
-          resolvedPartnerUid,
-          expireTime
-        );
-        this.activeChatId = chatId;
-        expireTime = chatExpiresAtMs;
+      const eventId = user.postEventState?.eventId || user.activeEventId || 'ronda';
+      const initChannel = async () => {
+        try {
+          const { chatId, chatExpiresAtMs } = await DB.ensureMatchChat(
+            eventId,
+            user.uid,
+            resolvedPartnerUid,
+            expireTime
+          );
+          this.activeChatId = chatId;
+          expireTime = chatExpiresAtMs;
 
-        this.chatUnsub = DB.subscribeToChatMessages(
-          chatId,
-          (rawMessages) => {
-            this.chatMessages = rawMessages.map((m) => {
-              const d = new Date(m.timestamp);
-              const time = `${d.getHours().toString().padStart(2, '0')}:${d.getMinutes().toString().padStart(2, '0')}`;
-              return {
-                id: m.id,
-                sender: m.senderId === user.uid ? 'me' : 'partner',
-                text: m.text,
-                time,
-                timestamp: m.timestamp
-              };
-            });
-            this.renderChatStream();
-          },
-          () => {
-            this.showToast('⚠️ No se pudo sincronizar el chat (verifica que la ventana de 48h siga activa).');
-          }
-        );
-      } catch (err) {
-        console.error('[Chat] Error inicializando canal compartido:', err);
-        this.activeChatId = null;
-        this.showToast('⚠️ Error conectando el chat temporal.');
-      }
+          this.chatUnsub = DB.subscribeToChatMessages(
+            chatId,
+            (rawMessages) => {
+              this.chatMessages = rawMessages.map((m) => {
+                const d = new Date(m.timestamp);
+                const time = `${d.getHours().toString().padStart(2, '0')}:${d.getMinutes().toString().padStart(2, '0')}`;
+                return {
+                  id: m.id,
+                  sender: m.senderId === user.uid ? 'me' : 'partner',
+                  text: m.text,
+                  time,
+                  timestamp: m.timestamp
+                };
+              });
+              this.renderChatStream();
+            },
+            () => {
+              this.showToast('⚠️ No se pudo sincronizar el chat (verifica que la ventana de 48h siga activa).');
+            }
+          );
+        } catch (err) {
+          console.error('[Chat] Error inicializando canal compartido:', err);
+          this.activeChatId = null;
+          this.showToast('⚠️ Error conectando el chat temporal.');
+        }
+      };
+      this.chatReadyPromise = initChannel();
+      await this.chatReadyPromise;
     } else {
+      this.chatReadyPromise = null;
       this.activeChatId = null;
     }
 
@@ -2210,7 +2219,21 @@ document.getElementById('btn-chat-send')?.addEventListener('click', () => {
     if (warning) warning.style.display = 'none';
 
     const user = Auth.currentUser;
-    if (!user || !this.activeChatId) {
+    if (!user) return;
+
+    if (this.chatReadyPromise) {
+      await this.chatReadyPromise;
+    }
+    if (!this.activeChatId && this.activeChatPartnerUid) {
+      try {
+        const eventId = user.postEventState?.eventId || user.activeEventId || 'ronda';
+        const { chatId } = await DB.ensureMatchChat(eventId, user.uid, this.activeChatPartnerUid);
+        this.activeChatId = chatId;
+      } catch (err) {
+        console.error('[Chat] Reintento ensureMatchChat falló:', err);
+      }
+    }
+    if (!this.activeChatId) {
       this.showToast('⚠️ Canal de chat no disponible. Cierra y vuelve a abrir la conversación.');
       return;
     }

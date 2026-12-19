@@ -10,6 +10,7 @@ import { escapeHtml, calculateAge, getZodiacSign, formatDateOnly } from './utils
 import { Satisfaction } from './satisfaction.js';
 import { getCanonicalVerificationState } from './verification-config.js';
 import { buildPassportQrPayload, evaluatePassportStatus } from './passport.js';
+import { hasAcceptedAllCookies } from './cookie-consent.js';
 
 export class ProfileService {
   private currentUser: User | null = null;
@@ -21,7 +22,37 @@ export class ProfileService {
 
   setCurrentUser(user: User) {
     this.currentUser = user;
+    if (hasAcceptedAllCookies() && user.privacySettings === undefined) {
+      void this.applyCookieConsentToPrivacy(user, false);
+    }
     this.render();
+  }
+
+  private async applyCookieConsentToPrivacy(user: User, forceEnable: boolean): Promise<void> {
+    if (!forceEnable && user.privacySettings !== undefined) return;
+    if (user.privacySettings?.shareDrinkStats === true && user.privacySettings?.marketingConsent === true) {
+      return;
+    }
+
+    const updated = {
+      shareDrinkStats: true,
+      marketingConsent: true
+    };
+    user.privacySettings = updated;
+    if (Auth.currentUser && Auth.currentUser.uid === user.uid) {
+      Auth.currentUser.privacySettings = updated;
+    }
+
+    const chkDrinkStats = document.getElementById('setting-share-drinks') as HTMLInputElement | null;
+    const chkMarketing = document.getElementById('setting-marketing') as HTMLInputElement | null;
+    if (chkDrinkStats) chkDrinkStats.checked = true;
+    if (chkMarketing) chkMarketing.checked = true;
+
+    try {
+      await DB.updateUserProfile(user.uid, { privacySettings: updated });
+    } catch (err) {
+      console.warn('[Profile] No se pudo guardar consentimiento de privacidad desde cookies:', err);
+    }
   }
 
   /**
@@ -332,6 +363,13 @@ export class ProfileService {
   }
 
   setupEventListeners() {
+    window.addEventListener('ronda:analytics-enabled', () => {
+      const user = this.currentUser || Auth.currentUser;
+      if (user) {
+        void this.applyCookieConsentToPrivacy(user, true);
+      }
+    });
+
     // Tab Switching (Sobre Mí / Pases NFTs / Ajustes)
     document.querySelectorAll('.profile-tab-btn').forEach(btn => {
       btn.addEventListener('click', (e) => {
