@@ -84,6 +84,7 @@ export function ComposerModal({
     nombre: 'Camila',
     fecha: 'Jueves 20 · 7:30 PM',
     gastrobar: 'Céntrico Rooftop · Chapinero',
+    bannerUrl: 'https://ronda.uno/assets/banner-waitlist.jpg',
   });
   const [autoSaveStatus, setAutoSaveStatus] = useState('');
   const [sendingTest, setSendingTest] = useState(false);
@@ -114,6 +115,7 @@ export function ComposerModal({
         nombre: initialData.variables.nombre || 'Camila',
         fecha: initialData.variables.fecha || 'Jueves 20 · 7:30 PM',
         gastrobar: initialData.variables.gastrobar || 'Céntrico Rooftop · Chapinero',
+        bannerUrl: initialData.variables.bannerUrl || 'https://ronda.uno/assets/banner-waitlist.jpg',
       });
     }
     setAutoSaveStatus('');

@@ -2421,7 +2421,8 @@ export class DatabaseInterface {
 
   async saveSupportTicket(ticket: any): Promise<void> {
     const docRef = doc(this._getFirestore(), this.ticketsCollection, ticket.id);
-    await setDoc(docRef, cleanFirestoreData(ticket), { merge: true });
+    const { id: _id, ...fields } = cleanFirestoreData(ticket);
+    await updateDoc(docRef, fields);
   }
 
   async createSupportTicket(ticket: {

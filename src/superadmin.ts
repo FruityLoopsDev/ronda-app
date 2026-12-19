@@ -13,6 +13,7 @@ import { VenuesPanel } from './panels/venues-panel.js';
 import { WaitlistPanel } from './panels/waitlist-panel.js';
 import { AcquisitionPanel } from './panels/acquisition-panel.js';
 import { ServicesPanel } from './panels/services-panel.js';
+import { TicketsPanel } from './panels/tickets-panel.js';
 import { NequiPaymentsPanel } from './panels/nequi-payments-panel.js';
 import type { SuperAdminSection } from './panels/context.js';
 
@@ -47,6 +48,7 @@ export class SuperAdminController {
   private readonly waitlist = new WaitlistPanel();
   private readonly acquisition = new AcquisitionPanel();
   private readonly services = new ServicesPanel();
+  private readonly tickets = new TicketsPanel();
   private readonly payments = new NequiPaymentsPanel();
   private unsubBookings: Array<() => void> = [];
   private unsubPaymentsBadge: (() => void) | null = null;
@@ -454,6 +456,41 @@ export class SuperAdminController {
           this.services.setFilter((ev.target as HTMLSelectElement).value as any);
         });
         break;
+
+      case 'tickets':
+        titleEl.textContent = 'Soporte & Tickets';
+        subtitleEl.textContent = 'Reportes técnicos y urgencias enviadas desde los locales aliados (tickets_test / tickets_prod).';
+        actionsEl.innerHTML = `
+          <button class="btn" id="sa-tickets-refresh" style="font-size: 11.5px; padding: 8px 14px; background: rgba(243,237,226,0.06); border-color: var(--linea); color: var(--papel);">
+            ↻ Actualizar
+          </button>
+        `;
+        filtersEl.innerHTML = `
+          <input type="text" id="sa-tickets-search" class="ronda-input" placeholder="🔍 Buscar ticket, UID, ruta o evento…" style="margin-bottom:0; max-width:250px; font-size:11.5px; padding:6px 12px;">
+          <select id="sa-tickets-status" class="ronda-input" style="margin-bottom:0; max-width:150px; font-size:11.5px; padding:6px 10px;">
+            <option value="all">Todos los estados</option>
+            <option value="OPEN">Abiertos</option>
+            <option value="IN_PROGRESS">En Proceso</option>
+            <option value="RESOLVED">Resueltos</option>
+          </select>
+          <select id="sa-tickets-priority" class="ronda-input" style="margin-bottom:0; max-width:140px; font-size:11.5px; padding:6px 10px;">
+            <option value="all">Todas las prioridades</option>
+            <option value="P1">P1 · Urgente</option>
+            <option value="P2">P2 · Media</option>
+            <option value="P3">P3 · Baja</option>
+          </select>
+        `;
+        document.getElementById('sa-tickets-refresh')?.addEventListener('click', () => void this.tickets.refresh());
+        document.getElementById('sa-tickets-search')?.addEventListener('input', (ev) => {
+          this.tickets.setSearch((ev.target as HTMLInputElement).value);
+        });
+        document.getElementById('sa-tickets-status')?.addEventListener('change', (ev) => {
+          this.tickets.setStatusFilter((ev.target as HTMLSelectElement).value as any);
+        });
+        document.getElementById('sa-tickets-priority')?.addEventListener('change', (ev) => {
+          this.tickets.setPriorityFilter((ev.target as HTMLSelectElement).value as any);
+        });
+        break;
     }
   }
 
@@ -502,6 +539,9 @@ export class SuperAdminController {
         break;
       case 'services':
         await this.services.render(stage);
+        break;
+      case 'tickets':
+        await this.tickets.render(stage);
         break;
     }
   }

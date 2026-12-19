@@ -212,6 +212,7 @@ export const DEFAULT_TEMPLATES = [
           <tr>
             <td style="padding:28px 32px 20px;border-bottom:1px solid #262626;text-align:center;">
               <div style="font-size:11px;letter-spacing:4px;text-transform:uppercase;color:#D4AF37;font-weight:700;">RONDA · BOGOTÁ</div>
+              {{#if bannerUrl}}<p style="margin:0;font-size:13px;line-height:1.5;color:#737373;text-align:center;"><img src="{{bannerUrl}}" alt="Banner RONDA" style="max-width:600px; width:100%; display:block; margin:0 auto; border-radius:12px;" /></p>{{/if}}
               <h1 style="margin:12px 0 0;font-size:24px;line-height:1.25;color:#FFFFFF;font-weight:600;">Te esperamos en nuestra próxima noche RONDA</h1>
             </td>
           </tr>
@@ -240,6 +241,7 @@ export const DEFAULT_TEMPLATES = [
                   </td>
                 </tr>
               </table>
+              {{#if bannerUrl}}<p style="margin:0;font-size:13px;line-height:1.5;color:#737373;text-align:center;"><img src="{{bannerUrl}}" alt="Banner RONDA" style="max-width:600px; width:100%; display:block; margin:0 auto; border-radius:12px;" /></p>{{/if}}
               <p style="margin:0;font-size:13px;line-height:1.5;color:#737373;text-align:center;">
                 Si surge algún imprevisto, responde a este correo con al menos 24h de anticipación.
               </p>

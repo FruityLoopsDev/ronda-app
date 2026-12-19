@@ -711,14 +711,13 @@ service cloud.firestore {
     }
 
     function validTicketUpdateData() {
-      let data = request.resource.data;
-      return data.keys().hasOnly(['status', 'assignedTo', 'resolutionNote', 'updatedAt']);
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'assignedTo', 'resolutionNote', 'updatedAt']);
     }
 
     match /tickets_test/{ticketId} {
       allow read: if isTicketStaff();
       allow create: if isTicketStaff() && validTicketCreateData();
-      allow update: if isTicketStaff() && request.auth.token.role in ['admin', 'ops']
+      allow update: if (isSuperAdmin() || isAdmin() || isOps())
         && resource != null && validTicketUpdateData();
       allow delete: if false;
     }
@@ -726,7 +725,7 @@ service cloud.firestore {
     match /tickets_prod/{ticketId} {
       allow read: if isTicketStaff();
       allow create: if isTicketStaff() && validTicketCreateData();
-      allow update: if isTicketStaff() && request.auth.token.role in ['admin', 'ops']
+      allow update: if (isSuperAdmin() || isAdmin() || isOps())
         && resource != null && validTicketUpdateData();
       allow delete: if false;
     }

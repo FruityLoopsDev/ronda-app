@@ -2136,6 +2136,13 @@ export class HostAdminController {
         'activeReservation.checkedInAt': new Date().toISOString(),
         updatedAt: new Date().toISOString()
       });
+    } else {
+      await updateDoc(doc(db, 'users', uid), {
+        checkedIn: true,
+        'activeReservation.status': 'checked_in',
+        'activeReservation.checkedInAt': new Date().toISOString(),
+        updatedAt: new Date().toISOString()
+      });
     }
 
     // 2. Registro idempotente en el evento (mutación transacional con arrayUnion)
@@ -3706,9 +3713,9 @@ export class HostAdminController {
         <input id="ha-pnn-name" type="text" placeholder="Speed Dating · Viernes de Salsa" required style="width:100%;box-sizing:border-box;color-scheme:dark;padding:10px 12px;border-radius:10px;border:1px solid var(--linea,rgba(243,237,226,0.12));background:#0e0a12;color:var(--papel,#f3ede2);font-size:13px;font-family:inherit;">
         <label style="display:block;margin-bottom:6px;font-size:11px;font-family:var(--font-mono,monospace);color:var(--humo,#a89bb0);text-transform:uppercase;">Fecha y Hora</label>
         <input id="ha-pnn-date" type="datetime-local" required style="width:100%;box-sizing:border-box;color-scheme:dark;padding:10px 12px;border-radius:10px;border:1px solid var(--linea,rgba(243,237,226,0.12));background:#0e0a12;color:var(--papel,#f3ede2);font-size:13px;font-family:inherit;">
-        <div class="host-summary-grid">
-          <div><label style="display:block;margin-bottom:6px;font-size:11px;font-family:var(--font-mono,monospace);color:var(--humo,#a89bb0);text-transform:uppercase;">Mesas</label><input id="ha-pnn-tables" type="number" min="1" value="${venue.tablesCount || 12}" style="width:100%;box-sizing:border-box;color-scheme:dark;padding:10px 12px;border-radius:10px;border:1px solid var(--linea,rgba(243,237,226,0.12));background:#0e0a12;color:var(--papel,#f3ede2);font-size:13px;font-family:inherit;"></div>
-          <div><label style="display:block;margin-bottom:6px;font-size:11px;font-family:var(--font-mono,monospace);color:var(--humo,#a89bb0);text-transform:uppercase;">Notas para central (opcional)</label><input id="ha-pnn-notes" type="text" placeholder="Ej. aforo reducido, DJ invitado…" style="width:100%;box-sizing:border-box;color-scheme:dark;padding:10px 12px;border-radius:10px;border:1px solid var(--linea,rgba(243,237,226,0.12));background:#0e0a12;color:var(--papel,#f3ede2);font-size:13px;font-family:inherit;"></div>
+        <div style="display:grid;grid-template-columns:104px minmax(0,1fr);gap:12px;align-items:end;">
+          <div style="min-width:0;"><label style="display:block;margin-bottom:6px;font-size:11px;font-family:var(--font-mono,monospace);color:var(--humo,#a89bb0);text-transform:uppercase;">Mesas</label><input id="ha-pnn-tables" type="number" min="1" value="${venue.tablesCount || 12}" style="width:100%;box-sizing:border-box;color-scheme:dark;padding:10px 12px;border-radius:10px;border:1px solid var(--linea,rgba(243,237,226,0.12));background:#0e0a12;color:var(--papel,#f3ede2);font-size:13px;font-family:inherit;"></div>
+          <div style="min-width:0;"><label style="display:block;margin-bottom:6px;font-size:11px;font-family:var(--font-mono,monospace);color:var(--humo,#a89bb0);text-transform:uppercase;">Notas para central (opcional)</label><input id="ha-pnn-notes" type="text" placeholder="Ej. aforo reducido, DJ invitado…" style="width:100%;box-sizing:border-box;color-scheme:dark;padding:10px 12px;border-radius:10px;border:1px solid var(--linea,rgba(243,237,226,0.12));background:#0e0a12;color:var(--papel,#f3ede2);font-size:13px;font-family:inherit;"></div>
         </div>
         <div id="ha-pnn-err" style="display:none;font-size:11.5px;color:#f87171;margin-top:2px;"></div>
         <div style="display:flex;gap:10px;justify-content:flex-end;margin-top:8px;">

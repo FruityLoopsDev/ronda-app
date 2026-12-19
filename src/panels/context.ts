@@ -20,7 +20,8 @@ export type SuperAdminSection =
   | 'treasury'
   | 'payments'
   | 'acquisition'
-  | 'services';
+  | 'services'
+  | 'tickets';
 
 export interface PanelContext {
   /** Saltar a otra sección del panel (el shell re-renderiza cabecera y cuerpo). */

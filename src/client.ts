@@ -62,6 +62,7 @@ export interface RondaEvent {
   registeredText: string;
   neededText: string;
   tableNumber: string;
+  tablesCount?: number;
   bookingCode: string;
   verificationPolicy?: VerificationPolicy;
 }
@@ -598,6 +599,7 @@ document.getElementById('btn-chat-send')?.addEventListener('click', () => {
               registeredText: `${participantsCount} confirmados`,
               neededText: isFull ? 'Aforo completo' : `${remaining} cupos libres`,
               tableNumber: '01',
+              tablesCount,
               bookingCode: `#RND-${String(dbEvt.id).slice(-4).toUpperCase()}`
             } as unknown as RondaEvent);
           }
@@ -613,7 +615,7 @@ document.getElementById('btn-chat-send')?.addEventListener('click', () => {
     if (!eventId) return;
     // Blindaje Día del Evento: sin check-in válido no se activa la suscripción en vivo (rondas en vivo).
     const res = user?.activeReservation;
-    if (res && !this.hasValidCheckIn(res)) return;
+    if (res && !this.hasValidCheckIn(res, user)) return;
     
     // Si el eventId cambió, desuscribir el listener anterior
     if (this.subscribedEventId !== eventId && this.unsubscribeLive) {
@@ -644,8 +646,10 @@ document.getElementById('btn-chat-send')?.addEventListener('click', () => {
     this.unsubscribeUser = DB.subscribeToUser(uid, (freshUser) => {
       const prev = Auth.currentUser;
       const wasPending = Boolean(prev?.paymentPending);
+      const wasCheckedIn = this.hasValidCheckIn(prev?.activeReservation, prev);
       const isNowApproved = !freshUser.paymentPending && Boolean(freshUser.hasTicket) && freshUser.paymentStatus === 'approved';
       const isNowRejected = !freshUser.paymentPending && freshUser.paymentStatus === 'rejected';
+      const isNowCheckedIn = this.hasValidCheckIn(freshUser.activeReservation, freshUser);
 
       if (Auth.currentUser && Auth.currentUser.uid === uid) {
         Object.assign(Auth.currentUser, freshUser);
@@ -658,6 +662,11 @@ document.getElementById('btn-chat-send')?.addEventListener('click', () => {
       } else if (wasPending && isNowRejected) {
         const reason = freshUser.paymentRejectionReason ? ` (${freshUser.paymentRejectionReason})` : '';
         this.showToast(`⚠️ Tu comprobante Nequi fue rechazado${reason}. Reenvía tu comprobante.`);
+      }
+
+      if (!wasCheckedIn && isNowCheckedIn) {
+        this.showToast('✅ ¡Check-in validado en puerta! Tu pasaporte y acceso a sala están activos.');
+        this.subscribeToActiveEvent(Auth.currentUser);
       }
 
       this.renderOnboardingPassport(Auth.currentUser);
@@ -688,13 +697,18 @@ document.getElementById('btn-chat-send')?.addEventListener('click', () => {
       }
     }
     
+    const resStatusEl = document.getElementById('client-reservation-status');
+    if (resStatusEl) {
+      resStatusEl.style.display = user.postEventState ? 'none' : 'inline-flex';
+    }
+
     if (user.postEventState) {
       this.renderClientView();
       return;
     }
     const res = user.activeReservation;
     // Blindaje Día del Evento: sin check-in válido no se habilitan rondas en vivo ni votación.
-    if (res && !this.hasValidCheckIn(res)) {
+    if (res && !this.hasValidCheckIn(res, user)) {
       this.renderCheckInPendingView(res);
       return;
     }
@@ -767,6 +781,13 @@ document.getElementById('btn-chat-send')?.addEventListener('click', () => {
     });
   }
 
+  private setLobbyCatalogChromeVisible(visible: boolean) {
+    const header = document.querySelector('#view-lobby .cab-pant') as HTMLElement | null;
+    const filters = document.getElementById('catalog-filters-bar');
+    if (header) header.style.display = visible ? 'flex' : 'none';
+    if (filters) filters.style.display = visible ? 'flex' : 'none';
+  }
+
   renderDiscoveryFeed() {
     const feed = document.getElementById('discovery-feed');
     if (!feed) return;
@@ -777,6 +798,7 @@ document.getElementById('btn-chat-send')?.addEventListener('click', () => {
     this.renderOnboardingPassport(user);
 
     if (user?.postEventState && !user.postEventState.isRevealed) {
+      this.setLobbyCatalogChromeVisible(false);
       feed.innerHTML = `
         <div style="text-align: center; padding: 40px 20px; background: rgba(14,9,18,0.7); border: 1px solid var(--linea); border-radius: 16px; margin-top: 20px;">
           <span style="font-size: 48px; display: block; margin-bottom: 16px;">⏳</span>
@@ -803,6 +825,7 @@ document.getElementById('btn-chat-send')?.addEventListener('click', () => {
     );
 
     if (hasActivePostEventChats && user?.postEventState) {
+      this.setLobbyCatalogChromeVisible(false);
       const mCount = user.postEventState.matches.length;
       feed.innerHTML = `
         <div style="text-align: center; padding: 36px 20px; background: rgba(14,9,18,0.75); border: 1px solid rgba(240,168,48,0.35); border-radius: 18px; margin-top: 16px;">
@@ -824,6 +847,8 @@ document.getElementById('btn-chat-send')?.addEventListener('click', () => {
       });
       return;
     }
+
+    this.setLobbyCatalogChromeVisible(true);
 
     const hasActiveBooking = Boolean(user?.activeReservation);
     if (user?.uid) {
@@ -1275,6 +1300,17 @@ document.getElementById('btn-chat-send')?.addEventListener('click', () => {
     if (modal) modal.classList.remove('active');
   }
 
+  private resolveStartingTableNumber(evt: RondaEvent, uid: string): string {
+    const totalTables = Math.max(1, Number(evt.tablesCount || 10));
+    const seed = `${evt.id}:${uid}`;
+    let hash = 0;
+    for (let i = 0; i < seed.length; i++) {
+      hash = ((hash * 31) + seed.charCodeAt(i)) >>> 0;
+    }
+    const tableIdx = (hash % totalTables) + 1;
+    return String(tableIdx).padStart(2, '0');
+  }
+
   async confirmBooking() {
     if (!this.selectedEvent) return;
     const evt = this.selectedEvent;
@@ -1399,7 +1435,7 @@ document.getElementById('btn-chat-send')?.addEventListener('click', () => {
             venueAddress: evt.venueAddress,
             mapsUrl: evt.mapsUrl,
             dayDate: evt.dayDate,
-            tableNumber: evt.tableNumber,
+            tableNumber: this.resolveStartingTableNumber(evt, user.uid),
             cocktailName: drink.name,
             cocktailDesc: drink.desc,
             cocktailImg: drink.img,
@@ -1491,7 +1527,7 @@ document.getElementById('btn-chat-send')?.addEventListener('click', () => {
             venueAddress: evt.venueAddress,
             mapsUrl: evt.mapsUrl,
             dayDate: evt.dayDate,
-            tableNumber: evt.tableNumber,
+            tableNumber: this.resolveStartingTableNumber(evt, user.uid),
             cocktailName: drink.name,
             cocktailDesc: drink.desc,
             cocktailImg: drink.img,
@@ -1575,7 +1611,7 @@ document.getElementById('btn-chat-send')?.addEventListener('click', () => {
           venueAddress: evt.venueAddress,
           mapsUrl: evt.mapsUrl,
           dayDate: evt.dayDate,
-          tableNumber: evt.tableNumber,
+          tableNumber: this.resolveStartingTableNumber(evt, user.uid),
           cocktailName: drink.name,
           cocktailDesc: drink.desc,
           cocktailImg: drink.img,
@@ -1789,8 +1825,8 @@ document.getElementById('btn-chat-send')?.addEventListener('click', () => {
   // Blindaje Día del Evento / Día Después
   // ========================================================================
 
-  private hasValidCheckIn(res: any): boolean {
-    return Boolean(res?.checkedInAt);
+  private hasValidCheckIn(res: any, user?: any): boolean {
+    return Boolean(res?.checkedInAt || res?.status === 'checked_in' || user?.checkedIn === true);
   }
 
   private getVoteCutoffIso(eventDay?: string): string | null {
@@ -2302,6 +2338,11 @@ document.getElementById('btn-chat-send')?.addEventListener('click', () => {
       }
     }
 
+    const resStatusEl = document.getElementById('client-reservation-status');
+    if (resStatusEl) {
+      resStatusEl.style.display = user.postEventState ? 'none' : 'inline-flex';
+    }
+
     if (user.postEventState) {
       this.renderDayAfterMatchesView(user.postEventState);
       return;
@@ -2328,15 +2369,14 @@ document.getElementById('btn-chat-send')?.addEventListener('click', () => {
       return;
     }
 
+    if (!this.hasValidCheckIn(res, user)) {
+      this.renderCheckInPendingView(res);
+      return;
+    }
+
     const match = this.getMyCurrentMatch(user);
 
     if (match) {
-      // Blindaje Día del Evento: sin check-in válido no se habilita el panel de votación.
-      const res = user.activeReservation;
-      if (!this.hasValidCheckIn(res)) {
-        this.renderCheckInPendingView(res);
-        return;
-      }
       const partner = match.p1.uid === user.uid ? match.p2 : match.p1;
       const partnerUser: any = partner as any;
       const partnerTags = (partnerUser.tags && partnerUser.tags.length > 0)
@@ -2422,12 +2462,6 @@ document.getElementById('btn-chat-send')?.addEventListener('click', () => {
         </div>
 
         ${checkInBanner}
-        
-        <div style="margin-bottom: 20px;">
-          <button id="btn-start-icebreakers" class="btn luz" style="width:100%; display:flex; align-items:center; justify-content:center; gap:10px; font-weight:700;">
-            <span style="font-size:20px">🍸</span> Preparar tu trago (Rompehielos)
-          </button>
-        </div>
         
         <div class="ticket-flip-container" id="ticket-flip-card">
           <div class="ticket-flip-inner">

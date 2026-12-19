@@ -511,21 +511,6 @@
     <div id="tab-content-about" class="profile-tab-content active">
       <div style="display: flex; flex-direction: column; gap: 12px; font-size: 12.5px;">
 
-        <!-- 1. Estado de Verificación de Identidad -->
-        <div id="profile-verification-card" style="background: rgba(28, 19, 36, 0.72); border: 1px solid var(--linea); border-radius: var(--r); padding: 14px 16px;">
-          <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 6px;">
-            <span style="font-family: var(--font-mono); font-size: 10.5px; color: var(--luz); text-transform: uppercase; font-weight: 700; letter-spacing: 0.06em;">🛡️ Estado de Verificación</span>
-            <span id="profile-verification-chip" class="chip gris" style="font-size: 9.5px; padding: 3px 8px;">No iniciado</span>
-          </div>
-          <p id="profile-verification-desc" style="font-size: 11.5px; color: var(--humo); margin: 0 0 10px; line-height: 1.4;">
-            Consulta o inicia tu verificación según los métodos habilitados por el operador.
-          </p>
-          <div id="profile-verification-trace" style="display: none; font-size: 10.5px; font-family: var(--font-mono); color: var(--papel); background: rgba(0,0,0,0.25); padding: 7px 10px; border-radius: 8px; margin-bottom: 10px;"></div>
-          <button type="button" id="btn-profile-open-verification" class="btn ambar" style="width: 100%; font-size: 11.5px; padding: 9px 12px; font-weight: 700;">
-            Gestionar Verificación de Identidad
-          </button>
-        </div>
-
         <!-- 2. Información Personal -->
         <div style="background: rgba(28, 19, 36, 0.65); border: 1px solid var(--linea); border-radius: var(--r); padding: 14px 16px;">
           <span style="font-family: var(--font-mono); font-size: 10.5px; color: var(--luz); text-transform: uppercase; font-weight: 700; letter-spacing: 0.06em; display: block; margin-bottom: 8px;">👤 Información Personal</span>
@@ -1205,8 +1190,10 @@
       </button>
       <span style="font-family: var(--font-mono); font-size: 11px; color: var(--humo); display: inline-flex; align-items: center; gap: 6px;">
         <span id="offline-indicator" style="display:none; color: #ff5252; font-size: 10px; margin-right: 4px;">🔴 Local</span>
-        <span style="width: 6px; height: 6px; border-radius: 50%; background: #4caf50; display: inline-block;"></span>
-        Reserva Confirmada
+        <span id="client-reservation-status" style="display: inline-flex; align-items: center; gap: 6px;">
+          <span style="width: 6px; height: 6px; border-radius: 50%; background: #4caf50; display: inline-block;"></span>
+          Reserva Confirmada
+        </span>
       </span>
     </div>
     <div id="client-content">Cargando reserva...</div>
