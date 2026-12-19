@@ -2,7 +2,7 @@ import { DB, User, LEGAL_CONSENT_VERSION } from './db.js';
 import { Auth } from './auth.js';
 import { ClientApp } from './client.js';
 import { Verification } from './verification.js';
-import { RondaConfig } from './firebase-config.js';
+import { RondaConfig, RondaServices, isEnvSwitchAllowed, setRondaEnvMode } from './firebase-config.js';
 import { Profile } from './profile.js';
 import { calculateAge, getZodiacSign, escapeHtml, formatDateTime } from './utils.js';
 import { RondaDialog } from './dialog.js';
@@ -39,6 +39,43 @@ function initApp() {
   notifications.init();
   renderRondaFooter();
   initRondaCookieBanner();
+  mountEnvSwitch();
+
+  function mountEnvSwitch() {
+    if (!isEnvSwitchAllowed()) return;
+    const headerLeft = document.querySelector('.top-header .header-left');
+    if (!headerLeft || document.getElementById('ronda-env-switch')) return;
+
+    const isTest = RondaServices.useEmulator;
+    const wrap = document.createElement('div');
+    wrap.id = 'ronda-env-switch';
+    wrap.style.cssText = 'display:inline-flex;align-items:center;gap:2px;margin-left:8px;padding:2px;border-radius:999px;background:rgba(255,255,255,0.06);border:1px solid ' + (isTest ? 'rgba(240,168,48,0.45)' : 'rgba(239,68,68,0.55)') + ';font-family:var(--font-mono);font-size:9px;letter-spacing:0.06em;vertical-align:middle;';
+    wrap.innerHTML = `
+      <button type="button" data-env="test" title="Conectar a Firebase Local Emulator (127.0.0.1:8081/9099)" style="border:none;cursor:pointer;padding:3px 7px;border-radius:999px;font-weight:700;font-size:9px;font-family:var(--font-mono);transition:all .15s;${isTest ? 'background:rgba(240,168,48,0.92);color:#1a120b;' : 'background:transparent;color:var(--humo);'}">TEST</button>
+      <button type="button" data-env="prod" title="Conectar a Firebase Producción (ronda-uno)" style="border:none;cursor:pointer;padding:3px 7px;border-radius:999px;font-weight:700;font-size:9px;font-family:var(--font-mono);transition:all .15s;${!isTest ? 'background:#dc2626;color:#fff;' : 'background:transparent;color:var(--humo);'}">PRODU</button>
+    `;
+
+    wrap.querySelectorAll('button[data-env]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const target = (btn as HTMLButtonElement).dataset.env as 'test' | 'prod';
+        if ((target === 'test' && isTest) || (target === 'prod' && !isTest)) return;
+        if (target === 'prod') {
+          const ok = await RondaDialog.confirm({
+            title: 'Cambiar a PRODUCCIÓN',
+            message: 'Vas a conectar /app a Firebase Producción (ronda-uno). Cualquier cambio, reserva o voto afectará datos reales.',
+            icon: '🔴',
+            confirmText: 'Sí, ir a PRODU',
+            cancelText: 'Quedarme en TEST',
+            type: 'danger'
+          });
+          if (!ok) return;
+        }
+        setRondaEnvMode(target);
+      });
+    });
+
+    headerLeft.appendChild(wrap);
+  }
 
   // Indicador de conexión
   const offlineInd = document.getElementById('offline-indicator');

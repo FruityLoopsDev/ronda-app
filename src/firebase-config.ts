@@ -20,7 +20,7 @@ export const RondaConfig = {
 
 const app = initializeApp(RondaConfig.firebaseConfig);
 
-// Persistencia del modo emulador en local a través de sesión temporal (sessionStorage)
+// Persistencia del modo de entorno ('test' = Emulator Suite | 'prod' = Firebase Producción)
 let useEmulator = false;
 if (typeof window !== 'undefined') {
   const urlParams = new URLSearchParams(window.location.search);
@@ -29,15 +29,57 @@ if (typeof window !== 'undefined') {
   const isPort5002 = window.location.port === '5002'; // Puerto del Hosting Emulator
 
   if (urlClearsEmulator) {
+    sessionStorage.setItem('ronda_env_mode', 'prod');
     sessionStorage.removeItem('ronda_use_emulator');
-  } else if (urlHasEmulator || isPort5002) {
+  } else if (urlHasEmulator) {
+    sessionStorage.setItem('ronda_env_mode', 'test');
     sessionStorage.setItem('ronda_use_emulator', 'true');
   }
 
+  const explicitMode = sessionStorage.getItem('ronda_env_mode');
   const storedEmulator = sessionStorage.getItem('ronda_use_emulator') === 'true';
   const envEmulator = (import.meta as any).env?.VITE_USE_FIREBASE_EMULATOR === 'true';
 
-  useEmulator = envEmulator || storedEmulator || urlHasEmulator;
+  if (explicitMode === 'prod') {
+    useEmulator = false;
+  } else if (explicitMode === 'test') {
+    useEmulator = true;
+  } else {
+    if (isPort5002) {
+      sessionStorage.setItem('ronda_use_emulator', 'true');
+    }
+    useEmulator = envEmulator || storedEmulator || isPort5002;
+  }
+}
+
+export function isEnvSwitchAllowed(): boolean {
+  if (typeof window === 'undefined') return false;
+  const host = window.location.hostname;
+  const params = new URLSearchParams(window.location.search);
+  return (
+    useEmulator ||
+    host === 'localhost' ||
+    host === '127.0.0.1' ||
+    window.location.port === '5002' ||
+    params.get('dev') === 'true' ||
+    params.get('switch') === 'true'
+  );
+}
+
+export function setRondaEnvMode(mode: 'test' | 'prod'): void {
+  if (typeof window === 'undefined') return;
+  sessionStorage.setItem('ronda_env_mode', mode);
+  if (mode === 'test') {
+    sessionStorage.setItem('ronda_use_emulator', 'true');
+  } else {
+    sessionStorage.removeItem('ronda_use_emulator');
+  }
+  const url = new URL(window.location.href);
+  url.searchParams.delete('emulator');
+  if (mode === 'test') {
+    url.searchParams.set('emulator', 'true');
+  }
+  window.location.replace(url.toString());
 }
 
 // Carga instantánea: en producción usa IndexedDB persistente; en emulador usa memoria directa

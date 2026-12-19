@@ -222,9 +222,9 @@
     "semantic_hash": "c624722295ea19432950863658ef7c0d"
   },
   "src/app.ts": {
-    "mtime": 1797637292.69852,
-    "seen": 1797641717.7770271,
-    "ast_hash": "ccb3ea5259ee691559cd0bf257166fa7",
+    "mtime": 1797648130.8389926,
+    "seen": 1797651465.715733,
+    "ast_hash": "1321b8e3f5da7a6af58cd8e43b78f3f4",
     "semantic_hash": ""
   },
   "src/auth-ui.ts": {
@@ -246,9 +246,9 @@
     "semantic_hash": ""
   },
   "src/client.ts": {
-    "mtime": 1797454219.23495,
-    "seen": 1797633239.0954332,
-    "ast_hash": "a5d89d7c585a352abc336b6deaf8c82f",
+    "mtime": 1797651340.7645185,
+    "seen": 1797651465.715733,
+    "ast_hash": "f239be0da263dd736745a2eac9c37eb1",
     "semantic_hash": ""
   },
   "src/crm.ts": {
@@ -258,9 +258,9 @@
     "semantic_hash": ""
   },
   "src/db.ts": {
-    "mtime": 1797638217.9184456,
-    "seen": 1797641717.7770271,
-    "ast_hash": "5347e17bced24ee10a492d285969b1a2",
+    "mtime": 1797650918.6581726,
+    "seen": 1797651465.715733,
+    "ast_hash": "042d3c57e8ff5e30866cbe45eb391904",
     "semantic_hash": ""
   },
   "src/dialog.ts": {
@@ -306,9 +306,9 @@
     "semantic_hash": ""
   },
   "src/firebase-config.ts": {
-    "mtime": 1796618205.3060343,
-    "seen": 1796618356.1945007,
-    "ast_hash": "6e331b253a36beef286dfc4d35a7c8db",
+    "mtime": 1797648130.4769924,
+    "seen": 1797651465.715733,
+    "ast_hash": "ac85ba07c75fca63094b8b6c1e5dd463",
     "semantic_hash": ""
   },
   "src/icebreakers.ts": {
@@ -438,9 +438,9 @@
     "semantic_hash": ""
   },
   "src/superadmin.ts": {
-    "mtime": 1796911379.959923,
-    "seen": 1796912787.368096,
-    "ast_hash": "220c13614d075fe5f21da70fe453a32e",
+    "mtime": 1797650574.1081226,
+    "seen": 1797651465.715733,
+    "ast_hash": "2287307cde1b645c858815722dfe30cd",
     "semantic_hash": ""
   },
   "src/utils.ts": {
@@ -540,9 +540,9 @@
     "semantic_hash": ""
   },
   "AGENTS.md": {
-    "mtime": 1796671251.7425375,
-    "seen": 1796674567.5691845,
-    "ast_hash": "9b3ce679ef5e7c840ec63b0c7db6d368",
+    "mtime": 1797644872.9399328,
+    "seen": 1797651465.715733,
+    "ast_hash": "a15093642ea6914b76179ebb46c5f064",
     "semantic_hash": ""
   },
   "AUDIT_REPORT.md": {
@@ -696,15 +696,15 @@
     "semantic_hash": ""
   },
   "invest.html": {
-    "mtime": 1797042729.920321,
-    "seen": 1797086893.9572432,
-    "ast_hash": "246c09e92b33102553c1bd366dce6f02",
+    "mtime": 1797646853.9827092,
+    "seen": 1797651465.7206373,
+    "ast_hash": "c0864348b09affb9463e066c20d66f6e",
     "semantic_hash": ""
   },
   "landing.html": {
-    "mtime": 1797639231.8429503,
-    "seen": 1797641717.7787683,
-    "ast_hash": "49796f8ccbeee16610280b5a202f49d3",
+    "mtime": 1797646624.2433598,
+    "seen": 1797651465.7206373,
+    "ast_hash": "713b6e02c1f8917a6bbd0812a5ff936c",
     "semantic_hash": ""
   },
   "network.html": {
@@ -714,9 +714,9 @@
     "semantic_hash": ""
   },
   "partners.html": {
-    "mtime": 1797042746.5581992,
-    "seen": 1797086893.9572432,
-    "ast_hash": "a8fa393ab476f1044231bfe24f8cba7a",
+    "mtime": 1797646624.8286037,
+    "seen": 1797651465.7206373,
+    "ast_hash": "0fa91c0a9cd3b4379ae1f804e00dcbca",
     "semantic_hash": ""
   },
   "pnpm-workspace.yaml": {
@@ -1218,9 +1218,9 @@
     "semantic_hash": ""
   },
   "src/version.ts": {
-    "mtime": 1797637380.6054847,
-    "seen": 1797641717.7770271,
-    "ast_hash": "6638da2a0cb846083aae7b6d9d5fbd67",
+    "mtime": 1797647427.2943392,
+    "seen": 1797651465.715733,
+    "ast_hash": "63ab0c9d18180d70cd6b983e53263bbe",
     "semantic_hash": ""
   },
   "test/face-verify.test.ts": {
@@ -1506,9 +1506,9 @@
     "semantic_hash": ""
   },
   "src/host-admin.ts": {
-    "mtime": 1797638248.7964852,
-    "seen": 1797641717.7770271,
-    "ast_hash": "ce14455bc8b1b2142db17051ec336743",
+    "mtime": 1797647312.641574,
+    "seen": 1797651465.715733,
+    "ast_hash": "ff19b721b653e90ee02b6542c8d7791a",
     "semantic_hash": ""
   },
   "scripts/git-lean-commit.cjs": {
@@ -2016,9 +2016,9 @@
     "semantic_hash": ""
   },
   "src/panels/waitlist-panel.ts": {
-    "mtime": 1796695627.103281,
-    "seen": 1796695805.3167734,
-    "ast_hash": "9c66392b9b376a0ffc241bdda9ed6a2d",
+    "mtime": 1797646632.2138112,
+    "seen": 1797651465.715733,
+    "ast_hash": "237e10267e238dec97513e668ca3e588",
     "semantic_hash": ""
   },
   "scripts/check-repo-hygiene.cjs": {
@@ -2052,9 +2052,9 @@
     "semantic_hash": ""
   },
   "src/panels/acquisition-panel.ts": {
-    "mtime": 1797046715.0119169,
-    "seen": 1797086893.9562438,
-    "ast_hash": "f88ac9d4bd69174f9bbb5f863efe6cc1",
+    "mtime": 1797646642.3763824,
+    "seen": 1797651465.715733,
+    "ast_hash": "d883fe58595377d1c51c787dae44d743",
     "semantic_hash": ""
   },
   "src/panels/nequi-payments-panel.ts": {
@@ -2154,27 +2154,27 @@
     "semantic_hash": ""
   },
   "ronda-mail-studio/src/App.jsx": {
-    "mtime": 1797641511.7984104,
-    "seen": 1797641717.7770271,
-    "ast_hash": "8f45702c8d8cd3ec99869aecc1061ee0",
+    "mtime": 1797647848.2793264,
+    "seen": 1797651465.7127354,
+    "ast_hash": "416231b42012392a3f892df2e5c490e6",
     "semantic_hash": ""
   },
   "ronda-mail-studio/src/components/AliasesView.jsx": {
-    "mtime": 1797044336.5645342,
-    "seen": 1797086893.9562438,
-    "ast_hash": "9fabbfb47bf91f031a11337307a041ef",
+    "mtime": 1797642032.6312284,
+    "seen": 1797651465.7127354,
+    "ast_hash": "f55023b19d913dc68b76e3801e699db9",
     "semantic_hash": ""
   },
   "ronda-mail-studio/src/components/ComposerModal.jsx": {
-    "mtime": 1797044373.4712791,
-    "seen": 1797086893.9562438,
-    "ast_hash": "492dc648945f124e39170aaf106bb5de",
+    "mtime": 1797642479.1118548,
+    "seen": 1797651465.7127354,
+    "ast_hash": "2e3d6779a3fea2fb1b744620e02cca21",
     "semantic_hash": ""
   },
   "ronda-mail-studio/src/components/ContactsView.jsx": {
-    "mtime": 1797044337.5699441,
-    "seen": 1797086893.9562438,
-    "ast_hash": "922076be0974f6b2fe66ce509aa2c7d7",
+    "mtime": 1797642052.2835212,
+    "seen": 1797651465.7127354,
+    "ast_hash": "ad26cfcd053e73f7579e6103f1a6055a",
     "semantic_hash": ""
   },
   "ronda-mail-studio/src/components/MailDetailPane.jsx": {
@@ -2184,9 +2184,9 @@
     "semantic_hash": ""
   },
   "ronda-mail-studio/src/components/NotificationsView.jsx": {
-    "mtime": 1797044772.0071185,
-    "seen": 1797086893.9562438,
-    "ast_hash": "c98639b35ee5f57dd13d2c2eada37be4",
+    "mtime": 1797642033.2093954,
+    "seen": 1797651465.7127354,
+    "ast_hash": "3a8907ff76c9682bfec75a109eb0bd11",
     "semantic_hash": ""
   },
   "ronda-mail-studio/src/components/QueueView.jsx": {
@@ -2196,9 +2196,9 @@
     "semantic_hash": ""
   },
   "ronda-mail-studio/src/components/SettingsModal.jsx": {
-    "mtime": 1797044372.404887,
-    "seen": 1797086893.9562438,
-    "ast_hash": "6c906da992821ffefcf9e7aaa6715ba7",
+    "mtime": 1797641995.9682534,
+    "seen": 1797651465.7127354,
+    "ast_hash": "fd513aabb5ddcbc5a9d8eba861a31c82",
     "semantic_hash": ""
   },
   "ronda-mail-studio/src/components/Sidebar.jsx": {
@@ -2208,9 +2208,9 @@
     "semantic_hash": ""
   },
   "ronda-mail-studio/src/components/TemplatesView.jsx": {
-    "mtime": 1797041378.0978096,
-    "seen": 1797086893.9562438,
-    "ast_hash": "7001e402656970d24c832ca2aff80b7d",
+    "mtime": 1797649134.0695305,
+    "seen": 1797651465.7127354,
+    "ast_hash": "b0b292e4dced81dfa166e72d6ea816a6",
     "semantic_hash": ""
   },
   "ronda-mail-studio/src/components/TopBar.jsx": {
@@ -2220,9 +2220,9 @@
     "semantic_hash": ""
   },
   "ronda-mail-studio/src/data/defaultTemplates.js": {
-    "mtime": 1797041212.4082108,
-    "seen": 1797086893.9562438,
-    "ast_hash": "9927b67c71f1bd623893fa05c0b7ab73",
+    "mtime": 1797650252.241327,
+    "seen": 1797651465.7127354,
+    "ast_hash": "f5521c442e13bd368530c51b83f1c518",
     "semantic_hash": ""
   },
   "ronda-mail-studio/src/main.jsx": {
@@ -2232,15 +2232,15 @@
     "semantic_hash": ""
   },
   "ronda-mail-studio/src/services/mailerApi.js": {
-    "mtime": 1797044338.5112708,
-    "seen": 1797086893.9562438,
-    "ast_hash": "adfedf6c34d417af9fb0c4bb0d68733f",
+    "mtime": 1797650175.2681065,
+    "seen": 1797651465.7127354,
+    "ast_hash": "e7cb0d40c42494eb1ef329b37434053b",
     "semantic_hash": ""
   },
   "ronda-mail-studio/src/store/useMailStore.js": {
-    "mtime": 1797044774.339805,
-    "seen": 1797086893.9562438,
-    "ast_hash": "1744046765d590566ed71db9682d0ddd",
+    "mtime": 1797647846.9712453,
+    "seen": 1797651465.7127354,
+    "ast_hash": "a6695497c705df253a3e993368860664",
     "semantic_hash": ""
   },
   "ronda-mail-studio/vite.config.js": {
@@ -2340,9 +2340,9 @@
     "semantic_hash": ""
   },
   "ronda-mail-studio/index.html": {
-    "mtime": 1797043362.2015367,
-    "seen": 1797086893.9572432,
-    "ast_hash": "6be3548b553747fa409353b6a28ba355",
+    "mtime": 1797649260.4305384,
+    "seen": 1797651465.7237558,
+    "ast_hash": "018f68961f5bbb34d68697d023b76ac5",
     "semantic_hash": ""
   },
   "test/test-stress-concurrency.cjs": {
@@ -2382,27 +2382,27 @@
     "semantic_hash": ""
   },
   "ronda-mail-studio/src/components/InboxView.jsx": {
-    "mtime": 1797641493.364848,
-    "seen": 1797641717.7770271,
-    "ast_hash": "1b79b64f3657da1210b66a97e1ad88b2",
+    "mtime": 1797643275.5405445,
+    "seen": 1797651465.7127354,
+    "ast_hash": "06d8f1aaad3e56a70de4440b09d00bbe",
     "semantic_hash": ""
   },
   "ronda-mail-studio/src/components/LoginView.jsx": {
-    "mtime": 1797638883.8380222,
-    "seen": 1797641717.7770271,
-    "ast_hash": "1f890322a06532d9192914b2d3b7f393",
+    "mtime": 1797642299.5533936,
+    "seen": 1797651465.7127354,
+    "ast_hash": "f38d396fbdcbdf2096e4d65f131232df",
     "semantic_hash": ""
   },
   "ronda-mail-studio/src/services/firebaseAuth.js": {
-    "mtime": 1797641491.9009547,
-    "seen": 1797641717.7770271,
-    "ast_hash": "d3ffa8f0c29b42f90126bbec79890a79",
+    "mtime": 1797642298.8837123,
+    "seen": 1797651465.7127354,
+    "ast_hash": "9e89cb2b83d95da1d45942660924a3f6",
     "semantic_hash": ""
   },
   "ronda-mail-studio/src/services/inboxService.js": {
-    "mtime": 1797641492.619811,
-    "seen": 1797641717.7770271,
-    "ast_hash": "814a13beb5962d566774370e36533599",
+    "mtime": 1797643271.6908598,
+    "seen": 1797651465.7127354,
+    "ast_hash": "0669c2e990ceb5900034f2313e882f08",
     "semantic_hash": ""
   },
   "ronda-mailer/local-dev.mjs": {
@@ -2412,9 +2412,9 @@
     "semantic_hash": ""
   },
   "ronda-mailer/src/resend.js": {
-    "mtime": 1797638076.7325518,
-    "seen": 1797641717.7770271,
-    "ast_hash": "d46ba9a241c243eef799b8e0e0194467",
+    "mtime": 1797642738.2654243,
+    "seen": 1797651465.7127354,
+    "ast_hash": "0cd5caea9e72e1fd815c2cf4b8db3bed",
     "semantic_hash": ""
   },
   "src/cookie-consent.ts": {
@@ -2433,6 +2433,60 @@
     "mtime": 1797637835.248655,
     "seen": 1797641717.7787683,
     "ast_hash": "e8352b0601e649c1808aab1f864606d5",
+    "semantic_hash": ""
+  },
+  "ronda-mail-studio/src/components/BannerConfigModule.jsx": {
+    "mtime": 1797649133.5335143,
+    "seen": 1797651465.7127354,
+    "ast_hash": "56c426178f200098f291b02cdf7437fe",
+    "semantic_hash": ""
+  },
+  "ronda-mail-studio/src/components/ConfirmModal.jsx": {
+    "mtime": 1797641978.228994,
+    "seen": 1797651465.7127354,
+    "ast_hash": "e14d98cbd1178527092bc32815892e58",
+    "semantic_hash": ""
+  },
+  "ronda-mail-studio/src/components/ModalShell.jsx": {
+    "mtime": 1797641976.8656118,
+    "seen": 1797651465.7127354,
+    "ast_hash": "d7ce519e6cf3192deb7e9d0c1e5def08",
+    "semantic_hash": ""
+  },
+  "ronda-mail-studio/src/services/bannerBuilder.js": {
+    "mtime": 1797649122.785679,
+    "seen": 1797651465.7127354,
+    "ast_hash": "e4b1977d3689b62b42a1b5f2153b7c0a",
+    "semantic_hash": ""
+  },
+  "ronda-mail-studio/src/services/waitlistService.js": {
+    "mtime": 1797647846.1639419,
+    "seen": 1797651465.7127354,
+    "ast_hash": "fcee216ec586d04677d6d72d9319410f",
+    "semantic_hash": ""
+  },
+  "scripts/simulate-night-9.mjs": {
+    "mtime": 1797651035.7991724,
+    "seen": 1797651465.715733,
+    "ast_hash": "3feb209a122b13f9da25f0056ae7c0c5",
+    "semantic_hash": ""
+  },
+  "docs/CLINE_LOOP_MAIL_PRODUCTION.md": {
+    "mtime": 1797644316.1395135,
+    "seen": 1797651465.716737,
+    "ast_hash": "0af7ea77fdf3dd9a07e69320a14a26b6",
+    "semantic_hash": ""
+  },
+  "public/cline-tasks.html": {
+    "mtime": 1797644791.5558972,
+    "seen": 1797651465.7206373,
+    "ast_hash": "63447b2a9e0f8c4b513cb311211b9441",
+    "semantic_hash": ""
+  },
+  "ronda-mail-studio/public/favicon.svg": {
+    "mtime": 1797649259.9560976,
+    "seen": 1797651465.7247589,
+    "ast_hash": "fbc7f2dda274178b3467270ca841ae6d",
     "semantic_hash": ""
   }
 }

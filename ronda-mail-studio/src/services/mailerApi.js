@@ -13,12 +13,14 @@ export function applyTemplateVariables(text, variables = {}) {
     nombre: variables.nombre?.trim() || 'Invitado/a',
     fecha: variables.fecha?.trim() || 'Próximo jueves · 7:30 PM',
     gastrobar: variables.gastrobar?.trim() || 'Gastrobar Aliado RONDA',
+    bannerUrl: variables.bannerUrl || 'https://ronda.uno/assets/banner-waitlist.jpg',
   };
 
   return text
     .replace(/\{\{\s*nombre\s*\}\}/gi, map.nombre)
     .replace(/\{\{\s*fecha\s*\}\}/gi, map.fecha)
-    .replace(/\{\{\s*gastrobar\s*\}\}/gi, map.gastrobar);
+    .replace(/\{\{\s*gastrobar\s*\}\}/gi, map.gastrobar)
+    .replace(/\\{\\{\\s*bannerUrl\\s*\\}\\}/gi, map.bannerUrl);
 }
 
 export function sleep(ms) {

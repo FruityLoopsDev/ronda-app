@@ -5,6 +5,7 @@ import {
   RESEND_RATE_DELAY_MS,
   sendBatchEmails,
 } from '../services/mailerApi';
+import { fetchSuperAdminWaitlist } from '../services/waitlistService';
 
 const STORAGE_KEYS = {
   sent: 'ronda_mail_studio_v1_sent',
@@ -436,7 +437,11 @@ export function useMailStore() {
 
   const syncContactsFromSuperAdmin = useCallback(async () => {
     const url = settings.superadminSyncUrl?.trim();
-    if (!url) throw new Error('Configura la URL de Sync SuperAdmin en Configuración.');
+    if (!url) {
+      const normalized = await fetchSuperAdminWaitlist();
+      const added = mergeContacts(normalized);
+      return { total: normalized.length, added, source: 'firestore' };
+    }
     const res = await fetch(url, {
       headers: settings.apiKey ? { 'X-Ronda-Key': settings.apiKey.trim() } : {},
     });

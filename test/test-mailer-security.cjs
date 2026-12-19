@@ -72,7 +72,10 @@ console.log('PASS [mailer]: TLS (https) es obligatorio en RONDA_MAILER_URL');
 function simulateRequireAuth(headers) {
   const authHeader = headers['authorization'];
   const headerValue = Array.isArray(authHeader) ? authHeader[0] : authHeader;
-  if (!headerValue || !headerValue.startsWith('Bearer ')) {
+  const token = headerValue && headerValue.startsWith('Bearer ')
+    ? headerValue.slice('Bearer '.length).trim()
+    : '';
+  if (!token) {
     const err = new Error('Falta el encabezado Authorization: Bearer <ID Token>.');
     err.statusCode = 401;
     throw err;

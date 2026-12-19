@@ -62,9 +62,21 @@ export class ProfileService {
     const statVenues = document.getElementById('stat-venues');
     const statMatches = document.getElementById('stat-matches');
 
-    const rounds = user.stats?.roundsPlayed || 0;
-    const venues = user.stats?.venuesVisited || 0;
-    const matches = user.stats?.matchesCount || 0;
+    const history = Array.isArray(user.reservationsHistory) ? user.reservationsHistory : [];
+    const venueSet = new Set(
+      history.map((h) => h?.venueName).filter((v): v is string => Boolean(v && v.trim()))
+    );
+    if (venueSet.size === 0 && user.postEventState?.venueName) {
+      venueSet.add(user.postEventState.venueName);
+    }
+
+    const rounds = Math.max(user.stats?.roundsPlayed || 0, history.length);
+    const venues = Math.max(user.stats?.venuesVisited || 0, venueSet.size);
+    const matches = Math.max(
+      user.stats?.matchesCount || 0,
+      Array.isArray(user.matches) ? user.matches.length : 0,
+      Array.isArray(user.postEventState?.matches) ? user.postEventState.matches.length : 0
+    );
 
     if (statRounds) statRounds.textContent = rounds.toString();
     if (statVenues) statVenues.textContent = venues.toString();

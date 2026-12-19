@@ -110,12 +110,14 @@ function validateEmail(value: string): string {
 async function requireAuth(req: { headers: Record<string, string | string[] | undefined> }): Promise<{ uid: string }> {
   const authHeader = req.headers["authorization"];
   const headerValue = Array.isArray(authHeader) ? authHeader[0] : authHeader;
-  if (!headerValue || !headerValue.startsWith("Bearer ")) {
+  const idToken = headerValue && headerValue.startsWith("Bearer ")
+    ? headerValue.slice("Bearer ".length).trim()
+    : "";
+  if (!idToken) {
     const err: any = new Error("Falta el encabezado Authorization: Bearer <ID Token>.");
     err.statusCode = 401;
     throw err;
   }
-  const idToken = headerValue.slice("Bearer ".length).trim();
   const decoded = await getAuth().verifyIdToken(idToken);
   return { uid: decoded.uid };
 }

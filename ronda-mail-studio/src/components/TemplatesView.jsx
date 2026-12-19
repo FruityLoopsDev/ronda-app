@@ -12,6 +12,7 @@ import {
   Save,
 } from 'lucide-react';
 import { applyTemplateVariables } from '../services/mailerApi';
+import { BannerConfigModule } from './BannerConfigModule';
 
 export function TemplatesView({
   templates,
@@ -280,6 +281,12 @@ export function TemplatesView({
                   className="w-full h-9 px-3 rounded-xl bg-[#0A0A0A] border border-[#262626] text-sm text-white focus:outline-none focus:border-[#D4AF37]/60"
                 />
               </div>
+              <BannerConfigModule
+                html={editingTpl.html}
+                onChangeHtml={(nextHtml) =>
+                  setEditingTpl((prev) => ({ ...prev, html: nextHtml }))
+                }
+              />
               <div>
                 <label className="block text-xs text-neutral-400 mb-1">Código HTML</label>
                 <textarea

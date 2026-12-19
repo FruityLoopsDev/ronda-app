@@ -189,4 +189,72 @@ export const DEFAULT_TEMPLATES = [
 </body>
 </html>`,
   },
+  {
+    id: 'tpl-lista-espera',
+    name: 'Confirmación Lista de Espera',
+    category: 'Operación',
+    description: 'Confirma la incorporación a la lista de espera de RONDA con detalles del evento.',
+    subject: 'Confirmación Lista de Espera - RONDA',
+    isDefault: true,
+    updatedAt: '2026-12-18T12:00:00.000Z',
+    html: `<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Confirmación de Lista de Espera — RONDA</title>
+</head>
+<body style="margin:0;padding:0;background-color:#0A0A0A;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#F5F5F5;">
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background-color:#0A0A0A;padding:32px 16px;">
+    <tr>
+      <td align="center">
+        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:560px;background-color:#141414;border:1px solid #262626;border-radius:16px;overflow:hidden;">
+          <tr>
+            <td style="padding:28px 32px 20px;border-bottom:1px solid #262626;text-align:center;">
+              <div style="font-size:11px;letter-spacing:4px;text-transform:uppercase;color:#D4AF37;font-weight:700;">RONDA · BOGOTÁ</div>
+              <h1 style="margin:12px 0 0;font-size:24px;line-height:1.25;color:#FFFFFF;font-weight:600;">Te esperamos en nuestra próxima noche RONDA</h1>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:28px 32px;">
+              <p style="margin:0 0 16px;font-size:15px;line-height:1.6;color:#D4D4D4;">
+                Hola <strong style="color:#FFFFFF;">{{nombre}}</strong>,
+              </p>
+              <p style="margin:0 0 22px;font-size:15px;line-height:1.6;color:#A3A3A3;">
+                Hemos recibido tu solicitud para formar parte de nuestra comunidad exclusiva. Estamos curando una noche especial de conversaciones significativas y excelente coctelería.
+              </p>
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background-color:#0F0F0F;border:1px solid #262626;border-radius:12px;margin-bottom:24px;">
+                <tr>
+                  <td style="padding:18px 20px;">
+                    <div style="font-size:11px;text-transform:uppercase;letter-spacing:1.5px;color:#D4AF37;margin-bottom:8px;font-weight:600;">Detalles del evento</div>
+                    <p style="margin:0 0 6px;font-size:14px;color:#F5F5F5;"><strong>Fecha y hora:</strong> {{fecha}}</p>
+                    <p style="margin:0 0 6px;font-size:14px;color:#F5F5F5;"><strong>Lugar:</strong> {{gastrobar}}</p>
+                    <p style="margin:0;font-size:14px;color:#A3A3A3;"><strong>Recomendación:</strong> Llega 15 minutos antes para tu check-in y bebida de bienvenida.</p>
+                  </td>
+                </tr>
+              </table>
+              <table role="presentation" cellspacing="0" cellpadding="0" style="margin:0 auto 20px;">
+                <tr>
+                  <td style="border-radius:10px;background-color:#D4AF37;">
+                    <a href="https://ronda.uno" target="_blank" style="display:inline-block;padding:13px 26px;font-size:14px;font-weight:700;color:#0A0A0A;text-decoration:none;letter-spacing:0.3px;">Ver nuestro calendario de eventos</a>
+                  </td>
+                </tr>
+              </table>
+              <p style="margin:0;font-size:13px;line-height:1.5;color:#737373;text-align:center;">
+                Si surge algún imprevisto, responde a este correo con al menos 24h de anticipación.
+              </p>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:18px 32px;background-color:#0F0F0F;border-top:1px solid #262626;text-align:center;">
+              <p style="margin:0;font-size:12px;color:#525252;">© RONDA · Experiencias sociales presenciales en Bogotá</p>
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>`,
+  },
 ];

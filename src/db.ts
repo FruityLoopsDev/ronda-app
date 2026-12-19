@@ -1652,6 +1652,119 @@ export class DatabaseInterface {
     });
   }
 
+  // --- Chats Efímeros Post-Evento (48h en UI / 72h TTL en Firestore Rules) ---
+  buildMatchChatId(eventId: string, uid1: string, uid2: string): string {
+    const sorted = [uid1, uid2].sort().join('_');
+    const safeEvent = (eventId || 'ronda').replace(/[^a-zA-Z0-9_-]/g, '');
+    return `chat_${safeEvent}_${sorted}`;
+  }
+
+  async ensureMatchChat(
+    eventId: string,
+    myUid: string,
+    partnerUid: string,
+    expiresAtMs?: number
+  ): Promise<{ chatId: string; chatExpiresAtMs: number }> {
+    const fs = this._getFirestore();
+    const chatId = this.buildMatchChatId(eventId, myUid, partnerUid);
+    const chatRef = doc(fs, 'chats', chatId);
+    const defaultExpMs = expiresAtMs && expiresAtMs > Date.now()
+      ? expiresAtMs
+      : Date.now() + 48 * 3600000;
+
+    try {
+      const snap = await getDoc(chatRef);
+      if (snap.exists()) {
+        const data = snap.data() as any;
+        const expMs = data.chatExpiresAt?.toMillis?.()
+          || data.expiresAt?.toMillis?.()
+          || defaultExpMs;
+        return { chatId, chatExpiresAtMs: expMs };
+      }
+    } catch {
+      // Si el doc aún no existe, firestore.rules rechaza getDoc sobre resource null;
+      // procedemos a crear el documento con allow create.
+    }
+
+    const nowMs = Date.now();
+    const revealTs = Timestamp.fromMillis(nowMs - 5000);
+    const expiresTs = Timestamp.fromMillis(defaultExpMs);
+    const participants = [myUid, partnerUid].sort();
+
+    try {
+      await setDoc(chatRef, {
+        id: chatId,
+        eventId: eventId || 'ronda',
+        participants,
+        createdAt: Timestamp.fromMillis(nowMs),
+        revealAt: revealTs,
+        chatExpiresAt: expiresTs,
+        lastMessage: '',
+        updatedAt: Timestamp.fromMillis(nowMs)
+      });
+    } catch (createErr) {
+      // Posible carrera si el otro participante lo creó justo al mismo tiempo
+      const retrySnap = await getDoc(chatRef);
+      if (!retrySnap.exists()) throw createErr;
+      const data = retrySnap.data() as any;
+      return {
+        chatId,
+        chatExpiresAtMs: data.chatExpiresAt?.toMillis?.() || defaultExpMs
+      };
+    }
+
+    return { chatId, chatExpiresAtMs: defaultExpMs };
+  }
+
+  subscribeToChatMessages(
+    chatId: string,
+    callback: (messages: { id: string; senderId: string; text: string; timestamp: number }[]) => void,
+    onError?: (err: any) => void
+  ): Unsubscribe {
+    const fs = this._getFirestore();
+    const q = query(
+      collection(fs, 'chats', chatId, 'messages'),
+      orderBy('timestamp', 'asc')
+    );
+    return onSnapshot(q, (snap) => {
+      const list: { id: string; senderId: string; text: string; timestamp: number }[] = [];
+      snap.forEach((docSnap) => {
+        const d = docSnap.data() as any;
+        list.push({
+          id: docSnap.id,
+          senderId: String(d.senderId || ''),
+          text: String(d.text || ''),
+          timestamp: typeof d.timestamp === 'number'
+            ? d.timestamp
+            : (d.createdAt?.toMillis?.() || Date.now())
+        });
+      });
+      callback(list);
+    }, (err) => {
+      console.error('[DB] Error en suscripción a chat:', err);
+      onError?.(err);
+    });
+  }
+
+  async sendChatMessage(chatId: string, senderId: string, text: string): Promise<void> {
+    const fs = this._getFirestore();
+    const nowMs = Date.now();
+    await addDoc(collection(fs, 'chats', chatId, 'messages'), {
+      senderId,
+      text,
+      createdAt: Timestamp.fromMillis(nowMs),
+      timestamp: nowMs
+    });
+    try {
+      await updateDoc(doc(fs, 'chats', chatId), {
+        lastMessage: text.slice(0, 140),
+        updatedAt: Timestamp.fromMillis(nowMs)
+      });
+    } catch (err) {
+      console.warn('[DB] Mensaje enviado pero no se actualizó lastMessage:', err);
+    }
+  }
+
   // --- Venues (Red) ---
   async getVenues(): Promise<Venue[]> {
     try {

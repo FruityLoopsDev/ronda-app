@@ -18,6 +18,7 @@ import {
   deleteInboxEmails,
   createSimulatedInboxEmail,
 } from './services/inboxService';
+import { subscribeSuperAdminWaitlist } from './services/waitlistService';
 import { LoginView } from './components/LoginView';
 import { AccessDeniedView } from './components/AccessDeniedView';
 import { InboxView } from './components/InboxView';
@@ -86,6 +87,19 @@ function MailStudioWorkspace({ currentUser, onSignOut }) {
     );
     return () => unsub();
   }, []);
+
+  useEffect(() => {
+    if (!canManageSettings) return undefined;
+    const unsub = subscribeSuperAdminWaitlist(
+      (items) => {
+        if (items.length > 0) store.mergeContacts(items);
+      },
+      (err) => {
+        console.warn('[MailStudio] No se pudo suscribir a lista de espera:', err);
+      }
+    );
+    return () => unsub();
+  }, [canManageSettings, store.mergeContacts]);
 
   const unreadInboxCount = useMemo(
     () => inboxEmails.filter((m) => !m.read).length,
@@ -587,7 +601,7 @@ function MailStudioWorkspace({ currentUser, onSignOut }) {
             <ContactsView
               contacts={store.contacts}
               searchQuery={searchQuery}
-              hasSyncUrl={Boolean(store.settings.superadminSyncUrl?.trim())}
+              hasSyncUrl={true}
               onSaveContact={(c) => {
                 store.saveContact(c);
                 notify('Contacto guardado.', 'success');

@@ -3614,8 +3614,8 @@ export class HostAdminController {
       if (!statusEl) return;
       statusEl.textContent = text;
       statusEl.style.color = kind === 'success' ? 'var(--luz)' : (kind === 'error' ? '#ff6b6b' : 'var(--humo)');
-      confirmEl?.style.display = kind === 'success' ? 'block' : 'none';
-      if (kind === 'idle') docIdEl!.textContent = '';
+      if (confirmEl) confirmEl.style.display = kind === 'success' ? 'block' : 'none';
+      if (kind === 'idle' && docIdEl) docIdEl.textContent = '';
     }
 
     function setSubmitting(submitting: boolean) {
@@ -3671,8 +3671,8 @@ export class HostAdminController {
         state = 'success'; setSubmitting(false);
         setStatus('success', 'Ticket creado correctamente.');
         if (docIdEl) docIdEl.textContent = `Ref: ${envPrefix()}${docId}`;
-        confirmEl?.style.display = 'block';
-        msgArea.value = ''; if (ctxInput) ctxInput.value = ''; if (evtInput) evtInput.value = ''; if (prioritySelect) prioritySelect.value = 'P3';
+        if (confirmEl) confirmEl.style.display = 'block';
+        if (msgArea) msgArea.value = ''; if (ctxInput) ctxInput.value = ''; if (evtInput) evtInput.value = ''; if (prioritySelect) prioritySelect.value = 'P3';
         renderTicketList();
       } catch (e: any) { setSubmitting(false); setStatus('error', e?.message || 'Error al crear el ticket.'); }
     });

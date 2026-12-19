@@ -280,13 +280,33 @@ export class SuperAdminController {
           </button>
         `;
         filtersEl.innerHTML = `
-          <select class="ronda-input" style="margin-bottom:0; max-width:190px; font-size:11.5px; padding:6px 10px;">
+          <select id="sa-filter-events" class="ronda-input" style="margin-bottom:0; max-width:190px; font-size:11.5px; padding:6px 10px;">
+            <option value="all">Todas las noches</option>
             <option value="upcoming">Próximas noches</option>
             <option value="live">En curso ahora</option>
             <option value="past">Finalizadas</option>
           </select>
           <span style="font-size:11px; color:var(--humo); font-family:var(--font-mono);">Rotación: Rondas de 6 minutos</span>
         `;
+        document.getElementById('sa-filter-events')?.addEventListener('change', async (ev) => {
+          const val = (ev.target as HTMLSelectElement).value;
+          const stage = document.getElementById('sa-stage');
+          if (!stage) return;
+          const allEvents = await DB.getAllEvents();
+          const filtered = allEvents.filter((e) => {
+            if (val === 'upcoming') {
+              return e.status !== 'finished' && e.status !== 'completed' && e.status !== 'cancelled' && e.status !== 'live';
+            }
+            if (val === 'live') {
+              return e.status === 'live' || e.status === 'active' || e.status === 'in_progress';
+            }
+            if (val === 'past') {
+              return e.status === 'finished' || e.status === 'completed';
+            }
+            return true;
+          });
+          await this.renderFilteredEventsList(stage, filtered);
+        });
         break;
 
       case 'bookings':
@@ -586,7 +606,7 @@ export class SuperAdminController {
   // --- SECCIÓN 3: NOCHES Y EVENTOS ---
   private async renderEventsSection(stage: HTMLElement) {
     const events = await DB.getAllEvents();
-    const upcomingEvents = events.filter(e => e.status !== 'completed' && e.status !== 'cancelled');
+    const upcomingEvents = events.filter(e => e.status !== 'finished' && e.status !== 'completed' && e.status !== 'cancelled');
     const nextEvent = upcomingEvents[0];
     const totalSold = events.reduce((acc, e) => acc + (e.participants?.length || 0), 0);
     const totalCapacity = events.reduce((acc, e) => acc + (e.capacity || (e.tables ? e.tables * 2 : 24)), 0);
@@ -1026,12 +1046,16 @@ export class SuperAdminController {
     return events.map((e) => {
       const badge = this.formatEventDateBadge(e);
       const isCancelled = e.status === 'cancelled';
-      return `<div style="display:flex; justify-content:space-between; align-items:center; background:rgba(243,237,226,0.03); border:1px solid var(--linea); border-radius:12px; padding:16px; flex-wrap:wrap; gap:12px;"><div style="display:flex; align-items:center; gap:14px;"><input type="checkbox" class="sa-event-select-cb" data-event-id="${escapeHtml(e.id)}"><div class="sa-event-date-tile${isCancelled ? ' is-cancelled' : ''}"><div class="sa-event-date-top">${escapeHtml(badge.top)}</div><div class="sa-event-date-body"><span class="sa-event-date-day">${escapeHtml(badge.day)}</span>${badge.month ? `<span class="sa-event-date-month">${escapeHtml(badge.month)}</span>` : ''}</div></div><div><b style="font-size:14px; color:var(--papel); display:block;">${escapeHtml(e.name || 'Speed Dating · Noche Clásica')}</b><span style="font-size:11.5px; color:var(--humo);">${escapeHtml(e.dayDate || 'Fecha por confirmar')} · ${escapeHtml(e.venueName || 'Local asignado')} · ${e.participants?.length || 0} confirmados</span></div></div><div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">${buildNightMenuStatusBadgeHtml(e.menu)}<span style="font-size:10.5px; font-family:var(--font-mono); color:${isCancelled ? '#f87171' : '#79D3AC'}; background:${isCancelled ? 'rgba(239,68,68,0.12)' : 'rgba(121,211,172,0.1)'}; padding:4px 10px; border-radius:999px;">${e.status || 'Activa'}</span>${!isCancelled && e.status !== 'completed' && e.status !== 'finished' ? `<button type="button" class="btn sa-btn-cancel-event" data-event-id="${escapeHtml(e.id)}" style="background:rgba(240,168,48,0.12); border:1px solid rgba(240,168,48,0.35); color:var(--luz); font-size:11px; padding:7px 12px; border-radius:8px; cursor:pointer;">✕ Cancelar</button>` : ''}<button type="button" class="btn sa-btn-delete-event" data-event-id="${escapeHtml(e.id)}" style="background:rgba(239,68,68,0.12); border:1px solid rgba(239,68,68,0.35); color:#f87171; font-size:11px; padding:7px 12px; border-radius:8px; cursor:pointer;" title="Eliminar evento permanentemente">🗑️ Eliminar</button><a href="/admin.html" class="btn ambar" style="font-size:11px; padding:7px 14px; text-decoration:none; font-weight:700;">Control en Sala</a></div></div>`;
+      const isFinished = e.status === 'finished' || e.status === 'completed';
+      const statusLabel = isCancelled ? 'Cancelada' : (isFinished ? 'Finalizada' : (e.status || 'Activa'));
+      const statusColor = isCancelled ? '#f87171' : (isFinished ? 'var(--luz)' : '#79D3AC');
+      const statusBg = isCancelled ? 'rgba(239,68,68,0.12)' : (isFinished ? 'rgba(240,168,48,0.14)' : 'rgba(121,211,172,0.1)');
+      return `<div style="display:flex; justify-content:space-between; align-items:center; background:rgba(243,237,226,0.03); border:1px solid var(--linea); border-radius:12px; padding:16px; flex-wrap:wrap; gap:12px;"><div style="display:flex; align-items:center; gap:14px;"><input type="checkbox" class="sa-event-select-cb" data-event-id="${escapeHtml(e.id)}"><div class="sa-event-date-tile${isCancelled ? ' is-cancelled' : ''}"><div class="sa-event-date-top">${escapeHtml(badge.top)}</div><div class="sa-event-date-body"><span class="sa-event-date-day">${escapeHtml(badge.day)}</span>${badge.month ? `<span class="sa-event-date-month">${escapeHtml(badge.month)}</span>` : ''}</div></div><div><b style="font-size:14px; color:var(--papel); display:block;">${escapeHtml(e.name || 'Speed Dating · Noche Clásica')}</b><span style="font-size:11.5px; color:var(--humo);">${escapeHtml(e.dayDate || 'Fecha por confirmar')} · ${escapeHtml(e.venueName || 'Local asignado')} · ${e.participants?.length || 0} confirmados</span></div></div><div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">${buildNightMenuStatusBadgeHtml(e.menu)}<span style="font-size:10.5px; font-family:var(--font-mono); color:${statusColor}; background:${statusBg}; padding:4px 10px; border-radius:999px;">${escapeHtml(statusLabel)}</span>${!isCancelled && !isFinished ? `<button type="button" class="btn sa-btn-cancel-event" data-event-id="${escapeHtml(e.id)}" style="background:rgba(240,168,48,0.12); border:1px solid rgba(240,168,48,0.35); color:var(--luz); font-size:11px; padding:7px 12px; border-radius:8px; cursor:pointer;">✕ Cancelar</button>` : ''}<button type="button" class="btn sa-btn-delete-event" data-event-id="${escapeHtml(e.id)}" style="background:rgba(239,68,68,0.12); border:1px solid rgba(239,68,68,0.35); color:#f87171; font-size:11px; padding:7px 12px; border-radius:8px; cursor:pointer;" title="Eliminar evento permanentemente">🗑️ Eliminar</button><a href="/admin.html" class="btn ambar" style="font-size:11px; padding:7px 14px; text-decoration:none; font-weight:700;">Control en Sala</a></div></div>`;
     }).join('');
   }
 
   private async renderFilteredEventsList(stage: HTMLElement, events: RondaEvent[]): Promise<void> {
-    const upcomingEvents = events.filter(e => e.status !== 'completed' && e.status !== 'cancelled');
+    const upcomingEvents = events.filter(e => e.status !== 'finished' && e.status !== 'completed' && e.status !== 'cancelled');
     const nextEvent = upcomingEvents[0];
     const totalSold = events.reduce((acc, e) => acc + (e.participants?.length || 0), 0);
     const totalCapacity = events.reduce((acc, e) => acc + (e.capacity || (e.tables ? e.tables * 2 : 24)), 0);

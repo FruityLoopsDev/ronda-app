@@ -82,6 +82,10 @@ class ClientAppService {
   private roundEndsAt: number = 0;
   private lastUpdateTime: number = 0;
   chatMessages: { id: string; sender: 'me' | 'partner'; text: string; time: string; timestamp: number }[] = [];
+  activeChatId: string | null = null;
+  activeChatPartnerUid: string | null = null;
+  activeChatPartnerName: string = '';
+  chatUnsub: (() => void) | null = null;
   eventsLoaded = false;
   eventsLoading = false;
   private eventsPromise: Promise<void> | null = null;
@@ -113,6 +117,11 @@ class ClientAppService {
         this.unsubscribeUser = null;
         this.subscribedUserUid = null;
       }
+      if (this.chatUnsub) {
+        this.chatUnsub();
+        this.chatUnsub = null;
+      }
+      this.activeChatId = null;
       this.stopTimer();
       this.stopCountdown();
       this.selectedEvent = null;
@@ -177,6 +186,11 @@ class ClientAppService {
     });
 
     document.getElementById('btn-temporal-chat-close')?.addEventListener('click', () => {
+      if (this.chatUnsub) {
+        this.chatUnsub();
+        this.chatUnsub = null;
+      }
+      this.activeChatId = null;
       const modal = document.getElementById('modal-temporal-chat');
       if (modal) modal.classList.remove('active');
     });
@@ -215,25 +229,24 @@ document.getElementById('btn-chat-send')?.addEventListener('click', () => {
           status: 'confirmed'
         };
 
-        const now = new Date();
-        const timeStr = `${now.getHours()}:${now.getMinutes().toString().padStart(2, '0')}`;
-
-        const confirmationMsg: { id: string; sender: 'me' | 'partner'; text: string; time: string; timestamp: number } = {
-          id: 'msg_2nd_date_' + Date.now(),
-          sender: 'partner',
-          text: `🎉 ¡Segunda cita confirmada por RONDA! Tenemos reservada nuestra mesa para 2 en ${venueName} con -25% de descuento el Viernes a las 20:30. ¡Nos vemos allá! 🍸`,
-          time: timeStr,
-          timestamp: Date.now()
-        };
-
-        this.chatMessages.push(confirmationMsg);
-        user.postEventState.chatHistory = this.chatMessages;
+        const confirmationText = `🎉 ¡Segunda cita confirmada por RONDA! Tenemos reservada nuestra mesa para 2 en ${venueName} con -25% de descuento el Viernes a las 20:30. ¡Nos vemos allá! 🍸`;
+        if (this.activeChatId) {
+          try {
+            await DB.sendChatMessage(this.activeChatId, user.uid, confirmationText);
+          } catch (err) {
+            console.warn('[Chat] No se pudo enviar confirmación al chat compartido:', err);
+          }
+        }
         await DB.updateUserProfile(user.uid, { postEventState: user.postEventState });
 
         this.renderChatStream();
         this.showToast('🍸 ¡Segunda cita agendada con éxito!');
         
-        // Cierra el chat y refresca la vista principal para bloquear el chat (si esa es la lógica)
+        if (this.chatUnsub) {
+          this.chatUnsub();
+          this.chatUnsub = null;
+        }
+        this.activeChatId = null;
         document.getElementById('modal-temporal-chat')?.classList.remove('active');
         this.renderClientView();
       }
@@ -789,6 +802,22 @@ document.getElementById('btn-chat-send')?.addEventListener('click', () => {
       return;
     }
 
+    if (user?.postEventState?.isRevealed && Array.isArray(user.postEventState.matches) && user.postEventState.matches.length > 0) {
+      const mCount = user.postEventState.matches.length;
+      html += `
+        <div class="feed-status-card is-confirmed feed-status-card--compact">
+          <div class="feed-status-header">
+            <span class="kicker">💌 EL DÍA DESPUÉS · CHAT ACTIVO (48H)</span>
+            <b class="title">${mCount === 1 ? '1 Match Mutuo disponible' : `${mCount} Matches Mutuos disponibles`}</b>
+            <span class="subtitle">${escapeHtml(user.postEventState.venueName || 'Noche RONDA')} · Coordina tu 2ª cita</span>
+          </div>
+          <div class="feed-status-actions">
+            <button id="btn-feed-open-day-after" class="btn ambar">Abrir Chat</button>
+          </div>
+        </div>
+      `;
+    }
+
     const paymentPending = Boolean(user?.paymentPending && !user?.hasTicket);
 
     if (paymentPending && user?.paymentReference) {
@@ -942,6 +971,11 @@ document.getElementById('btn-chat-send')?.addEventListener('click', () => {
     });
 
     feed.innerHTML = html;
+
+    document.getElementById('btn-feed-open-day-after')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      window.dispatchEvent(new CustomEvent('view:switch', { detail: 'view-client' }));
+    });
 
     document.getElementById('btn-feed-manage-res')?.addEventListener('click', (e) => {
       e.stopPropagation();
@@ -1891,7 +1925,7 @@ document.getElementById('btn-chat-send')?.addEventListener('click', () => {
             ` : ''}
 
             <div style="display: flex; flex-direction: column; gap: 8px;">
-              <button id="${isLetterBurned ? 'btn-open-active-chat' : 'btn-open-confidential-chat'}" class="btn ambar" style="font-size: 12px; font-weight: 700; padding: 12px; border-radius: 10px; display: flex; align-items: center; justify-content: center; gap: 6px; box-shadow: 0 4px 14px rgba(240,168,48,0.35);">
+              <button type="button" class="btn ambar js-open-match-chat" data-partner-uid="${escapeHtml(m.uid || m.id || '')}" data-partner-name="${escapeHtml(m.name || 'tu Match')}" style="font-size: 12px; font-weight: 700; padding: 12px; border-radius: 10px; display: flex; align-items: center; justify-content: center; gap: 6px; box-shadow: 0 4px 14px rgba(240,168,48,0.35);">
                 ${isLetterBurned ? '💬 Continuar Chat Temporal (48h)' : '💌 Abrir Mensaje Confidencial y Coordinar 2ª Cita'}
               </button>
             </div>
@@ -1924,13 +1958,18 @@ document.getElementById('btn-chat-send')?.addEventListener('click', () => {
       window.dispatchEvent(new CustomEvent('satisfaction:open'));
     });
 
-    // Abrir mensaje confidencial con protocolo Misión Imposible
-    document.getElementById('btn-open-confidential-chat')?.addEventListener('click', () => {
-      this.triggerMissionImpossibleAutodestruction(postState.matches?.[0]?.name || 'tu Match');
-    });
-
-    document.getElementById('btn-open-active-chat')?.addEventListener('click', () => {
-      this.openTemporalChat(postState.matches?.[0]?.name || 'tu Match');
+    // Conectar TODOS los botones de match (soporta 1 o múltiples matches)
+    container.querySelectorAll('.js-open-match-chat').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const el = btn as HTMLElement;
+        const partnerUid = el.dataset.partnerUid || '';
+        const partnerName = el.dataset.partnerName || 'tu Match';
+        if (isLetterBurned) {
+          void this.openTemporalChat(partnerName, partnerUid);
+        } else {
+          this.triggerMissionImpossibleAutodestruction(partnerName, partnerUid);
+        }
+      });
     });
 
     if (!isRevealed) {
@@ -1961,10 +2000,20 @@ document.getElementById('btn-chat-send')?.addEventListener('click', () => {
     }
 
     document.getElementById('btn-done-matches')?.addEventListener('click', async () => {
+      const history = Array.isArray(user.reservationsHistory) ? [...user.reservationsHistory] : [];
+      if (user.activeReservation && !history.some((h: any) => h.eventId === user.activeReservation?.eventId)) {
+        history.unshift({ ...user.activeReservation, status: 'completed' } as any);
+      }
+      user.reservationsHistory = history;
       delete user.postEventState;
       delete user.activeReservation;
       delete user.activeEventId;
-      await DB.updateUserProfile(user.uid, { postEventState: null, activeReservation: null, activeEventId: null });
+      await DB.updateUserProfile(user.uid, {
+        reservationsHistory: history,
+        postEventState: null,
+        activeReservation: null,
+        activeEventId: null
+      });
       window.dispatchEvent(new CustomEvent('view:switch', { detail: 'view-lobby' }));
       this.renderDiscoveryFeed();
     });
@@ -1999,7 +2048,7 @@ document.getElementById('btn-chat-send')?.addEventListener('click', () => {
   }
 
   // Protocolo de Autodestrucción Misión Imposible
-  triggerMissionImpossibleAutodestruction(partnerName: string) {
+  triggerMissionImpossibleAutodestruction(partnerName: string, partnerUid: string = '') {
     const letter = document.getElementById('letter-parchment');
     if (!letter) return;
 
@@ -2011,80 +2060,131 @@ document.getElementById('btn-chat-send')?.addEventListener('click', () => {
       const user = Auth.currentUser;
       if (user && user.postEventState) {
         user.postEventState.isLetterBurned = true;
-        user.postEventState.chatExpiresAtIso = new Date(Date.now() + 48 * 3600000).toISOString();
+        if (!user.postEventState.chatExpiresAtIso) {
+          user.postEventState.chatExpiresAtIso = new Date(Date.now() + 48 * 3600000).toISOString();
+        }
         await DB.updateUserProfile(user.uid, { postEventState: user.postEventState });
       }
-      this.openTemporalChat(partnerName);
+      await this.openTemporalChat(partnerName, partnerUid);
     }, 4500);
   }
 
-  // Apertura y Gestión del Chat Temporal Seguro (48 Horas)
-  openTemporalChat(partnerName: string) {
+  // Apertura y Gestión del Chat Temporal Seguro (48 Horas) en tiempo real vía /chats/{chatId}/messages
+  async openTemporalChat(partnerName: string, partnerUid: string = '') {
     const modal = document.getElementById('modal-temporal-chat');
     if (!modal) return;
+
+    const user = Auth.currentUser;
+    if (!user) return;
+
+    if (this.chatUnsub) {
+      this.chatUnsub();
+      this.chatUnsub = null;
+    }
+
+    const firstMatch: any = user.postEventState?.matches?.[0];
+    const resolvedPartnerUid = partnerUid || firstMatch?.uid || firstMatch?.id || '';
+    this.activeChatPartnerUid = resolvedPartnerUid;
+    this.activeChatPartnerName = partnerName;
 
     const elPartnerName = document.getElementById('chat-partner-name');
     if (elPartnerName) elPartnerName.textContent = partnerName;
 
-    const user = Auth.currentUser;
-    if (user?.postEventState?.chatHistory && user.postEventState.chatHistory.length > 0) {
-      this.chatMessages = user.postEventState.chatHistory;
+    this.chatMessages = [];
+    this.renderChatStream();
+    modal.classList.add('active');
+
+    let expireTime = user.postEventState?.chatExpiresAtIso
+      ? new Date(user.postEventState.chatExpiresAtIso).getTime()
+      : Date.now() + 48 * 3600000;
+
+    if (resolvedPartnerUid) {
+      try {
+        const eventId = user.postEventState?.eventId || user.activeEventId || 'ronda';
+        const { chatId, chatExpiresAtMs } = await DB.ensureMatchChat(
+          eventId,
+          user.uid,
+          resolvedPartnerUid,
+          expireTime
+        );
+        this.activeChatId = chatId;
+        expireTime = chatExpiresAtMs;
+
+        this.chatUnsub = DB.subscribeToChatMessages(
+          chatId,
+          (rawMessages) => {
+            this.chatMessages = rawMessages.map((m) => {
+              const d = new Date(m.timestamp);
+              const time = `${d.getHours().toString().padStart(2, '0')}:${d.getMinutes().toString().padStart(2, '0')}`;
+              return {
+                id: m.id,
+                sender: m.senderId === user.uid ? 'me' : 'partner',
+                text: m.text,
+                time,
+                timestamp: m.timestamp
+              };
+            });
+            this.renderChatStream();
+          },
+          () => {
+            this.showToast('⚠️ No se pudo sincronizar el chat (verifica que la ventana de 48h siga activa).');
+          }
+        );
+      } catch (err) {
+        console.error('[Chat] Error inicializando canal compartido:', err);
+        this.activeChatId = null;
+        this.showToast('⚠️ Error conectando el chat temporal.');
+      }
     } else {
-      this.chatMessages = [];
+      this.activeChatId = null;
     }
 
-    this.renderChatStream();
-    
     // Sincronizar temporizador de 48h
     if (this.countdownInterval) clearInterval(this.countdownInterval);
-    const expireTime = user?.postEventState?.chatExpiresAtIso
-      ? new Date(user.postEventState.chatExpiresAtIso).getTime()
-      : (user?.postEventState?.revealTimeIso
-        ? new Date(user.postEventState.revealTimeIso).getTime() + (48 * 3600000)
-        : Date.now() + (48 * 3600000));
-      
-    this.countdownInterval = setInterval(() => {
+    const updateBadge = () => {
       const remaining = expireTime - Date.now();
       const badge = document.getElementById('chat-timer-badge');
+      if (!badge) return;
       if (remaining <= 0) {
-        clearInterval(this.countdownInterval);
-        if (badge) badge.textContent = '⏳ Expirado';
+        if (this.countdownInterval) clearInterval(this.countdownInterval);
+        badge.textContent = '⏳ Expirado';
       } else {
         const h = Math.floor(remaining / 3600000);
         const m = Math.floor((remaining % 3600000) / 60000);
-        if (badge) badge.textContent = `⏳ Expira en: ${h}h ${m}m`;
+        badge.textContent = `⏳ Expira en: ${h}h ${m}m`;
       }
-    }, 60000); // Actualiza cada minuto (o forzar 1era vez)
-    
-    // Forzar update inicial
-    const remaining = expireTime - Date.now();
-    const badge = document.getElementById('chat-timer-badge');
-    if (badge && remaining > 0) {
-       const h = Math.floor(remaining / 3600000);
-       const m = Math.floor((remaining % 3600000) / 60000);
-       badge.textContent = `⏳ Expira en: ${h}h ${m}m`;
-    }
-
-    modal.classList.add('active');
+    };
+    updateBadge();
+    this.countdownInterval = setInterval(updateBadge, 60000);
   }
 
   renderChatStream() {
     const stream = document.getElementById('chat-stream');
     if (!stream) return;
 
+    if (this.chatMessages.length === 0) {
+      stream.innerHTML = `
+        <div style="text-align: center; color: var(--humo); font-size: 12px; padding: 28px 16px; opacity: 0.85;">
+          ✨ Canal seguro activo por 48h. Rompe el hielo y coordinen su segunda cita.
+        </div>
+      `;
+      return;
+    }
+
     stream.innerHTML = this.chatMessages.map(msg => `
       <div class="chat-msg ${msg.sender === 'me' ? 'me' : 'partner'}">
-        ${msg.text}
-        <span class="chat-msg-time">${msg.time}</span>
+        ${escapeHtml(msg.text)}
+        <span class="chat-msg-time">${escapeHtml(msg.time)}</span>
       </div>
     `).join('');
 
     stream.scrollTop = stream.scrollHeight;
   }
 
-  handleSendChatMessage() {
+  async handleSendChatMessage() {
     const input = document.getElementById('input-chat-msg') as HTMLInputElement;
     const warning = document.getElementById('chat-security-warning');
+    const sendBtn = document.getElementById('btn-chat-send') as HTMLButtonElement | null;
     if (!input) return;
 
     const text = input.value.trim();
@@ -2109,21 +2209,32 @@ document.getElementById('btn-chat-send')?.addEventListener('click', () => {
 
     if (warning) warning.style.display = 'none';
 
-    const now = new Date();
-    const time = `${now.getHours()}:${now.getMinutes().toString().padStart(2, '0')}`;
-
-    const newMsg = { id: `msg_${Date.now()}`, sender: 'me' as const, text, time, timestamp: Date.now() };
-
-    this.chatMessages.push(newMsg);
-    input.value = '';
-    this.renderChatStream();
-
     const user = Auth.currentUser;
-    if (user && user.postEventState) {
-      user.postEventState.chatHistory = this.chatMessages;
-      DB.updateUserProfile(user.uid, { postEventState: user.postEventState });
+    if (!user || !this.activeChatId) {
+      this.showToast('⚠️ Canal de chat no disponible. Cierra y vuelve a abrir la conversación.');
+      return;
     }
 
+    input.value = '';
+    if (sendBtn) sendBtn.disabled = true;
+
+    try {
+      await DB.sendChatMessage(this.activeChatId, user.uid, text);
+    } catch (err: any) {
+      console.error('[Chat] Error enviando mensaje:', err);
+      input.value = text;
+      await RondaDialog.alert({
+        title: 'No se pudo enviar el mensaje',
+        message: err?.code === 'permission-denied'
+          ? 'El mensaje fue bloqueado por reglas de privacidad o el chat de 48h ya expiró.'
+          : 'Ocurrió un error al enviar el mensaje. Intenta de nuevo.',
+        icon: '⚠️',
+        type: 'danger'
+      });
+    } finally {
+      if (sendBtn) sendBtn.disabled = false;
+      input.focus();
+    }
   }
 
   renderClientView() {
