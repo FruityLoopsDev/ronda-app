@@ -3536,58 +3536,148 @@ export class HostAdminController {
             </div>
 
             <div class="field-wrap">
+              <label style="display:block; font-size:12px; color:var(--humo); margin-bottom:6px; font-family:var(--font-mono);">Prioridad</label>
+              <select id="ticket-priority-select"
+                style="width:100%; background:#0e0a12; border:1px solid var(--linea); color:var(--papel); padding:10px 14px; border-radius:10px; font-size:13px; font-family:var(--font-mono);">
+                <option value="P3">P3 · Baja</option>
+                <option value="P2">P2 · Media</option>
+                <option value="P1">P1 · Alta</option>
+                <option value="P0">P0 · Crítica</option>
+              </select>
+            </div>
+
+            <div class="field-wrap">
               <label style="display:block; font-size:12px; color:var(--humo); margin-bottom:6px; font-family:var(--font-mono);">Mensaje Detallado</label>
               <textarea id="ticket-message" rows="4" placeholder="Describe brevemente la novedad..."
                 style="width:100%; background:#0e0a12; border:1px solid var(--linea); color:var(--papel); padding:10px 14px; border-radius:10px; font-size:13px; font-family:inherit;"></textarea>
+            </div>
+
+            <div class="field-wrap">
+              <label style="display:block; font-size:12px; color:var(--humo); margin-bottom:6px; font-family:var(--font-mono);">Ruta de Contexto (opcional)</label>
+              <input id="ticket-context-route" type="text" placeholder="ej. /admin/settlements"
+                style="width:100%; background:#0e0a12; border:1px solid var(--linea); color:var(--papel); padding:10px 14px; border-radius:10px; font-size:13px; font-family:var(--font-mono);" maxlength="120"/>
+            </div>
+
+            <div class="field-wrap">
+              <label style="display:block; font-size:12px; color:var(--humo); margin-bottom:6px; font-family:var(--font-mono);">Código de Evento (opcional)</label>
+              <input id="ticket-event-code" type="text" placeholder="ej. EVT-2026-001"
+                style="width:100%; background:#0e0a12; border:1px solid var(--linea); color:var(--papel); padding:10px 14px; border-radius:10px; font-size:13px; font-family:var(--font-mono);" maxlength="40"/>
             </div>
 
             <button type="button" id="btn-submit-ticket" class="btn ambar"
               style="padding:12px; border-radius:10px; font-size:13px; font-weight:700;">
               📨 Enviar Ticket a Operaciones
             </button>
+
+            <div id="ticket-status" style="font-size:12px; font-family:var(--font-mono); min-height:18px;"></div>
+            <div id="ticket-confirm" style="font-size:13px; color:var(--luz); font-family:var(--font-mono); margin-top:8px; display:none;">
+              <span id="ticket-doc-id"></span>
+            </div>
+          </div>
+
+          <!-- Lista de tickets abiertos -->
+          <div style="background:#160F1D; border:1px solid var(--linea); border-radius:16px; padding:22px 26px; display:flex; flex-direction:column; gap:12px;">
+            <div style="font-family:var(--font-mono); font-size:11px; letter-spacing:0.1em; color:var(--luz); text-transform:uppercase; font-weight:700;">
+              Tickets Abiertos
+            </div>
+            <div style="display:flex; gap:8px; align-items:center; margin-bottom:4px;">
+              <label style="font-size:12px; color:var(--humo); font-family:var(--font-mono); margin:0;">Filtrar por prioridad:</label>
+              <select id="ticket-filter-priority" style="font-size:12px; padding:4px 8px; border-radius:8px; border:1px solid var(--linea); background:#0e0a12; color:var(--papel);">
+                <option value="all">Todos</option>
+                <option value="P0">P0 · Crítica</option>
+                <option value="P1">P1 · Alta</option>
+                <option value="P2">P2 · Media</option>
+                <option value="P3">P3 · Baja</option>
+              </select>
+            </div>
+            <div id="ticket-list" style="font-size:13px; color:var(--papel); font-family:var(--font-mono); max-height:260px; overflow-y:auto; border-top:1px solid var(--linea); padding-top:10px;">Cargando tickets…</div>
           </div>
         </div>
       </div>
     `;
 
-    document.getElementById('btn-submit-ticket')?.addEventListener('click', async () => {
-      const typeSelect = document.getElementById('ticket-type-select') as HTMLSelectElement;
-      const msgArea = document.getElementById('ticket-message') as HTMLTextAreaElement;
+    const btnSubmit = document.getElementById('btn-submit-ticket') as HTMLButtonElement | null;
+    const typeSelect = document.getElementById('ticket-type-select') as HTMLSelectElement | null;
+    const prioritySelect = document.getElementById('ticket-priority-select') as HTMLSelectElement | null;
+    const msgArea = document.getElementById('ticket-message') as HTMLTextAreaElement | null;
+    const ctxInput = document.getElementById('ticket-context-route') as HTMLInputElement | null;
+    const evtInput = document.getElementById('ticket-event-code') as HTMLInputElement | null;
+    const statusEl = document.getElementById('ticket-status') as HTMLDivElement | null;
+    const confirmEl = document.getElementById('ticket-confirm') as HTMLDivElement | null;
+    const docIdEl = document.getElementById('ticket-doc-id') as HTMLSpanElement | null;
+    const listEl = document.getElementById('ticket-list') as HTMLDivElement | null;
+    const filterSel = document.getElementById('ticket-filter-priority') as HTMLSelectElement | null;
 
-      const type = typeSelect?.value || 'general_inquiry';
-      const msg = (msgArea?.value || '').trim();
+    let state: 'idle' | 'submitting' | 'success' | 'error' = 'idle';
 
-      if (!msg) {
-        await RondaDialog.alert({
-          title: 'Mensaje Requerido',
-          message: 'Por favor describe la novedad antes de enviar el ticket.',
-          icon: '⚠️'
-        });
-        return;
+    function setStatus(kind: 'idle' | 'success' | 'error', text: string) {
+      if (!statusEl) return;
+      statusEl.textContent = text;
+      statusEl.style.color = kind === 'success' ? 'var(--luz)' : (kind === 'error' ? '#ff6b6b' : 'var(--humo)');
+      confirmEl?.style.display = kind === 'success' ? 'block' : 'none';
+      if (kind === 'idle') docIdEl!.textContent = '';
+    }
+
+    function setSubmitting(submitting: boolean) {
+      state = submitting ? 'submitting' : 'idle';
+      if (btnSubmit) {
+        btnSubmit.disabled = submitting;
+        btnSubmit.textContent = submitting ? 'Enviando…' : '📨 Enviar Ticket a Operaciones';
       }
+      if (!submitting) setStatus('idle', '');
+    }
+
+    async function renderTicketList() {
+      if (!listEl) return;
+      try {
+        const tickets = await DB.getSupportTickets();
+        const openTickets = tickets.filter((t: any) => t.status === 'OPEN' || t.status === 'open');
+        const prio = filterSel?.value || 'all';
+        const filtered = prio === 'all' ? openTickets : openTickets.filter((t: any) => t.priority === prio);
+        const order: Record<string, number> = { P0: 0, P1: 1, P2: 2, P3: 3 };
+        filtered.sort((a: any, b: any) => (order[a.priority ?? 'P3'] ?? 9) - (order[b.priority ?? 'P3'] ?? 9));
+        const envLabel = (import.meta as any).env?.VITE_ENV === 'production' ? 'PROD' : 'TEST';
+        if (filtered.length === 0) { listEl.innerHTML = '<div style="color:var(--humo); padding:8px 0;">Sin tickets abiertos.</div>'; return; }
+        listEl.innerHTML = filtered.map((t: any) => {
+          const badge = t.priority === 'P0' ? '🔴' : t.priority === 'P1' ? '🟠' : t.priority === 'P2' ? '🟡' : '⚪';
+          return `<div style="padding:6px 0; border-bottom:1px solid rgba(255,255,255,0.06); font-size:12px;">${badge} <strong>#${String(t.id).slice(-6)}</strong> [${envLabel}] ${t.priority || 'P3'} · ${escapeHtml(String(t.topic || t.category || 'general_inquiry'))} · ${t.createdByUid || ''}</div>`;
+        }).join('');
+      } catch { listEl.innerHTML = '<div style="color:#ff6b6b; padding:8px 0;">No se pudieron cargar los tickets.</div>'; }
+    }
+
+    if (filterSel) filterSel.addEventListener('change', renderTicketList);
+    renderTicketList();
+
+    btnSubmit?.addEventListener('click', async () => {
+      if (state === 'submitting') return;
       if (!venue) {
-        await RondaDialog.alert({
-          title: 'Local no disponible',
-          message: 'No se puede asociar el ticket a un establecimiento mientras no haya un local asignado.',
-          icon: '⚠️'
-        });
+        await RondaDialog.alert({ title: 'Local no disponible', message: 'Asigna un local antes de crear el ticket.', icon: '⚠️' });
         return;
       }
+      const msg = (msgArea?.value || '').trim();
+      if (!msg) { setStatus('error', 'Describe la novedad antes de enviar el ticket.'); return; }
 
-      const ticketDoc = {
-        id: `ticket_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
-        venueId: venue.id,
-        userEmail: this.currentUser?.email || '',
-        category: type,
-        message: msg,
-        status: 'open',
-        createdAt: new Date().toISOString()
-      };
-
-      await DB.saveSupportTicket(ticketDoc);
-      msgArea.value = '';
-      notifications.showLegacyToast('✓ Ticket de soporte enviado. Un operador se contactará contigo.');
+      setSubmitting(true); setStatus('idle', '');
+      try {
+        const docId = await DB.createSupportTicket({
+          topic: (typeSelect?.value || 'general_inquiry') as any,
+          priority: (prioritySelect?.value || 'P3') as any,
+          message: msg,
+          createdByUid: this.currentUser?.uid || '',
+          venueId: venue.id,
+          contextRoute: ctxInput?.value?.trim() || undefined,
+          eventCode: evtInput?.value?.trim() || undefined
+        });
+        state = 'success'; setSubmitting(false);
+        setStatus('success', 'Ticket creado correctamente.');
+        if (docIdEl) docIdEl.textContent = `Ref: ${envPrefix()}${docId}`;
+        confirmEl?.style.display = 'block';
+        msgArea.value = ''; if (ctxInput) ctxInput.value = ''; if (evtInput) evtInput.value = ''; if (prioritySelect) prioritySelect.value = 'P3';
+        renderTicketList();
+      } catch (e: any) { setSubmitting(false); setStatus('error', e?.message || 'Error al crear el ticket.'); }
     });
+
+    function envPrefix(): string { return (import.meta as any).env?.VITE_ENV === 'production' ? 'PROD-' : 'TEST-'; }
   }
 
   private makeSlug(text: string): string {

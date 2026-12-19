@@ -19,8 +19,15 @@ FIRESTORE_COLLECTION=worker_events
 # Obligatorio: protege el endpoint exigiendo header `X-Ronda-Key` (falla cerrado con 503 si falta)
 WORKER_API_KEY=reemplazar-con-secreto-seguro
 
-# Opcional: restringe CORS a un origen específico (sin definir, fail-closed sin Access-Control-Allow-Origin)
-# ALLOWED_ORIGIN=https://ronda.uno
+# Obligatorio para envío real de correos vía Resend (`{ to, subject, html }`)
+RESEND_API_KEY=re_reemplazar_con_tu_api_key
+
+# Opcional: remitente por defecto (en sandbox Resend sin dominio verificado usar `onboarding@resend.dev`)
+# RESEND_DEFAULT_FROM="RONDA <hola@ronda.uno>"
+
+# Opcional: restringe CORS a uno o varios orígenes separados por coma (sin definir, fail-closed)
+# En desarrollo local con Mail Studio (puerto 5175):
+ALLOWED_ORIGIN=http://localhost:5175,https://ronda.uno
 
 # Opcional: apuntar a Firestore Emulator local en desarrollo
 # FIRESTORE_API_BASE_URL=http://127.0.0.1:8081

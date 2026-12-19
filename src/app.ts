@@ -10,6 +10,7 @@ import { Icebreakers } from './icebreakers.js';
 import { Satisfaction } from './satisfaction.js';
 import notifications from './notifications.js';
 import { renderRondaFooter } from './footer.js';
+import { initRondaCookieBanner } from './cookie-consent.js';
 import {
   VERIFICATION_METHOD_CATALOG,
   loadOperatorVerificationPolicy,
@@ -37,6 +38,7 @@ function initApp() {
   console.log('Inicializando App RONDA...');
   notifications.init();
   renderRondaFooter();
+  initRondaCookieBanner();
 
   // Indicador de conexión
   const offlineInd = document.getElementById('offline-indicator');

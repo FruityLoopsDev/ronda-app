@@ -1,5 +1,10 @@
-import { ingestPayloadSchema, formatZodIssues } from "./schema.js";
+import {
+	ingestPayloadSchema,
+	sendEmailPayloadSchema,
+	formatZodIssues,
+} from "./schema.js";
 import { persistToFirestore } from "./firestore.js";
+import { sendViaResend, resolveSenderAddress } from "./resend.js";
 
 // Ventana de rate limiting: 60 s, máximo 30 peticiones por IP.
 const RATE_LIMIT_WINDOW_MS = 60_000;
@@ -26,9 +31,14 @@ function rateLimitCheck(ip) {
 	return entry.count <= RATE_LIMIT_MAX;
 }
 
-function buildCorsHeaders(env) {
-	const allowedOrigin = env?.ALLOWED_ORIGIN;
-	if (!allowedOrigin) {
+function buildCorsHeaders(env, request) {
+	const rawAllowed = env?.ALLOWED_ORIGIN || "";
+	const allowedList = rawAllowed
+		.split(",")
+		.map((item) => item.trim())
+		.filter(Boolean);
+
+	if (allowedList.length === 0) {
 		// Fail-closed: sin origen permitido explícito, no se refleja el Origin del cliente.
 		return {
 			"Access-Control-Allow-Methods": "POST, OPTIONS",
@@ -36,29 +46,35 @@ function buildCorsHeaders(env) {
 			"Access-Control-Max-Age": "86400",
 		};
 	}
+
+	const reqOrigin = request?.headers?.get("Origin")?.trim() || "";
+	const matchedOrigin =
+		reqOrigin && allowedList.includes(reqOrigin) ? reqOrigin : allowedList[0];
+
 	return {
-		"Access-Control-Allow-Origin": allowedOrigin,
+		"Access-Control-Allow-Origin": matchedOrigin,
+		Vary: "Origin",
 		"Access-Control-Allow-Methods": "POST, OPTIONS",
 		"Access-Control-Allow-Headers": "Content-Type, X-Ronda-Key",
 		"Access-Control-Max-Age": "86400",
 	};
 }
 
-function securityHeaders(env, extraHeaders = {}) {
+function securityHeaders(env, extraHeaders = {}, request = null) {
 	return {
 		"Content-Type": "application/json; charset=utf-8",
 		"Strict-Transport-Security": "max-age=31536000; includeSubDomains",
 		"X-Content-Type-Options": "nosniff",
 		"Referrer-Policy": "strict-origin-when-cross-origin",
-		...buildCorsHeaders(env),
+		...buildCorsHeaders(env, request),
 		...extraHeaders,
 	};
 }
 
-function jsonResponse(body, status, env, extraHeaders = {}) {
+function jsonResponse(body, status, env, extraHeaders = {}, request = null) {
 	return new Response(JSON.stringify(body), {
 		status,
-		headers: securityHeaders(env, extraHeaders),
+		headers: securityHeaders(env, extraHeaders, request),
 	});
 }
 
@@ -78,6 +94,7 @@ function timingSafeEqual(a, b) {
 
 export function createWorkerHandler(deps = {}) {
 	const persist = deps.persistToFirestore || persistToFirestore;
+	const sendEmail = deps.sendViaResend || sendViaResend;
 
 	return {
 		async fetch(request, env, ctx) {
@@ -92,14 +109,15 @@ export function createWorkerHandler(deps = {}) {
 					},
 					429,
 					env,
-					{ "Retry-After": "60" }
+					{ "Retry-After": "60" },
+					request
 				);
 			}
 
 			if (request.method === "OPTIONS") {
 				return new Response(null, {
 					status: 204,
-					headers: securityHeaders(env),
+					headers: securityHeaders(env, {}, request),
 				});
 			}
 
@@ -112,7 +130,8 @@ export function createWorkerHandler(deps = {}) {
 					},
 					405,
 					env,
-					{ Allow: "POST, OPTIONS" }
+					{ Allow: "POST, OPTIONS" },
+					request
 				);
 			}
 
@@ -126,7 +145,9 @@ export function createWorkerHandler(deps = {}) {
 						message: "El servicio de correo no está configurado (falta WORKER_API_KEY).",
 					},
 					503,
-					env
+					env,
+					{},
+					request
 				);
 			}
 			const providedKey = request.headers.get("X-Ronda-Key") || "";
@@ -138,7 +159,9 @@ export function createWorkerHandler(deps = {}) {
 						message: "Header X-Ronda-Key inválido o ausente.",
 					},
 					401,
-					env
+					env,
+					{},
+					request
 				);
 			}
 
@@ -151,7 +174,9 @@ export function createWorkerHandler(deps = {}) {
 						message: "Content-Type debe ser application/json.",
 					},
 					415,
-					env
+					env,
+					{},
+					request
 				);
 			}
 
@@ -166,8 +191,105 @@ export function createWorkerHandler(deps = {}) {
 						message: "El cuerpo de la petición no es un JSON válido.",
 					},
 					400,
-					env
+					env,
+					{},
+					request
 				);
+			}
+
+			const isEmailSendRequest =
+				rawBody !== null &&
+				typeof rawBody === "object" &&
+				!Array.isArray(rawBody) &&
+				Object.prototype.hasOwnProperty.call(rawBody, "to");
+
+			if (isEmailSendRequest) {
+				const parsedEmail = sendEmailPayloadSchema.safeParse(rawBody);
+				if (!parsedEmail.success) {
+					return jsonResponse(
+						{
+							ok: false,
+							error: "Validation Error",
+							issues: formatZodIssues(parsedEmail.error),
+						},
+						400,
+						env,
+						{},
+						request
+					);
+				}
+
+				const resendApiKey = env?.RESEND_API_KEY || "";
+				if (!resendApiKey) {
+					return jsonResponse(
+						{
+							ok: false,
+							error: "Service Unavailable",
+							message: "El servicio de correo no está configurado (falta RESEND_API_KEY).",
+						},
+						503,
+						env,
+						{},
+						request
+					);
+				}
+
+				const fromAddress = resolveSenderAddress(parsedEmail.data.from, env);
+				const requestId = crypto.randomUUID();
+				const queuedAt = new Date().toISOString();
+
+				try {
+					const { id: resendId } = await sendEmail({
+						apiKey: resendApiKey,
+						from: fromAddress,
+						to: parsedEmail.data.to,
+						subject: parsedEmail.data.subject,
+						html: parsedEmail.data.html,
+						replyTo: parsedEmail.data.replyTo,
+					});
+
+					ctx.waitUntil(
+						persist(
+							{
+								requestId,
+								queuedAt,
+								eventType: "email_sent",
+								email: parsedEmail.data.to,
+								subject: parsedEmail.data.subject,
+								source: "ronda-mailer",
+								metadata: {
+									resendId,
+									from: fromAddress,
+								},
+							},
+							env
+						).catch(() => {})
+					);
+
+					return jsonResponse(
+						{
+							ok: true,
+							id: resendId,
+							requestId,
+						},
+						200,
+						env,
+						{},
+						request
+					);
+				} catch (err) {
+					return jsonResponse(
+						{
+							ok: false,
+							error: err?.message || "Error al enviar correo con Resend.",
+							details: err?.details || null,
+						},
+						err?.statusCode || 502,
+						env,
+						{},
+						request
+					);
+				}
 			}
 
 			const parsed = ingestPayloadSchema.safeParse(rawBody);
@@ -179,7 +301,9 @@ export function createWorkerHandler(deps = {}) {
 						issues: formatZodIssues(parsed.error),
 					},
 					400,
-					env
+					env,
+					{},
+					request
 				);
 			}
 
@@ -202,7 +326,9 @@ export function createWorkerHandler(deps = {}) {
 					queuedAt,
 				},
 				202,
-				env
+				env,
+				{},
+				request
 			);
 		},
 	};

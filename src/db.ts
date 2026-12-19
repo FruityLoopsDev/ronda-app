@@ -1,4 +1,5 @@
 import { 
+  addDoc,
   doc, 
   getDoc, 
   setDoc, 
@@ -2284,10 +2285,18 @@ export class DatabaseInterface {
     await setDoc(docRef, cleanFirestoreData(redemption), { merge: true });
   }
 
-  // --- Support Tickets (Paso 11) ---
+  // --- Support Tickets (Paso 11) — Escritura directa a Firestore (sin Cloud Functions) ---
+  // Colección por entorno: tickets_test (default) / tickets_prod.
+  private get ticketsCollection(): string {
+    const env = (import.meta as any).env || {};
+    return String(env.VITE_ENV || 'test').toLowerCase() === 'production'
+      ? 'tickets_prod'
+      : 'tickets_test';
+  }
+
   async getSupportTickets(venueId?: string): Promise<any[]> {
     try {
-      const colRef = collection(this._getFirestore(), 'support_tickets');
+      const colRef = collection(this._getFirestore(), this.ticketsCollection);
       const q = venueId ? query(colRef, where('venueId', '==', venueId)) : colRef;
       const snap = await getDocs(q);
       return snap.docs.map(d => ({ id: d.id, ...d.data() }));
@@ -2298,8 +2307,32 @@ export class DatabaseInterface {
   }
 
   async saveSupportTicket(ticket: any): Promise<void> {
-    const docRef = doc(this._getFirestore(), 'support_tickets', ticket.id);
+    const docRef = doc(this._getFirestore(), this.ticketsCollection, ticket.id);
     await setDoc(docRef, cleanFirestoreData(ticket), { merge: true });
+  }
+
+  async createSupportTicket(ticket: {
+    topic: string;
+    priority: string;
+    message: string;
+    createdByUid: string;
+    venueId?: string;
+    contextRoute?: string;
+    eventCode?: string;
+  }): Promise<string> {
+    const colRef = collection(this._getFirestore(), this.ticketsCollection);
+    const payload: any = {
+      topic: ticket.topic,
+      priority: ticket.priority,
+      status: 'OPEN',
+      message: String(ticket.message || '').trim(),
+      createdByUid: ticket.createdByUid,
+      createdAt: serverTimestamp(),
+      ...(ticket.contextRoute ? { contextRoute: String(ticket.contextRoute).slice(0, 120) } : {}),
+      ...(ticket.eventCode ? { eventCode: String(ticket.eventCode).slice(0, 40) } : {})
+    };
+    const docRef = await addDoc(colRef, payload);
+    return docRef.id;
   }
 }
 

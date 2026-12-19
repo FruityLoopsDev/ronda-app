@@ -1423,12 +1423,12 @@
   <style>
     /* --- Banner de Cookies / Privacidad (Ley 1581 de 2012) --- */
     #cookie-banner {
-      position: fixed; inset: 0 auto 0 0; z-index: 50000;
+      position: fixed; bottom: 16px; left: 16px; z-index: 50000;
       display: none; flex-direction: column; gap: 10px;
       background: #0e0a12; border: 1px solid rgba(240,168,48,0.35);
-      border-radius: 14px; padding: 16px 18px; margin: 16px;
+      border-radius: 14px; padding: 16px 18px; margin: 0;
       color: #f3ede2; font-family: var(--font-body, system-ui);
-      max-width: 420px; box-shadow: 0 10px 40px rgba(0,0,0,0.6);
+      width: min(420px, calc(100vw - 32px)); box-shadow: 0 10px 40px rgba(0,0,0,0.6);
     }
     #cookie-banner .cookie-title {
       font-size: 15px; font-weight: 800; letter-spacing: 0.06em;

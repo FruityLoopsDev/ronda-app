@@ -46,6 +46,20 @@ service cloud.firestore {
       );
     }
 
+    function isOps() {
+      return request.auth != null && userRole(request.auth.uid) == 'ops';
+    }
+
+    function isHost() {
+      return request.auth != null && userRole(request.auth.uid) == 'host';
+    }
+
+    function isTicketStaff() {
+      return request.auth != null && (
+        isAdmin() || isOps() || isHost() || isSuperAdmin()
+      );
+    }
+
     function isVenueStaff(venueId) {
       return isSuperAdmin() || (
         isAdmin() && (
@@ -587,6 +601,52 @@ service cloud.firestore {
       allow read: if isSuperAdmin() || (isAdmin() && isVenueStaff(resource.data.venueId));
       allow create: if isSuperAdmin() || (isAdmin() && isVenueStaff(request.resource.data.venueId));
       allow update, delete: if isSuperAdmin();
+    }
+
+    // --- Tickets administrativos/técnicos (Firestore directo, sin Cloud Functions) ---
+    // Escritura: solo staff de tickets (admin/ops/host/superadmin) autenticado.
+    // Lectura: staff de tickets. update restringido a admin/ops con campos controlados.
+    // delete bloqueado para clientes estándar.
+    function validTicketCreateData() {
+      let data = request.resource.data;
+      return data.keys().hasOnly([
+          'topic', 'priority', 'status', 'message', 'createdByUid', 'createdAt',
+          'contextRoute', 'eventCode'
+        ])
+        && data.keys().hasAll([
+          'topic', 'priority', 'status', 'message', 'createdByUid', 'createdAt'
+        ])
+        && data.createdByUid == request.auth.uid
+        && data.status == 'OPEN'
+        && data.createdAt == request.time
+        && data.topic in ['urgent_event_night', 'settlement_issue', 'tech_issue', 'general_inquiry']
+        && data.priority in ['P0', 'P1', 'P2', 'P3']
+        && data.message is string
+        && data.message.size() >= 10
+        && data.message.size() <= 2000
+        && (!data.keys().hasAny(['contextRoute']) || (data.contextRoute is string && data.contextRoute.size() <= 120))
+        && (!data.keys().hasAny(['eventCode']) || (data.eventCode is string && data.eventCode.size() <= 40));
+    }
+
+    function validTicketUpdateData() {
+      let data = request.resource.data;
+      return data.keys().hasOnly(['status', 'assignedTo', 'resolutionNote', 'updatedAt']);
+    }
+
+    match /tickets_test/{ticketId} {
+      allow read: if isTicketStaff();
+      allow create: if isTicketStaff() && validTicketCreateData();
+      allow update: if isTicketStaff() && request.auth.token.role in ['admin', 'ops']
+        && resource != null && validTicketUpdateData();
+      allow delete: if false;
+    }
+
+    match /tickets_prod/{ticketId} {
+      allow read: if isTicketStaff();
+      allow create: if isTicketStaff() && validTicketCreateData();
+      allow update: if isTicketStaff() && request.auth.token.role in ['admin', 'ops']
+        && resource != null && validTicketUpdateData();
+      allow delete: if false;
     }
 
     // --- Configuración global del operador (métodos de verificación y políticas de admisión) ---

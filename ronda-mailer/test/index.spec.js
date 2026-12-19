@@ -314,3 +314,66 @@ describe("Firestore REST API mapping & persistence", () => {
 		errorSpy.mockRestore();
 	});
 });
+
+describe("ronda-mailer envío de correos vía Resend", () => {
+	it("falla cerrado con 503 si falta RESEND_API_KEY al enviar correo", async () => {
+		const persistMock = vi.fn();
+		const sendMock = vi.fn();
+		const handler = createWorkerHandler({
+			persistToFirestore: persistMock,
+			sendViaResend: sendMock,
+		});
+
+		const ctx = createExecutionContext();
+		const res = await handler.fetch(
+			createPostRequest({
+				to: "invitado@ejemplo.com",
+				subject: "Hola RONDA",
+				html: "<p>Bienvenido</p>",
+			}),
+			authEnv,
+			ctx
+		);
+		await waitOnExecutionContext(ctx);
+
+		expect(res.status).toBe(503);
+		expect(sendMock).not.toHaveBeenCalled();
+	});
+
+	it("envía correo vía Resend con contrato { to, subject, html } y retorna { ok: true, id }", async () => {
+		const persistMock = vi.fn(async () => ({ ok: true, status: 200 }));
+		const sendMock = vi.fn(async () => ({ id: "re_123456789" }));
+		const handler = createWorkerHandler({
+			persistToFirestore: persistMock,
+			sendViaResend: sendMock,
+		});
+
+		const ctx = createExecutionContext();
+		const res = await handler.fetch(
+			createPostRequest({
+				to: "invitado@ejemplo.com",
+				subject: "Confirmación de Cupo",
+				html: "<h1>Tu mesa está lista</h1>",
+				from: "RONDA Eventos <eventos@ronda.uno>",
+				replyTo: "soporte@ronda.uno",
+			}),
+			{ ...authEnv, RESEND_API_KEY: "re_test_key" },
+			ctx
+		);
+		await waitOnExecutionContext(ctx);
+
+		expect(res.status).toBe(200);
+		const body = await res.json();
+		expect(body.ok).toBe(true);
+		expect(body.id).toBe("re_123456789");
+		expect(sendMock).toHaveBeenCalledWith({
+			apiKey: "re_test_key",
+			from: "RONDA Eventos <eventos@ronda.uno>",
+			to: "invitado@ejemplo.com",
+			subject: "Confirmación de Cupo",
+			html: "<h1>Tu mesa está lista</h1>",
+			replyTo: "soporte@ronda.uno",
+		});
+		expect(persistMock).toHaveBeenCalledTimes(1);
+	});
+});

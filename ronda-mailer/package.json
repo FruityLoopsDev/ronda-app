@@ -5,6 +5,7 @@
 	"scripts": {
 		"deploy": "wrangler deploy",
 		"dev": "wrangler dev",
+		"dev:node": "node local-dev.mjs",
 		"start": "wrangler dev",
 		"test": "vitest",
 		"test:run": "vitest run"
