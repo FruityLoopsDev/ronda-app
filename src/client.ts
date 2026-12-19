@@ -677,6 +677,16 @@ document.getElementById('btn-chat-send')?.addEventListener('click', () => {
   async initClientDashboard(user: any) {
     console.log("Iniciando Dashboard Cliente...", user);
     this.subscribeToCurrentUser(user);
+
+    if (user?.postEventState && !user.satisfactionFeedback) {
+      const evKey = `ronda_verdict_prompted_${user.uid}_${user.postEventState.eventId || 'last'}`;
+      if (!sessionStorage.getItem(evKey)) {
+        sessionStorage.setItem(evKey, '1');
+        setTimeout(() => {
+          window.dispatchEvent(new CustomEvent('satisfaction:open'));
+        }, 600);
+      }
+    }
     
     if (user.postEventState) {
       this.renderClientView();
@@ -719,7 +729,11 @@ document.getElementById('btn-chat-send')?.addEventListener('click', () => {
     }
 
     const verif = getCanonicalVerificationState(user);
-    const hasPreferences = Boolean(user.favoriteCocktail || (user.preferredZones && user.preferredZones.length > 0));
+    if (verif.state === 'approved') {
+      container.innerHTML = '';
+      container.style.display = 'none';
+      return;
+    }
 
     container.style.display = 'block';
     container.innerHTML = `
@@ -730,18 +744,16 @@ document.getElementById('btn-chat-send')?.addEventListener('click', () => {
             <span class="chip ${verif.chipClass}" style="font-size: 9.5px; padding: 2px 8px;">🛡️ ${escapeHtml(verif.label)}</span>
           </div>
           <span style="font-size: 11px; color: var(--humo); display: block; line-height: 1.35;">
-            ${escapeHtml(verif.state === 'approved' ? (hasPreferences ? `Preferencias activas · ${user.favoriteCocktail || user.preferredZones?.[0]}` : 'Identidad aprobada · Personaliza tu trago favorito en Perfil') : verif.description)}
+            ${escapeHtml(verif.description)}
           </span>
         </div>
         <div style="display: flex; align-items: center; gap: 6px; flex-shrink: 0;">
           <button type="button" id="btn-passport-open-profile" class="btn" style="font-size: 11px; padding: 7px 12px; min-height: 32px; border-radius: 999px; white-space: nowrap; border-color: var(--linea);">
             Perfil
           </button>
-          ${verif.state !== 'approved' ? `
-            <button type="button" id="btn-passport-m3" class="btn ambar" style="font-size: 11px; padding: 7px 12px; min-height: 32px; border-radius: 999px; font-weight: 700; white-space: nowrap;">
-              ${verif.state === 'pending' ? 'Estado ⏳' : 'Verificación ▶'}
-            </button>
-          ` : ''}
+          <button type="button" id="btn-passport-m3" class="btn ambar" style="font-size: 11px; padding: 7px 12px; min-height: 32px; border-radius: 999px; font-weight: 700; white-space: nowrap;">
+            ${verif.state === 'pending' ? 'Estado ⏳' : 'Verificación ▶'}
+          </button>
         </div>
       </div>
     `;
@@ -783,6 +795,36 @@ document.getElementById('btn-chat-send')?.addEventListener('click', () => {
       return;
     }
 
+    const hasActivePostEventChats = Boolean(
+      user?.postEventState?.isRevealed &&
+      Array.isArray(user.postEventState.matches) &&
+      user.postEventState.matches.length > 0 &&
+      (!user.postEventState.chatExpiresAtIso || new Date(user.postEventState.chatExpiresAtIso).getTime() > Date.now())
+    );
+
+    if (hasActivePostEventChats && user?.postEventState) {
+      const mCount = user.postEventState.matches.length;
+      feed.innerHTML = `
+        <div style="text-align: center; padding: 36px 20px; background: rgba(14,9,18,0.75); border: 1px solid rgba(240,168,48,0.35); border-radius: 18px; margin-top: 16px;">
+          <span style="font-size: 44px; display: block; margin-bottom: 14px;">💌</span>
+          <span class="chip ambar" style="font-size: 10px; padding: 3px 10px; margin-bottom: 10px; display: inline-block;">CHAT ACTIVO (48H)</span>
+          <h2 style="font-family: var(--font-display); font-size: 22px; color: var(--papel); margin: 0 0 8px;">
+            ${mCount === 1 ? 'Tienes 1 Match Mutuo activo' : `Tienes ${mCount} Matches Mutuos activos`}
+          </h2>
+          <p style="font-size: 13px; color: var(--humo); line-height: 1.5; margin: 0 auto 22px; max-width: 320px;">
+            La cartelera de próximos eventos permanece oculta mientras tus conversaciones de <b>${escapeHtml(user.postEventState.venueName || 'Noche RONDA')}</b> estén activas.
+          </p>
+          <button id="btn-feed-open-day-after" class="btn ambar" style="padding: 12px 24px; font-weight: 700; border-radius: 999px; width: 100%; max-width: 320px;">
+            💬 Ir a mis Chats y Matches
+          </button>
+        </div>
+      `;
+      document.getElementById('btn-feed-open-day-after')?.addEventListener('click', () => {
+        window.dispatchEvent(new CustomEvent('view:switch', { detail: 'view-client' }));
+      });
+      return;
+    }
+
     const hasActiveBooking = Boolean(user?.activeReservation);
     if (user?.uid) {
       this.subscribeToCurrentUser(user);
@@ -801,22 +843,6 @@ document.getElementById('btn-chat-send')?.addEventListener('click', () => {
       // Renderizar tarjeta de "Descanso en Barra" - timer sincronizado a roundEndsAt
       this.renderRestingView(user);
       return;
-    }
-
-    if (user?.postEventState?.isRevealed && Array.isArray(user.postEventState.matches) && user.postEventState.matches.length > 0) {
-      const mCount = user.postEventState.matches.length;
-      html += `
-        <div class="feed-status-card is-confirmed feed-status-card--compact">
-          <div class="feed-status-header">
-            <span class="kicker">💌 EL DÍA DESPUÉS · CHAT ACTIVO (48H)</span>
-            <b class="title">${mCount === 1 ? '1 Match Mutuo disponible' : `${mCount} Matches Mutuos disponibles`}</b>
-            <span class="subtitle">${escapeHtml(user.postEventState.venueName || 'Noche RONDA')} · Coordina tu 2ª cita</span>
-          </div>
-          <div class="feed-status-actions">
-            <button id="btn-feed-open-day-after" class="btn ambar">Abrir Chat</button>
-          </div>
-        </div>
-      `;
     }
 
     const paymentPending = Boolean(user?.paymentPending && !user?.hasTicket);

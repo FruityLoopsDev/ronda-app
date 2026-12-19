@@ -12,6 +12,7 @@ import { TreasuryPanel } from './panels/treasury-panel.js';
 import { VenuesPanel } from './panels/venues-panel.js';
 import { WaitlistPanel } from './panels/waitlist-panel.js';
 import { AcquisitionPanel } from './panels/acquisition-panel.js';
+import { ServicesPanel } from './panels/services-panel.js';
 import { NequiPaymentsPanel } from './panels/nequi-payments-panel.js';
 import type { SuperAdminSection } from './panels/context.js';
 
@@ -45,6 +46,7 @@ export class SuperAdminController {
   private readonly venues = new VenuesPanel();
   private readonly waitlist = new WaitlistPanel();
   private readonly acquisition = new AcquisitionPanel();
+  private readonly services = new ServicesPanel();
   private readonly payments = new NequiPaymentsPanel();
   private unsubBookings: Array<() => void> = [];
   private unsubPaymentsBadge: (() => void) | null = null;
@@ -421,6 +423,37 @@ export class SuperAdminController {
         `;
         document.getElementById('sa-payments-refresh')?.addEventListener('click', () => void this.payments.refresh());
         break;
+
+      case 'services':
+        titleEl.textContent = 'Servicios Exclusivos';
+        subtitleEl.textContent = 'Solicitudes Concierge de clientes (Fotógrafo Pro, Imagen, Coaching) y catálogo activo.';
+        actionsEl.innerHTML = `
+          <button class="btn" id="sa-services-refresh" style="font-size: 11.5px; padding: 8px 14px; background: rgba(243,237,226,0.06); border-color: var(--linea); color: var(--papel);">
+            ↻ Actualizar
+          </button>
+          <button class="btn ambar" id="sa-services-new" style="font-size: 11.5px; padding: 8px 16px; font-weight: 700;">
+            + Nuevo Servicio
+          </button>
+        `;
+        filtersEl.innerHTML = `
+          <input type="text" id="sa-services-search" class="ronda-input" placeholder="🔍 Buscar cliente o servicio…" style="margin-bottom:0; max-width:240px; font-size:11.5px; padding:6px 12px;">
+          <select id="sa-services-filter" class="ronda-input" style="margin-bottom:0; max-width:170px; font-size:11.5px; padding:6px 10px;">
+            <option value="all">Todas las solicitudes</option>
+            <option value="pending">Pendientes</option>
+            <option value="scheduled">Agendadas</option>
+            <option value="completed">Completadas</option>
+            <option value="cancelled">Canceladas</option>
+          </select>
+        `;
+        document.getElementById('sa-services-refresh')?.addEventListener('click', () => void this.services.refresh());
+        document.getElementById('sa-services-new')?.addEventListener('click', () => void this.services.openServiceModal());
+        document.getElementById('sa-services-search')?.addEventListener('input', (ev) => {
+          this.services.setSearch((ev.target as HTMLInputElement).value);
+        });
+        document.getElementById('sa-services-filter')?.addEventListener('change', (ev) => {
+          this.services.setFilter((ev.target as HTMLSelectElement).value as any);
+        });
+        break;
     }
   }
 
@@ -449,7 +482,7 @@ export class SuperAdminController {
         this.renderUsersSection(stage);
         break;
       case 'metrics':
-        this.renderMetricsSection(stage);
+        await this.renderMetricsSection(stage);
         break;
       case 'settings':
         this.renderSettingsSection(stage);
@@ -466,6 +499,9 @@ export class SuperAdminController {
         break;
       case 'payments':
         await this.payments.render(stage);
+        break;
+      case 'services':
+        await this.services.render(stage);
         break;
     }
   }
@@ -1637,7 +1673,7 @@ export class SuperAdminController {
   }
 
   // --- SECCIÓN 7: MÉTRICAS Y FINANZAS ---
-  private renderMetricsSection(stage: HTMLElement) {
+  private async renderMetricsSection(stage: HTMLElement) {
     stage.innerHTML = `
       <div style="display:flex; flex-direction:column; gap:20px;">
         <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap:14px;">
@@ -1696,12 +1732,78 @@ export class SuperAdminController {
             </div>
           </div>
         </div>
+
+        <div id="sa-metrics-verdicts" style="background:rgba(20,15,26,0.8); border:1px solid var(--linea); border-radius:16px; padding:22px;">
+          <h4 style="font-family:var(--font-display); font-size:16px; color:var(--papel); margin:0 0 8px;">🥂 Veredictos de Noches (Satisfacción Real)</h4>
+          <span style="font-size:12px; color:var(--humo);">Cargando testimonios y veredictos registrados…</span>
+        </div>
       </div>
     `;
 
     document.getElementById('sa-btn-download-report')?.addEventListener('click', () => {
       alert('Descargando informe consolidado en formato PDF/Excel...');
     });
+
+    const verdictsEl = document.getElementById('sa-metrics-verdicts');
+    if (!verdictsEl) return;
+
+    try {
+      const snap = await getDocs(collection(RondaServices.db, 'users'));
+      const feedbacks: { name: string; email: string; vibeLabel: string; tags: string[]; comment: string; timestamp: number }[] = [];
+      const vibeCounts = new Map<string, number>();
+
+      snap.forEach((uDoc) => {
+        const u = uDoc.data() as any;
+        const fb = u.satisfactionFeedback;
+        if (!fb) return;
+        const label = String(fb.vibeLabel || fb.vibe || 'Sin etiqueta');
+        vibeCounts.set(label, (vibeCounts.get(label) || 0) + 1);
+        feedbacks.push({
+          name: String(u.name || 'Asistente RONDA'),
+          email: String(u.email || uDoc.id),
+          vibeLabel: label,
+          tags: Array.isArray(fb.tags) ? fb.tags.map((t: any) => String(t)) : [],
+          comment: fb.comment ? String(fb.comment) : '',
+          timestamp: Number(fb.timestamp) || 0
+        });
+      });
+
+      feedbacks.sort((a, b) => b.timestamp - a.timestamp);
+
+      const summaryChips = Array.from(vibeCounts.entries())
+        .map(([label, count]) => `<span class="chip ambar" style="font-size:10.5px; padding:3px 10px;">${escapeHtml(label)}: ${count}</span>`)
+        .join('');
+
+      verdictsEl.innerHTML = `
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:14px;">
+          <h4 style="font-family:var(--font-display); font-size:16px; color:var(--papel); margin:0;">🥂 Veredictos de Noches (${feedbacks.length})</h4>
+          <div style="display:flex; gap:6px; flex-wrap:wrap;">${summaryChips}</div>
+        </div>
+        ${feedbacks.length === 0 ? `
+          <p style="font-size:12px; color:var(--humo); margin:0;">Aún no hay veredictos registrados por los asistentes.</p>
+        ` : `
+          <div style="display:flex; flex-direction:column; gap:10px;">
+            ${feedbacks.map((f) => {
+              const dt = f.timestamp ? new Date(f.timestamp).toLocaleString('es-CO', { dateStyle: 'medium', timeStyle: 'short' }) : 'Reciente';
+              return `
+                <div style="background:rgba(243,237,226,0.03); border:1px solid var(--linea); border-radius:12px; padding:12px 14px;">
+                  <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:4px;">
+                    <b style="font-size:13px; color:var(--papel);">${escapeHtml(f.name)} <span style="font-weight:400; color:var(--humo); font-size:11px;">(${escapeHtml(f.email)})</span></b>
+                    <span class="chip verde" style="font-size:10px; padding:2px 8px;">${escapeHtml(f.vibeLabel)}</span>
+                  </div>
+                  ${f.tags.length > 0 ? `<div style="display:flex; gap:6px; flex-wrap:wrap; margin:6px 0;">${f.tags.map((t) => `<span class="chip gris" style="font-size:9.5px; padding:2px 7px;">${escapeHtml(t)}</span>`).join('')}</div>` : ''}
+                  ${f.comment ? `<p style="font-size:12px; color:var(--papel); margin:6px 0 4px; font-style:italic;">"${escapeHtml(f.comment)}"</p>` : ''}
+                  <span style="font-size:10.5px; color:var(--humo); font-family:var(--font-mono);">${escapeHtml(dt)}</span>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        `}
+      `;
+    } catch (err) {
+      console.warn('[SuperAdmin] Error cargando veredictos:', err);
+      verdictsEl.innerHTML = `<span style="font-size:12px; color:#f87171;">No se pudieron cargar los veredictos desde Firestore.</span>`;
+    }
   }
 
   // --- SECCIÓN 8: CONFIGURACIÓN GLOBAL ---

@@ -474,12 +474,6 @@ export class ProfileService {
       await this.saveAdvancedSettings();
     });
 
-    // Abrir Modal de Satisfacción / Veredicto de la Noche
-    document.getElementById('btn-settings-open-satisfaction')?.addEventListener('click', () => {
-      this.closeSettingsModal();
-      Satisfaction.open();
-    });
-
     // ==================== T-11.2 & T-11.3: Darse de baja y suprimir datos ====================
     let selectedChurnReason = '';
     const modalDelete = document.getElementById('modal-delete-account');
