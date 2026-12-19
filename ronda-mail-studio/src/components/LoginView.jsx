@@ -5,6 +5,7 @@ import {
   resetPassword,
   getFriendlyAuthErrorMessage,
   isEmulatorMode,
+  setEmulatorMode,
 } from '../services/firebaseAuth';
 
 export function LoginView() {
@@ -68,10 +69,40 @@ export function LoginView() {
           </span>
         </div>
 
+        <div
+          className={`rounded-xl px-3.5 py-2.5 mb-4 flex items-center justify-between gap-2 text-[11px] font-mono border ${
+            isEmulatorMode
+              ? 'bg-amber-500/10 border-amber-500/30 text-amber-200'
+              : 'bg-emerald-500/10 border-emerald-500/25 text-emerald-200'
+          }`}
+        >
+          <span>
+            {isEmulatorMode
+              ? 'Emulador Local (9099 · 8081)'
+              : 'Firebase Producción (ronda-uno)'}
+          </span>
+          <button
+            type="button"
+            onClick={() => setEmulatorMode(!isEmulatorMode)}
+            className="underline hover:text-white cursor-pointer shrink-0"
+          >
+            {isEmulatorMode ? 'Usar Producción' : 'Usar Emulador'}
+          </button>
+        </div>
+
         {isEmulatorMode && (
-          <div className="rounded-xl bg-amber-500/10 border border-amber-500/30 px-3.5 py-2 mb-4 text-[11px] text-amber-200 font-mono text-center">
-            Modo Emulador Local activo (Auth: 9099 · Firestore: 8081)
-          </div>
+          <button
+            type="button"
+            onClick={() => {
+              setEmail('superadmin@ronda.uno');
+              setPassword('Ronda2026*');
+              setError('');
+              setInfo('Credenciales de SuperAdmin Local cargadas. Haz clic en Ingresar.');
+            }}
+            className="w-full mb-4 py-2 px-3 rounded-xl bg-[#0E0E0E] hover:bg-[#1C1C1C] border border-[#D4AF37]/35 text-[11px] font-mono text-[#D4AF37] transition-colors cursor-pointer"
+          >
+            ⚡ Autocompletar SuperAdmin Local (superadmin@ronda.uno)
+          </button>
         )}
 
         {error && (

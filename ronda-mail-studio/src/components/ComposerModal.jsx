@@ -413,6 +413,17 @@ export function ComposerModal({
     }
   };
 
+  useEffect(() => {
+    if (!isOpen) return undefined;
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape' && !queue.isRunning) {
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen, queue.isRunning, onClose]);
+
   const queueDone = queue.items.filter(
     (i) => i.status === 'success' || i.status === 'failed'
   ).length;
@@ -420,12 +431,22 @@ export function ComposerModal({
     queue.total > 0 ? Math.round((queueDone / queue.total) * 100) : 0;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-2 sm:p-4">
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="Compositor RONDA"
+      onMouseDown={(e) => {
+        if (!queue.isRunning && e.target === e.currentTarget) {
+          onClose();
+        }
+      }}
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-1.5 sm:p-4"
+    >
       <div
         className={`flex flex-col bg-[#141414] border border-[#262626] shadow-2xl overflow-hidden transition-all duration-200 ${
           expanded
             ? 'w-full h-full rounded-xl'
-            : 'w-full max-w-6xl h-[90vh] rounded-2xl'
+            : 'w-full max-w-6xl h-[94dvh] sm:h-[90dvh] rounded-2xl'
         }`}
       >
         <div className="h-12 px-4 bg-[#101010] border-b border-[#262626] flex items-center justify-between gap-3 shrink-0">
@@ -806,16 +827,17 @@ export function ComposerModal({
           </div>
         )}
 
-        <div className="px-4 py-3 bg-[#101010] border-t border-[#262626] flex items-center justify-between flex-wrap gap-2 shrink-0">
-          <div className="flex items-center gap-2">
+        <div className="px-3 sm:px-4 py-2.5 sm:py-3 bg-[#101010] border-t border-[#262626] flex items-center justify-between flex-wrap gap-2 shrink-0">
+          <div className="flex items-center gap-2 flex-wrap">
             <button
               type="button"
               onClick={handleSaveDraftClick}
               disabled={queue.isRunning}
-              className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-xl bg-[#1A1A1A] border border-[#262626] text-xs font-medium text-neutral-200 hover:border-neutral-600 disabled:opacity-50 cursor-pointer"
+              className="inline-flex items-center gap-1.5 h-8 sm:h-9 px-3 sm:px-3.5 rounded-xl bg-[#1A1A1A] border border-[#262626] text-xs font-medium text-neutral-200 hover:border-neutral-600 disabled:opacity-50 cursor-pointer"
             >
               <Save className="w-3.5 h-3.5" />
-              Guardar borrador
+              <span className="hidden xs:inline">Guardar borrador</span>
+              <span className="xs:hidden">Borrador</span>
             </button>
             {!settings.apiKey?.trim() && (
               <button
@@ -829,26 +851,26 @@ export function ComposerModal({
             )}
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 ml-auto">
             <button
               type="button"
               onClick={handleSendTest}
               disabled={queue.isRunning || sendingTest}
-              className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-xl bg-[#1A1A1A] border border-[#D4AF37]/35 text-xs font-medium text-[#F5E6B3] hover:bg-[#D4AF37]/15 disabled:opacity-50 cursor-pointer"
+              className="inline-flex items-center gap-1.5 h-8 sm:h-9 px-3 sm:px-3.5 rounded-xl bg-[#1A1A1A] border border-[#D4AF37]/35 text-xs font-medium text-[#F5E6B3] hover:bg-[#D4AF37]/15 disabled:opacity-50 cursor-pointer"
             >
               {sendingTest ? (
                 <Loader2 className="w-3.5 h-3.5 animate-spin" />
               ) : (
                 <FlaskConical className="w-3.5 h-3.5 text-[#D4AF37]" />
               )}
-              Enviar prueba
+              <span>Prueba</span>
             </button>
 
             <button
               type="button"
               onClick={handleSendNow}
               disabled={queue.isRunning || validRecipients.length === 0}
-              className="inline-flex items-center gap-1.5 h-9 px-4 rounded-xl bg-[#D4AF37] hover:bg-[#E2C15A] text-[#0A0A0A] text-xs font-semibold disabled:opacity-40 transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1.5 h-8 sm:h-9 px-3.5 sm:px-4 rounded-xl bg-[#D4AF37] hover:bg-[#E2C15A] text-[#0A0A0A] text-xs font-semibold disabled:opacity-40 transition-colors cursor-pointer"
             >
               {queue.isRunning ? (
                 <Loader2 className="w-3.5 h-3.5 animate-spin" />

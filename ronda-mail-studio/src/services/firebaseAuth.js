@@ -1,4 +1,4 @@
-import { initializeApp } from 'firebase/app';
+import { initializeApp, getApps, getApp } from 'firebase/app';
 import {
   getAuth,
   connectAuthEmulator,
@@ -37,29 +37,46 @@ export const ROLE_LABELS = {
 function detectEmulatorMode() {
   if (typeof window === 'undefined') return false;
   const params = new URLSearchParams(window.location.search);
-  const urlHas = params.get('emulator') === 'true';
-  const urlClears = params.get('emulator') === 'false';
+  const rawParam = params.get('emulator');
 
-  if (urlClears) {
-    sessionStorage.removeItem('ronda_use_emulator');
-  } else if (urlHas) {
+  if (rawParam === 'false') {
+    sessionStorage.setItem('ronda_use_emulator', 'false');
+    return false;
+  }
+  if (rawParam === 'true') {
     sessionStorage.setItem('ronda_use_emulator', 'true');
+    return true;
   }
 
-  const stored = sessionStorage.getItem('ronda_use_emulator') === 'true';
+  const stored = sessionStorage.getItem('ronda_use_emulator');
+  if (stored === 'true') return true;
+  if (stored === 'false') return false;
+
   const envFlag = import.meta.env?.VITE_USE_FIREBASE_EMULATOR === 'true';
-  return Boolean(envFlag || stored || urlHas);
+  if (envFlag) return true;
+
+  // En desarrollo local (localhost / 127.0.0.1), usar el Emulador Local por defecto
+  const host = window.location.hostname;
+  return host === 'localhost' || host === '127.0.0.1';
 }
 
-const app = initializeApp(FIREBASE_CONFIG);
-const auth = getAuth(app);
-const db = getFirestore(app);
+export function setEmulatorMode(enabled) {
+  if (typeof window === 'undefined') return;
+  sessionStorage.setItem('ronda_use_emulator', enabled ? 'true' : 'false');
+  const nextUrl = `${window.location.pathname}?emulator=${enabled ? 'true' : 'false'}`;
+  window.location.assign(nextUrl);
+}
+
+const app = getApps().length ? getApp() : initializeApp(FIREBASE_CONFIG);
+export const auth = getAuth(app);
+export const db = getFirestore(app);
 export const isEmulatorMode = detectEmulatorMode();
 
-if (isEmulatorMode) {
+if (isEmulatorMode && typeof window !== 'undefined') {
+  const emuHost = window.location.hostname === '127.0.0.1' ? '127.0.0.1' : 'localhost';
   try {
-    connectFirestoreEmulator(db, '127.0.0.1', 8081);
-    connectAuthEmulator(auth, 'http://127.0.0.1:9099', { disableWarnings: true });
+    connectFirestoreEmulator(db, emuHost, 8081);
+    connectAuthEmulator(auth, `http://${emuHost}:9099`, { disableWarnings: true });
   } catch (err) {
     console.warn('[MailStudioAuth] Emuladores ya conectados o no disponibles:', err);
   }

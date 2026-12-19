@@ -243,3 +243,59 @@ export async function persistToFirestore(record, env, fetchImpl = fetch) {
 		return { ok: false, error: error instanceof Error ? error.message : String(error) };
 	}
 }
+
+/**
+ * Persiste un correo entrante (Cloudflare Email Routing) en la colección `inbox_emails`.
+ */
+export async function persistInboxEmail(record, env, fetchImpl = fetch) {
+	try {
+		const inboxEnv = {
+			...env,
+			FIRESTORE_COLLECTION: (env?.INBOX_COLLECTION || "inbox_emails").trim(),
+		};
+		const endpoint = buildFirestoreEndpoint(inboxEnv, record.id);
+		const headers = {
+			"Content-Type": "application/json",
+		};
+
+		const authHeader = await resolveAuthHeader(env, fetchImpl);
+		if (authHeader) {
+			headers.Authorization = authHeader;
+		}
+
+		const documentPayload = toFirestoreDocument({
+			id: record.id,
+			from: record.from,
+			fromName: record.fromName || "",
+			to: record.to,
+			subject: record.subject || "(Sin asunto)",
+			snippet: record.snippet || "",
+			textBody: record.textBody || "",
+			htmlBody: record.htmlBody || "",
+			messageId: record.messageId || "",
+			read: false,
+			source: "cloudflare-email-routing",
+			receivedAt: new Date(record.receivedAt || Date.now()),
+		});
+
+		const response = await fetchImpl(endpoint, {
+			method: "POST",
+			headers,
+			body: JSON.stringify(documentPayload),
+		});
+
+		if (!response.ok) {
+			const detail = await response.text().catch(() => "");
+			console.error(
+				`[ronda-mailer] Inbox Firestore write failed (id=${record.id}, status=${response.status}): ${detail.slice(0, 300)}`
+			);
+			return { ok: false, status: response.status };
+		}
+		return { ok: true, status: response.status };
+	} catch (error) {
+		console.error(
+			`[ronda-mailer] Inbox persistence error: ${error instanceof Error ? error.message : String(error)}`
+		);
+		return { ok: false, error: error instanceof Error ? error.message : String(error) };
+	}
+}

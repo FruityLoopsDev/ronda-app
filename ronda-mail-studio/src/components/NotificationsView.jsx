@@ -1,4 +1,5 @@
 import { useState, useMemo } from 'react';
+import { ModalShell } from './ModalShell';
 import {
   Bell,
   AlertOctagon,
@@ -275,12 +276,17 @@ export function NotificationsView({
       </div>
 
       {creating && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4">
+        <ModalShell
+          isOpen={creating}
+          onClose={() => setCreating(false)}
+          maxWidthClass="max-w-md"
+          ariaLabel="Crear alerta o recordatorio"
+        >
           <form
             onSubmit={handleCreate}
-            className="w-full max-w-md rounded-2xl bg-[#141414] border border-[#262626] overflow-hidden"
+            className="flex flex-col flex-1 min-h-0"
           >
-            <div className="px-5 py-3.5 border-b border-[#262626] flex items-center justify-between">
+            <div className="px-5 py-3.5 border-b border-[#262626] flex items-center justify-between shrink-0">
               <h3 className="text-sm font-semibold text-white">Crear alerta / recordatorio</h3>
               <button
                 type="button"
@@ -290,7 +296,7 @@ export function NotificationsView({
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <div className="p-5 space-y-3">
+            <div className="p-5 space-y-3 overflow-y-auto flex-1">
               <div>
                 <label className="block text-xs text-neutral-400 mb-1">Prioridad</label>
                 <select
@@ -324,7 +330,7 @@ export function NotificationsView({
                 />
               </div>
             </div>
-            <div className="px-5 py-3.5 border-t border-[#262626] flex justify-end gap-2">
+            <div className="px-5 py-3.5 bg-[#101010] border-t border-[#262626] flex justify-end gap-2 shrink-0">
               <button
                 type="button"
                 onClick={() => setCreating(false)}
@@ -340,7 +346,7 @@ export function NotificationsView({
               </button>
             </div>
           </form>
-        </div>
+        </ModalShell>
       )}
     </div>
   );

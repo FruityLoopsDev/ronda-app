@@ -3,7 +3,7 @@ import {
 	sendEmailPayloadSchema,
 	formatZodIssues,
 } from "./schema.js";
-import { persistToFirestore } from "./firestore.js";
+import { persistToFirestore, persistInboxEmail } from "./firestore.js";
 import { sendViaResend, resolveSenderAddress } from "./resend.js";
 
 // Ventana de rate limiting: 60 s, máximo 30 peticiones por IP.
@@ -92,11 +92,55 @@ function timingSafeEqual(a, b) {
 	return diff === 0;
 }
 
+function extractSimpleEmailBody(rawText) {
+	if (!rawText) return { textBody: "", htmlBody: "" };
+	const splitIdx = rawText.indexOf("\r\n\r\n") !== -1 ? rawText.indexOf("\r\n\r\n") : rawText.indexOf("\n\n");
+	const body = splitIdx !== -1 ? rawText.slice(splitIdx).trim() : rawText.trim();
+	const trimmed = body.slice(0, 50_000);
+	const looksHtml = /<(?:html|body|div|p|table|br)\b/i.test(trimmed);
+	return looksHtml
+		? { textBody: trimmed.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim(), htmlBody: trimmed }
+		: { textBody: trimmed, htmlBody: "" };
+}
+
 export function createWorkerHandler(deps = {}) {
 	const persist = deps.persistToFirestore || persistToFirestore;
+	const persistInbox = deps.persistInboxEmail || persistInboxEmail;
 	const sendEmail = deps.sendViaResend || sendViaResend;
 
 	return {
+		async email(message, env, ctx) {
+			const id = crypto.randomUUID();
+			const rawText = await new Response(message.raw).text().catch(() => "");
+			const { textBody, htmlBody } = extractSimpleEmailBody(rawText);
+			const subject = message.headers.get("subject") || "(Sin asunto)";
+			const fromHeader = message.headers.get("from") || message.from || "";
+			const fromNameMatch = fromHeader.match(/^"?([^"<]+)"?\s*</);
+			const fromName = fromNameMatch ? fromNameMatch[1].trim() : "";
+
+			const record = {
+				id,
+				from: message.from || "",
+				fromName,
+				to: message.to || "",
+				subject,
+				snippet: (textBody || "").slice(0, 180),
+				textBody,
+				htmlBody,
+				messageId: message.headers.get("message-id") || "",
+				receivedAt: new Date().toISOString(),
+			};
+
+			ctx.waitUntil(persistInbox(record, env));
+
+			if (env?.FORWARD_TO_EMAIL) {
+				try {
+					await message.forward(env.FORWARD_TO_EMAIL);
+				} catch (err) {
+					console.error("[ronda-mailer] Error reenviando correo entrante:", err);
+				}
+			}
+		},
 		async fetch(request, env, ctx) {
 			// Rate limiting por IP antes de cualquier otro procesamiento.
 			const ip = clientIp(request);

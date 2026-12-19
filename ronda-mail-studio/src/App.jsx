@@ -11,8 +11,15 @@ import {
 } from 'lucide-react';
 import { useMailStore } from './store/useMailStore';
 import { subscribeAuthSession, signOutStudio } from './services/firebaseAuth';
+import {
+  subscribeInboxEmails,
+  setInboxEmailRead,
+  deleteInboxEmail,
+  createSimulatedInboxEmail,
+} from './services/inboxService';
 import { LoginView } from './components/LoginView';
 import { AccessDeniedView } from './components/AccessDeniedView';
+import { InboxView } from './components/InboxView';
 import { Sidebar } from './components/Sidebar';
 import { TopBar } from './components/TopBar';
 import { MailDetailPane } from './components/MailDetailPane';
@@ -23,6 +30,7 @@ import { NotificationsView } from './components/NotificationsView';
 import { QueueView } from './components/QueueView';
 import { ComposerModal } from './components/ComposerModal';
 import { SettingsModal } from './components/SettingsModal';
+import { ConfirmModal } from './components/ConfirmModal';
 
 function formatShortTime(iso) {
   if (!iso) return '';
@@ -53,15 +61,40 @@ function MailStudioWorkspace({ currentUser, onSignOut }) {
   const store = useMailStore();
   const canManageSettings = Boolean(currentUser?.permissions?.canManageSettings);
 
-  const [activeTab, setActiveTab] = useState('sent');
+  const [activeTab, setActiveTab] = useState('inbox');
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
   const [selectedSentId, setSelectedSentId] = useState(null);
+  const [inboxEmails, setInboxEmails] = useState([]);
+  const [inboxLoading, setInboxLoading] = useState(true);
+  const [inboxError, setInboxError] = useState(null);
+
+  useEffect(() => {
+    setInboxLoading(true);
+    const unsub = subscribeInboxEmails(
+      (items) => {
+        setInboxEmails(items);
+        setInboxLoading(false);
+        setInboxError(null);
+      },
+      (err) => {
+        setInboxError(err);
+        setInboxLoading(false);
+      }
+    );
+    return () => unsub();
+  }, []);
+
+  const unreadInboxCount = useMemo(
+    () => inboxEmails.filter((m) => !m.read).length,
+    [inboxEmails]
+  );
 
   const [composerOpen, setComposerOpen] = useState(false);
   const [composerInitial, setComposerInitial] = useState(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [confirmClearSent, setConfirmClearSent] = useState(false);
   const [toast, setToast] = useState(null);
 
   const notify = useCallback((message, type = 'info') => {
@@ -131,6 +164,26 @@ function MailStudioWorkspace({ currentUser, onSignOut }) {
     notify('Duplicado a borrador y abierto en el compositor.', 'success');
   };
 
+  const handleReplyInbox = (mail) => {
+    const cleanSubject = mail.subject?.toLowerCase().startsWith('re:')
+      ? mail.subject
+      : `Re: ${mail.subject || 'Tu mensaje a RONDA'}`;
+    const matchedAlias = store.aliases.find(
+      (a) => a.email?.toLowerCase() === String(mail.to || '').toLowerCase()
+    );
+    setComposerInitial({
+      to: mail.from ? [mail.from] : [],
+      subject: cleanSubject,
+      aliasId: matchedAlias?.id,
+      variables: {
+        nombre: mail.fromName || 'Invitado/a',
+        fecha: 'Próximo jueves · 7:30 PM',
+        gastrobar: 'Gastrobar Aliado RONDA',
+      },
+    });
+    setComposerOpen(true);
+  };
+
   const openSettingsSafe = useCallback(() => {
     if (!canManageSettings) {
       notify('Solo SuperAdmin puede modificar la configuración del Mailer.', 'error');
@@ -153,6 +206,7 @@ function MailStudioWorkspace({ currentUser, onSignOut }) {
         onOpenSettings={openSettingsSafe}
         canManageSettings={canManageSettings}
         counts={{
+          inbox: unreadInboxCount,
           sent: store.sent.length,
           drafts: store.drafts.length,
           templates: store.templates.length,
@@ -185,6 +239,36 @@ function MailStudioWorkspace({ currentUser, onSignOut }) {
 
         {/* Main Content Area */}
         <main className="flex-1 flex min-h-0 overflow-hidden">
+          {activeTab === 'inbox' && (
+            <InboxView
+              emails={inboxEmails}
+              loading={inboxLoading}
+              error={inboxError}
+              searchQuery={searchQuery}
+              canDelete={canManageSettings}
+              onMarkRead={(id, read) => {
+                setInboxEmailRead(id, read).catch((err) =>
+                  notify(err?.message || 'Error actualizando estado de lectura.', 'error')
+                );
+              }}
+              onDelete={(id) => {
+                deleteInboxEmail(id)
+                  .then(() => notify('Correo recibido eliminado.', 'info'))
+                  .catch((err) =>
+                    notify(err?.message || 'Error eliminando correo.', 'error')
+                  );
+              }}
+              onReply={handleReplyInbox}
+              onSimulateIncoming={() => {
+                createSimulatedInboxEmail()
+                  .then(() => notify('Correo entrante de prueba creado en Recibidos.', 'success'))
+                  .catch((err) =>
+                    notify(err?.message || 'Error simulando correo entrante.', 'error')
+                  );
+              }}
+            />
+          )}
+
           {activeTab === 'sent' && (
             <>
               {/* Zone 2: Sent Mail List */}
@@ -194,13 +278,7 @@ function MailStudioWorkspace({ currentUser, onSignOut }) {
                   {store.sent.length > 0 && (
                     <button
                       type="button"
-                      onClick={() => {
-                        if (window.confirm('¿Vaciar todo el historial local de enviados?')) {
-                          store.clearSentHistory();
-                          setSelectedSentId(null);
-                          notify('Historial local vaciado.', 'info');
-                        }
-                      }}
+                      onClick={() => setConfirmClearSent(true)}
                       className="text-[11px] text-neutral-500 hover:text-red-400 cursor-pointer"
                     >
                       Limpiar historial
@@ -223,10 +301,14 @@ function MailStudioWorkspace({ currentUser, onSignOut }) {
                     filteredSent.map((item) => {
                       const active = selectedMail?.id === item.id;
                       return (
-                        <button
+                        <div
                           key={item.id}
-                          type="button"
+                          role="button"
+                          tabIndex={0}
                           onClick={() => setSelectedSentId(item.id)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter' || e.key === ' ') setSelectedSentId(item.id);
+                          }}
                           className={`w-full text-left px-4 py-3 transition-colors cursor-pointer border-l-2 ${
                             active
                               ? 'bg-[#1C1C1C] border-l-[#D4AF37]'
@@ -261,8 +343,21 @@ function MailStudioWorkspace({ currentUser, onSignOut }) {
                                 {item.error || 'Fallido'}
                               </span>
                             )}
+                            <button
+                              type="button"
+                              title="Eliminar correo"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                store.deleteSentRecord(item.id);
+                                if (selectedSentId === item.id) setSelectedSentId(null);
+                                notify('Correo eliminado del historial.', 'info');
+                              }}
+                              className="p-1 rounded-lg text-neutral-500 hover:text-red-400 hover:bg-red-500/10 shrink-0 cursor-pointer"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
                           </div>
-                        </button>
+                        </div>
                       );
                     })
                   )}
@@ -500,6 +595,21 @@ function MailStudioWorkspace({ currentUser, onSignOut }) {
           onNotify={notify}
         />
       )}
+
+      {/* Confirm Clear Sent Modal */}
+      <ConfirmModal
+        isOpen={confirmClearSent}
+        title="Vaciar historial de enviados"
+        message="Se eliminarán todos los registros locales de correos enviados en este navegador."
+        confirmLabel="Vaciar historial"
+        onCancel={() => setConfirmClearSent(false)}
+        onConfirm={() => {
+          setConfirmClearSent(false);
+          store.clearSentHistory();
+          setSelectedSentId(null);
+          notify('Historial local vaciado.', 'info');
+        }}
+      />
 
       {/* Toast Notification */}
       {toast && (

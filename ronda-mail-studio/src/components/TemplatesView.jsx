@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { ModalShell } from './ModalShell';
 import {
   LayoutTemplate,
   Plus,
@@ -165,55 +166,64 @@ export function TemplatesView({
 
       {/* Preview Modal */}
       {previewTpl && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4">
-          <div className="w-full max-w-2xl h-[80vh] flex flex-col rounded-2xl bg-[#141414] border border-[#262626] overflow-hidden">
-            <div className="px-5 py-3.5 border-b border-[#262626] flex items-center justify-between">
-              <div className="min-w-0">
-                <div className="text-sm font-semibold text-white truncate">
-                  {previewTpl.name}
-                </div>
-                <div className="text-xs text-neutral-400 truncate">
-                  Asunto: {applyTemplateVariables(previewTpl.subject)}
-                </div>
+        <ModalShell
+          isOpen={Boolean(previewTpl)}
+          onClose={() => setPreviewTpl(null)}
+          maxWidthClass="max-w-2xl"
+          heightClass="h-[85dvh] max-h-[92dvh]"
+          ariaLabel={previewTpl.name}
+        >
+          <div className="px-4 sm:px-5 py-3.5 border-b border-[#262626] flex items-center justify-between gap-2 shrink-0">
+            <div className="min-w-0">
+              <div className="text-sm font-semibold text-white truncate">
+                {previewTpl.name}
               </div>
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    onUseTemplate(previewTpl);
-                    setPreviewTpl(null);
-                  }}
-                  className="px-3 py-1.5 rounded-lg bg-[#D4AF37] text-[#0A0A0A] text-xs font-semibold cursor-pointer"
-                >
-                  Usar en compositor
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setPreviewTpl(null)}
-                  className="p-1.5 rounded-lg text-neutral-400 hover:text-white cursor-pointer"
-                >
-                  <X className="w-4 h-4" />
-                </button>
+              <div className="text-xs text-neutral-400 truncate">
+                Asunto: {applyTemplateVariables(previewTpl.subject)}
               </div>
             </div>
-            <iframe
-              title={previewTpl.name}
-              srcDoc={applyTemplateVariables(previewTpl.html)}
-              sandbox=""
-              className="flex-1 w-full bg-[#0A0A0A] border-0"
-            />
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => {
+                  onUseTemplate(previewTpl);
+                  setPreviewTpl(null);
+                }}
+                className="px-3 py-1.5 rounded-lg bg-[#D4AF37] text-[#0A0A0A] text-xs font-semibold cursor-pointer"
+              >
+                Usar en compositor
+              </button>
+              <button
+                type="button"
+                onClick={() => setPreviewTpl(null)}
+                className="p-1.5 rounded-lg text-neutral-400 hover:text-white cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
           </div>
-        </div>
+          <iframe
+            title={previewTpl.name}
+            srcDoc={applyTemplateVariables(previewTpl.html)}
+            sandbox=""
+            className="flex-1 w-full bg-[#0A0A0A] border-0"
+          />
+        </ModalShell>
       )}
 
       {/* Edit / Create Template Modal */}
       {editingTpl && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4">
+        <ModalShell
+          isOpen={Boolean(editingTpl)}
+          onClose={() => setEditingTpl(null)}
+          maxWidthClass="max-w-2xl"
+          ariaLabel={editingTpl.id ? 'Editar plantilla' : 'Nueva plantilla'}
+        >
           <form
             onSubmit={handleSaveEdit}
-            className="w-full max-w-2xl max-h-[90vh] flex flex-col rounded-2xl bg-[#141414] border border-[#262626] overflow-hidden"
+            className="flex flex-col flex-1 min-h-0"
           >
-            <div className="px-5 py-3.5 border-b border-[#262626] flex items-center justify-between">
+            <div className="px-5 py-3.5 border-b border-[#262626] flex items-center justify-between shrink-0">
               <h3 className="text-sm font-semibold text-white">
                 {editingTpl.id ? 'Editar plantilla' : 'Nueva plantilla'}
               </h3>
@@ -283,7 +293,7 @@ export function TemplatesView({
                 />
               </div>
             </div>
-            <div className="px-5 py-3.5 border-t border-[#262626] flex justify-end gap-2">
+            <div className="px-5 py-3.5 bg-[#101010] border-t border-[#262626] flex justify-end gap-2 shrink-0">
               <button
                 type="button"
                 onClick={() => setEditingTpl(null)}
@@ -300,7 +310,7 @@ export function TemplatesView({
               </button>
             </div>
           </form>
-        </div>
+        </ModalShell>
       )}
     </div>
   );

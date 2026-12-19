@@ -222,9 +222,9 @@
     "semantic_hash": "c624722295ea19432950863658ef7c0d"
   },
   "src/app.ts": {
-    "mtime": 1796910813.3713937,
-    "seen": 1796912787.368096,
-    "ast_hash": "1cc7ba21c9ca8ba9e4bed459f66e93b1",
+    "mtime": 1797637292.69852,
+    "seen": 1797641717.7770271,
+    "ast_hash": "ccb3ea5259ee691559cd0bf257166fa7",
     "semantic_hash": ""
   },
   "src/auth-ui.ts": {
@@ -258,9 +258,9 @@
     "semantic_hash": ""
   },
   "src/db.ts": {
-    "mtime": 1797454230.4376147,
-    "seen": 1797633239.0954332,
-    "ast_hash": "e4514c990fb78bbd15b719fff703798b",
+    "mtime": 1797638217.9184456,
+    "seen": 1797641717.7770271,
+    "ast_hash": "5347e17bced24ee10a492d285969b1a2",
     "semantic_hash": ""
   },
   "src/dialog.ts": {
@@ -630,9 +630,9 @@
     "semantic_hash": ""
   },
   "docs/index.md": {
-    "mtime": 1793360132.6766815,
-    "seen": 1793364530.4297802,
-    "ast_hash": "3d1daee705693ea7ce03c5acda16bc7d",
+    "mtime": 1797635172.886363,
+    "seen": 1797641717.7787683,
+    "ast_hash": "96d7afc7c84ab3e0205d32f3ecaf3fa2",
     "semantic_hash": ""
   },
   "docs/invention-disclosure-mem-rr-v2.md": {
@@ -702,9 +702,9 @@
     "semantic_hash": ""
   },
   "landing.html": {
-    "mtime": 1797632769.7156491,
-    "seen": 1797633239.0963137,
-    "ast_hash": "f45ee4ffd069c7dd388210fd75b11f34",
+    "mtime": 1797639231.8429503,
+    "seen": 1797641717.7787683,
+    "ast_hash": "49796f8ccbeee16610280b5a202f49d3",
     "semantic_hash": ""
   },
   "network.html": {
@@ -1200,9 +1200,9 @@
     "semantic_hash": ""
   },
   "src/entry-footer.ts": {
-    "mtime": 1793062736.938757,
-    "seen": 1793067570.1704144,
-    "ast_hash": "22c54b99d2de716de6617277d8335776",
+    "mtime": 1797637278.0384407,
+    "seen": 1797641717.7770271,
+    "ast_hash": "d719530fd23fdde9594c60487a461a64",
     "semantic_hash": ""
   },
   "src/footer.ts": {
@@ -1218,9 +1218,9 @@
     "semantic_hash": ""
   },
   "src/version.ts": {
-    "mtime": 1797454283.6288278,
-    "seen": 1797633239.0954332,
-    "ast_hash": "6551fc5799065d0bf546ac994aa79aef",
+    "mtime": 1797637380.6054847,
+    "seen": 1797641717.7770271,
+    "ast_hash": "6638da2a0cb846083aae7b6d9d5fbd67",
     "semantic_hash": ""
   },
   "test/face-verify.test.ts": {
@@ -1254,9 +1254,9 @@
     "semantic_hash": ""
   },
   "docs/HISTORIAL_INTERACCIONES.md": {
-    "mtime": 1797015287.1303365,
-    "seen": 1797086893.9572432,
-    "ast_hash": "d3942109974d63fcf44ad092b651d909",
+    "mtime": 1797635154.6825924,
+    "seen": 1797641717.7787683,
+    "ast_hash": "a70a1418c38bafb1a8574dc7ce576de2",
     "semantic_hash": ""
   },
   "docs/KYC_MULTIAGENT_EXECUTION_PLAN.md": {
@@ -1506,9 +1506,9 @@
     "semantic_hash": ""
   },
   "src/host-admin.ts": {
-    "mtime": 1797453811.2837002,
-    "seen": 1797633239.0954332,
-    "ast_hash": "31163898d97f7353265fd01ff2902675",
+    "mtime": 1797638248.7964852,
+    "seen": 1797641717.7770271,
+    "ast_hash": "ce14455bc8b1b2142db17051ec336743",
     "semantic_hash": ""
   },
   "scripts/git-lean-commit.cjs": {
@@ -2148,15 +2148,15 @@
     "semantic_hash": ""
   },
   "ronda-mail-studio/package.json": {
-    "mtime": 1797041129.3251023,
-    "seen": 1797086893.9562438,
-    "ast_hash": "2e594d899b650bd11607f20280036f70",
+    "mtime": 1797636779.3819284,
+    "seen": 1797641717.7770271,
+    "ast_hash": "a124cd8d7894d1c2b66d1bea767369ca",
     "semantic_hash": ""
   },
   "ronda-mail-studio/src/App.jsx": {
-    "mtime": 1797044778.7598221,
-    "seen": 1797086893.9562438,
-    "ast_hash": "3f782688ade6e385cc99fa4d9b69e38d",
+    "mtime": 1797641511.7984104,
+    "seen": 1797641717.7770271,
+    "ast_hash": "8f45702c8d8cd3ec99869aecc1061ee0",
     "semantic_hash": ""
   },
   "ronda-mail-studio/src/components/AliasesView.jsx": {
@@ -2202,9 +2202,9 @@
     "semantic_hash": ""
   },
   "ronda-mail-studio/src/components/Sidebar.jsx": {
-    "mtime": 1797044776.7373354,
-    "seen": 1797086893.9562438,
-    "ast_hash": "5dbb6a978243cc71ad8d77358b492656",
+    "mtime": 1797641511.3435762,
+    "seen": 1797641717.7770271,
+    "ast_hash": "49e4af4347e3effddc8187dd2c812dea",
     "semantic_hash": ""
   },
   "ronda-mail-studio/src/components/TemplatesView.jsx": {
@@ -2214,9 +2214,9 @@
     "semantic_hash": ""
   },
   "ronda-mail-studio/src/components/TopBar.jsx": {
-    "mtime": 1797041280.307783,
-    "seen": 1797086893.9562438,
-    "ast_hash": "b17b84db1bfedaa89e599ea7cae5f542",
+    "mtime": 1797635481.0001965,
+    "seen": 1797641717.7770271,
+    "ast_hash": "59b0fc9e46625012fc169eab1ecaca4f",
     "semantic_hash": ""
   },
   "ronda-mail-studio/src/data/defaultTemplates.js": {
@@ -2250,33 +2250,33 @@
     "semantic_hash": ""
   },
   "ronda-mailer/package.json": {
-    "mtime": 1797086676.4381685,
-    "seen": 1797086893.9562438,
-    "ast_hash": "efa01a5cedeef7abacb3ab77f29f2058",
+    "mtime": 1797638034.558926,
+    "seen": 1797641717.7770271,
+    "ast_hash": "50e98911086af3abcffe3d7f62c69df9",
     "semantic_hash": ""
   },
   "ronda-mailer/src/firestore.js": {
-    "mtime": 1797086213.399366,
-    "seen": 1797086893.9562438,
-    "ast_hash": "789f3230873dbd20c10d53ac813ac4b2",
+    "mtime": 1797641449.496711,
+    "seen": 1797641717.7770271,
+    "ast_hash": "f558363d0e61b1e0f4dca4cd2d97aa6f",
     "semantic_hash": ""
   },
   "ronda-mailer/src/index.js": {
-    "mtime": 1797086616.52802,
-    "seen": 1797086893.9562438,
-    "ast_hash": "0e38cfffa75cacb22d9a5d89049f466d",
+    "mtime": 1797641491.4014173,
+    "seen": 1797641717.7770271,
+    "ast_hash": "a02e9aeba43835684c769ae261fa71e0",
     "semantic_hash": ""
   },
   "ronda-mailer/src/schema.js": {
-    "mtime": 1797086210.600693,
-    "seen": 1797086893.9562438,
-    "ast_hash": "be8bd4742f73c4a5ebb3fe347902e2c9",
+    "mtime": 1797636947.015267,
+    "seen": 1797641717.7770271,
+    "ast_hash": "1482cbc651c0bd0aceeeb13248a89d43",
     "semantic_hash": ""
   },
   "ronda-mailer/test/index.spec.js": {
-    "mtime": 1797086752.3045323,
-    "seen": 1797086893.9562438,
-    "ast_hash": "67ee81924c740bd49f0ee4c29d41e55d",
+    "mtime": 1797636991.5060928,
+    "seen": 1797641717.7770271,
+    "ast_hash": "5add5ce562efe1ecd90eb0ef812e2107",
     "semantic_hash": ""
   },
   "ronda-mailer/vitest.config.mjs": {
@@ -2373,6 +2373,66 @@
     "mtime": 1797088977.583231,
     "seen": 1797633239.0974622,
     "ast_hash": "d41d8cd98f00b204e9800998ecf8427e",
+    "semantic_hash": ""
+  },
+  "ronda-mail-studio/src/components/AccessDeniedView.jsx": {
+    "mtime": 1797635421.3417587,
+    "seen": 1797641717.7770271,
+    "ast_hash": "964e457dc4bbda2f88ed0766c7d503b9",
+    "semantic_hash": ""
+  },
+  "ronda-mail-studio/src/components/InboxView.jsx": {
+    "mtime": 1797641493.364848,
+    "seen": 1797641717.7770271,
+    "ast_hash": "1b79b64f3657da1210b66a97e1ad88b2",
+    "semantic_hash": ""
+  },
+  "ronda-mail-studio/src/components/LoginView.jsx": {
+    "mtime": 1797638883.8380222,
+    "seen": 1797641717.7770271,
+    "ast_hash": "1f890322a06532d9192914b2d3b7f393",
+    "semantic_hash": ""
+  },
+  "ronda-mail-studio/src/services/firebaseAuth.js": {
+    "mtime": 1797641491.9009547,
+    "seen": 1797641717.7770271,
+    "ast_hash": "d3ffa8f0c29b42f90126bbec79890a79",
+    "semantic_hash": ""
+  },
+  "ronda-mail-studio/src/services/inboxService.js": {
+    "mtime": 1797641492.619811,
+    "seen": 1797641717.7770271,
+    "ast_hash": "814a13beb5962d566774370e36533599",
+    "semantic_hash": ""
+  },
+  "ronda-mailer/local-dev.mjs": {
+    "mtime": 1797638033.6609612,
+    "seen": 1797641717.7770271,
+    "ast_hash": "1bd720bd7bec80b85199720998dc9036",
+    "semantic_hash": ""
+  },
+  "ronda-mailer/src/resend.js": {
+    "mtime": 1797638076.7325518,
+    "seen": 1797641717.7770271,
+    "ast_hash": "d46ba9a241c243eef799b8e0e0194467",
+    "semantic_hash": ""
+  },
+  "src/cookie-consent.ts": {
+    "mtime": 1797637266.6058655,
+    "seen": 1797641717.7770271,
+    "ast_hash": "d1cb79c65386dff4b1d85f6f9ef36b90",
+    "semantic_hash": ""
+  },
+  "docs/RONDA_MAIL_STUDIO.md": {
+    "mtime": 1797635153.5332246,
+    "seen": 1797641717.7787683,
+    "ast_hash": "acb2c7f2a9a9f0c415d6e7dd7f6feca8",
+    "semantic_hash": ""
+  },
+  "tsc-out.txt": {
+    "mtime": 1797637835.248655,
+    "seen": 1797641717.7787683,
+    "ast_hash": "e8352b0601e649c1808aab1f864606d5",
     "semantic_hash": ""
   }
 }

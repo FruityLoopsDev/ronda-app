@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { ModalShell } from './ModalShell';
 import {
   AtSign,
   Plus,
@@ -196,12 +197,17 @@ export function AliasesView({
       </div>
 
       {editing && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4">
+        <ModalShell
+          isOpen={Boolean(editing)}
+          onClose={() => setEditing(null)}
+          maxWidthClass="max-w-md"
+          ariaLabel={editing.id ? 'Editar dirección / alias' : 'Nueva dirección / alias'}
+        >
           <form
             onSubmit={handleSubmit}
-            className="w-full max-w-md rounded-2xl bg-[#141414] border border-[#262626] overflow-hidden"
+            className="flex flex-col flex-1 min-h-0"
           >
-            <div className="px-5 py-3.5 border-b border-[#262626] flex items-center justify-between">
+            <div className="px-5 py-3.5 border-b border-[#262626] flex items-center justify-between shrink-0">
               <h3 className="text-sm font-semibold text-white">
                 {editing.id ? 'Editar dirección / alias' : 'Nueva dirección / alias'}
               </h3>
@@ -213,7 +219,7 @@ export function AliasesView({
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <div className="p-5 space-y-3">
+            <div className="p-5 space-y-3 overflow-y-auto flex-1">
               {error && (
                 <div className="p-2.5 rounded-xl bg-red-500/10 border border-red-500/30 text-xs text-red-300">
                   {error}
@@ -284,7 +290,7 @@ export function AliasesView({
                 Usar como remitente predeterminado
               </label>
             </div>
-            <div className="px-5 py-3.5 border-t border-[#262626] flex justify-end gap-2">
+            <div className="px-5 py-3.5 bg-[#101010] border-t border-[#262626] flex justify-end gap-2 shrink-0">
               <button
                 type="button"
                 onClick={() => setEditing(null)}
@@ -301,7 +307,7 @@ export function AliasesView({
               </button>
             </div>
           </form>
-        </div>
+        </ModalShell>
       )}
     </div>
   );

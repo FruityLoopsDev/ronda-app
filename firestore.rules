@@ -663,5 +663,11 @@ service cloud.firestore {
       allow delete: if isSuperAdmin();
     }
 
+    // --- Bandeja de Entrada (RONDA Mail Studio — Cloudflare Email Routing) ---
+    match /inbox_emails/{emailId} {
+      allow read, create, update: if isSuperAdmin() || isAdmin() || isSales();
+      allow delete: if isSuperAdmin();
+    }
+
   }
 }

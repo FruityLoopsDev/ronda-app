@@ -10,6 +10,7 @@ import {
   RotateCcw,
 } from 'lucide-react';
 import { DEFAULT_WORKER_URL } from '../services/mailerApi';
+import { ModalShell } from './ModalShell';
 
 export function SettingsModal({
   isOpen,
@@ -76,25 +77,30 @@ export function SettingsModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4">
-      <div className="w-full max-w-lg rounded-2xl bg-[#141414] border border-[#262626] shadow-2xl overflow-hidden">
-        <div className="px-6 py-4 border-b border-[#262626] flex items-center justify-between">
-          <div>
-            <h2 className="text-base font-semibold text-white">Configuración del Mailer</h2>
-            <p className="text-xs text-neutral-400 mt-0.5">
-              Credenciales y respaldo 100% locales en tu navegador.
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="p-1.5 rounded-lg text-neutral-400 hover:text-white hover:bg-neutral-800 cursor-pointer"
-          >
-            <X className="w-4 h-4" />
-          </button>
+    <ModalShell
+      isOpen={isOpen}
+      onClose={onClose}
+      maxWidthClass="max-w-lg"
+      ariaLabel="Configuración del Mailer"
+    >
+      <div className="px-5 sm:px-6 py-4 border-b border-[#262626] flex items-center justify-between shrink-0">
+        <div>
+          <h2 className="text-base font-semibold text-white">Configuración del Mailer</h2>
+          <p className="text-xs text-neutral-400 mt-0.5">
+            Credenciales y respaldo 100% locales en tu navegador.
+          </p>
         </div>
+        <button
+          type="button"
+          onClick={onClose}
+          className="p-1.5 rounded-lg text-neutral-400 hover:text-white hover:bg-neutral-800 cursor-pointer"
+        >
+          <X className="w-4 h-4" />
+        </button>
+      </div>
 
-        <form onSubmit={handleSubmit} className="p-6 space-y-4">
+      <form onSubmit={handleSubmit} className="flex flex-col flex-1 min-h-0">
+        <div className="p-5 sm:p-6 space-y-4 overflow-y-auto flex-1">
           <div>
             <div className="flex items-center justify-between mb-1.5">
               <label className="text-xs font-medium text-neutral-300">
@@ -219,26 +225,26 @@ export function SettingsModal({
               />
             </div>
           </div>
+        </div>
 
-          <div className="pt-4 border-t border-[#262626] flex items-center justify-end gap-2.5">
-            <button
-              type="button"
-              onClick={onClose}
-              className="h-9 px-4 rounded-xl text-xs font-medium text-neutral-400 hover:text-white hover:bg-neutral-800 cursor-pointer"
-            >
-              Cancelar
-            </button>
-            <button
-              type="submit"
-              className="inline-flex items-center gap-1.5 h-9 px-4 rounded-xl bg-[#D4AF37] hover:bg-[#E2C15A] text-[#0A0A0A] text-xs font-semibold transition-colors cursor-pointer"
-            >
-              <Save className="w-3.5 h-3.5" />
-              Guardar cambios
-            </button>
-          </div>
-        </form>
-      </div>
-    </div>
+        <div className="px-5 sm:px-6 py-3.5 bg-[#101010] border-t border-[#262626] flex items-center justify-end gap-2.5 shrink-0">
+          <button
+            type="button"
+            onClick={onClose}
+            className="h-9 px-4 rounded-xl text-xs font-medium text-neutral-400 hover:text-white hover:bg-neutral-800 cursor-pointer"
+          >
+            Cancelar
+          </button>
+          <button
+            type="submit"
+            className="inline-flex items-center gap-1.5 h-9 px-4 rounded-xl bg-[#D4AF37] hover:bg-[#E2C15A] text-[#0A0A0A] text-xs font-semibold transition-colors cursor-pointer"
+          >
+            <Save className="w-3.5 h-3.5" />
+            Guardar cambios
+          </button>
+        </div>
+      </form>
+    </ModalShell>
   );
 }
 

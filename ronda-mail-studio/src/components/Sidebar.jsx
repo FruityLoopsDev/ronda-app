@@ -1,4 +1,5 @@
 import {
+  Inbox,
   Send,
   FileEdit,
   LayoutTemplate,
@@ -38,6 +39,7 @@ export function Sidebar({
         : 'bg-[#D4AF37]';
 
   const navItems = [
+    { id: 'inbox', label: 'Recibidos', icon: Inbox, count: counts.inbox || 0 },
     { id: 'sent', label: 'Enviados', icon: Send, count: counts.sent },
     { id: 'drafts', label: 'Borradores', icon: FileEdit, count: counts.drafts },
     { id: 'templates', label: 'Plantillas', icon: LayoutTemplate, count: counts.templates },
