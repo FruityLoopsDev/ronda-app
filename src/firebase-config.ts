@@ -26,7 +26,7 @@ if (typeof window !== 'undefined') {
   const urlParams = new URLSearchParams(window.location.search);
   const urlHasEmulator = urlParams.get('emulator') === 'true' || window.location.search.includes('emulator=true');
   const urlClearsEmulator = urlParams.get('emulator') === 'false' || window.location.search.includes('emulator=false');
-  const isPort5002 = window.location.port === '5002'; // Puerto del Hosting Emulator
+  const isPort5002 = window.location.port === '5001' || window.location.port === '5002'; // Puerto del Hosting Emulator
 
   if (urlClearsEmulator) {
     sessionStorage.setItem('ronda_env_mode', 'prod');

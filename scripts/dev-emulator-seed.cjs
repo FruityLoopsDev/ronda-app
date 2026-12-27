@@ -1,24 +1,30 @@
 #!/usr/bin/env node
 /**
  * scripts/dev-emulator-seed.cjs
- * Arranque unificado: inicia Firebase Emulators (Auth :9099, Firestore :8081, Hosting :5002)
- * si no responden, espera a que estén listos y ejecuta el script de seed pasado como argv[2].
+ * Arranque unificado del entorno local completo de RONDA:
+ * - Firebase Emulators (Auth :9099, Firestore :8081, Hosting :5001, Functions :5002, UI :4000)
+ * - RONDA Mail Studio (Vite :5175)
+ * - Seed idempotente (argv[2] o scripts/seed-buyer-journey.cjs por defecto)
+ *
  * Requiere CommonJS -> extensión .cjs (package.json tiene "type": "module").
- * Mejora: para emuladores previos, espera lista completa y añade retry.
  */
 'use strict';
 
-const { spawn } = require('node:child_process');
+const { spawn, execSync } = require('node:child_process');
 const net = require('node:net');
 const path = require('node:path');
 
-const PORTS = [
+const EMULATOR_PORTS = [
   { name: 'Auth', host: '127.0.0.1', port: 9099 },
   { name: 'Firestore', host: '127.0.0.1', port: 8081 },
-  { name: 'Hosting', host: '127.0.0.1', port: 5002 },
+  { name: 'Hosting', host: '127.0.0.1', port: 5001 },
+  { name: 'Functions', host: '127.0.0.1', port: 5002 },
 ];
 
-const customSeedArg = process.argv[2];
+const MAIL_STUDIO_PORT = { name: 'Mail Studio', host: '127.0.0.1', port: 5175 };
+const ALL_MANAGED_PORTS = [9099, 8081, 5001, 5002, 4000, 5175];
+
+const customSeedArg = process.argv[2] || 'scripts/seed-buyer-journey.cjs';
 
 function checkPort(host, port, timeout = 1000) {
   return new Promise((resolve) => {
@@ -37,13 +43,12 @@ function checkPort(host, port, timeout = 1000) {
   });
 }
 
-async function waitForEmulators(timeoutMs = 50000) {
+async function waitForPorts(ports, timeoutMs = 60000) {
   const start = Date.now();
   while (Date.now() - start < timeoutMs) {
-    const checks = await Promise.all(PORTS.map((p) => checkPort(p.host, p.port, 500)));
+    const checks = await Promise.all(ports.map((p) => checkPort(p.host, p.port, 500)));
     if (checks.every(Boolean)) {
-      // PequeñaDelay extra para que el emulador termine de inicializar sus APIs
-      await new Promise((r) => setTimeout(r, 2000));
+      await new Promise((r) => setTimeout(r, 1500));
       return true;
     }
     await new Promise((r) => setTimeout(r, 1000));
@@ -70,77 +75,115 @@ function runCommand(cmd, args) {
   });
 }
 
-// Nueva función: detener emuladores existentes
-async function stopExistingEmulators() {
-  console.log('🛑 Deteniendo emuladores Firebase previos...');
+async function stopExistingServices() {
+  console.log('🛑 Deteniendo emuladores y Mail Studio previos (puertos 9099, 8081, 5001, 5002, 4000, 5175)...');
   try {
-    const { execSync } = require('child_process');
+    const portList = ALL_MANAGED_PORTS.join(',');
     if (process.platform === 'win32') {
-      execSync('powershell -Command "Get-NetTCPConnection -LocalPort 9099,8081,5002 -ErrorAction SilentlyContinue | ForEach-Object { Stop-Process -Id $_.OwningProcess -Force -ErrorAction SilentlyContinue }"', { stdio: 'ignore' });
+      execSync(
+        `powershell -Command "Get-NetTCPConnection -LocalPort ${portList} -ErrorAction SilentlyContinue | ForEach-Object { Stop-Process -Id $_.OwningProcess -Force -ErrorAction SilentlyContinue }"`,
+        { stdio: 'ignore' }
+      );
     } else {
-      execSync('lsof -ti:9099,8081,5002 | xargs kill -9 2>/dev/null || true', { stdio: 'ignore' });
+      execSync(`lsof -ti:${portList} | xargs kill -9 2>/dev/null || true`, { stdio: 'ignore' });
     }
-    // Esperar un momento para que los puertos se liberen
-    await new Promise((r) => setTimeout(r, 3000));
-    console.log('✅ Emuladores previos detenidos.');
+    await new Promise((r) => setTimeout(r, 2000));
+    console.log('✅ Puertos liberados.');
   } catch (err) {
-    console.warn('Aviso al detener emuladores anteriores:', err.message);
+    console.warn('Aviso al detener procesos previos:', err.message);
   }
 }
 
 (async () => {
-  console.log('🚀 Iniciando Firebase Emulators (Auth :9099, Firestore :8081, Hosting :5002)...');
+  console.log('🚀 Levantando entorno completo RONDA:');
+  console.log('   • Firebase Emulators: Auth :9099 | Firestore :8081 | Hosting :5001 | Functions :5002 | UI :4000');
+  console.log('   • Gestor de Correos : RONDA Mail Studio :5175');
 
-  // 1. Detener emuladores existentes para evitar conflictos
-  await stopExistingEmulators();
+  await stopExistingServices();
 
-  let emulatorProc = null;
+  const children = [];
+  const cleanup = (exitCode = 0) => {
+    for (const child of children) {
+      if (child && !child.killed) {
+        try {
+          child.kill('SIGINT');
+        } catch {
+          // ignore
+        }
+      }
+    }
+    process.exit(exitCode);
+  };
 
-  if (!await waitForEmulators(1000)) {
-    emulatorProc = spawn('npx', ['firebase', 'emulators:start', '--only', 'auth,firestore,hosting'], {
+  process.on('SIGINT', () => cleanup(0));
+  process.on('SIGTERM', () => cleanup(0));
+
+  // 1. Iniciar todos los emuladores de Firebase (auth, firestore, hosting, functions)
+  const emulatorProc = spawn(
+    'npx',
+    ['firebase', 'emulators:start', '--only', 'auth,firestore,hosting,functions'],
+    {
       stdio: 'inherit',
       shell: process.platform === 'win32',
-    });
-
-    const cleanup = () => {
-      if (emulatorProc && !emulatorProc.killed) emulatorProc.kill('SIGINT');
-      process.exit(0);
-    };
-    process.on('SIGINT', cleanup);
-    process.on('SIGTERM', cleanup);
-
-    const ready = await waitForEmulators(50000);
-    if (!ready) {
-      console.error('❌ Tiempo de espera agotado esperando los puertos del emulador.');
-      cleanup();
     }
-  } else {
-    console.log('✅ Emuladores ya estaban corriendo.');
+  );
+  children.push(emulatorProc);
+
+  // 2. Iniciar RONDA Mail Studio (Vite en :5175)
+  const mailProc = spawn('npm', ['--prefix', 'ronda-mail-studio', 'run', 'dev'], {
+    stdio: 'inherit',
+    shell: process.platform === 'win32',
+    env: {
+      ...process.env,
+      VITE_USE_FIREBASE_EMULATOR: 'true',
+    },
+  });
+  children.push(mailProc);
+
+  const emulatorsReady = await waitForPorts(EMULATOR_PORTS, 75000);
+  if (!emulatorsReady) {
+    const statuses = await Promise.all(
+      EMULATOR_PORTS.map(async (p) => `${p.name}:${p.port}=${(await checkPort(p.host, p.port, 500)) ? 'ON' : 'OFF'}`)
+    );
+    console.error(`❌ Tiempo de espera agotado esperando emuladores (${statuses.join(', ')}).`);
+    cleanup(1);
+  }
+
+  const mailReady = await waitForPorts([MAIL_STUDIO_PORT], 30000);
+  if (!mailReady) {
+    console.warn('⚠️ RONDA Mail Studio (:5175) no respondió a tiempo; continuando con el seed.');
   }
 
   try {
-    if (customSeedArg) {
-      console.log(`🔧 Ejecutando script de seed: ${customSeedArg}`);
-      // Usar exec directo en lugar de runCommand con path.resolve
-      // para evitar errores MODULE_NOT_FOUND con paths que tienen espacios
-      const { exec } = require('node:child_process');
-      exec(`node "${customSeedArg}"`, { cwd: process.cwd() }, (error, stdout, stderr) => {
-        if (error) {
-          console.error('❌ Error en script de seed:', error.message);
-          if (emulatorProc) emulatorProc.kill('SIGINT');
-          process.exit(1);
-        }
-        if (stderr) console.error('stderr:', stderr);
-        console.log('✅ Script de seed completado');
-      });
-      // Continuar para mostrar el mensaje de entorno listo
-    } else {
-      console.log('ℹ️ No se pasó script de seed; emuladores listos.');
-    }
-    console.log('\n✨ Entorno listo en: http://127.0.0.1:5002/app?emulator=true');
+    console.log(`\n🔧 Ejecutando seed: ${customSeedArg}`);
+    const seedPath = path.isAbsolute(customSeedArg)
+      ? customSeedArg
+      : path.join(process.cwd(), customSeedArg);
+    const nodeArg = process.platform === 'win32' ? `"${seedPath}"` : seedPath;
+    await runCommand('node', [nodeArg]);
   } catch (err) {
     console.error('❌ Falló el seed:', err.message);
-    if (emulatorProc) emulatorProc.kill('SIGINT');
-    process.exit(1);
+    cleanup(1);
   }
+
+  console.log('\n=================================================================');
+  console.log('✨ ENTORNO LOCAL COMPLETO LISTO');
+  console.log('=================================================================');
+  console.log('  • Web App (Cliente)   : http://127.0.0.1:5001/app?emulator=true');
+  console.log('  • Admin / Anfitrión   : http://127.0.0.1:5001/admin?emulator=true');
+  console.log('  • SuperAdmin          : http://127.0.0.1:5001/superadmin?emulator=true');
+  console.log('  • CRM / Sales         : http://127.0.0.1:5001/crm?emulator=true');
+  console.log('  • Network / B2B       : http://127.0.0.1:5001/network?emulator=true');
+  console.log('  • RONDA Mail Studio   : http://127.0.0.1:5175/?emulator=true');
+  console.log('  • Firebase UI         : http://127.0.0.1:4000');
+  console.log('  • Functions Emulator  : http://127.0.0.1:5002');
+  console.log('-----------------------------------------------------------------');
+  console.log('  🔑 Password común     : Ronda2026*');
+  console.log('  • cliente@ronda.com         → Noche completada + Día Después (sobre sellado, 2 matches)');
+  console.log('  • valeria.match@ronda.com   → Día Después abierto (chat activo 48h + 2ª cita)');
+  console.log('  • anfitrion@ronda.uno       → Admin / Anfitrión (Caronte)');
+  console.log('  • cesar@ronda.uno           → SuperAdmin');
+  console.log('  • sales@ronda.uno           → CRM / Sales');
+  console.log('  • network@ronda.uno         → Network / B2B');
+  console.log('=================================================================\n');
 })();
