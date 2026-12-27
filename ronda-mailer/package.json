@@ -1,0 +1,21 @@
+{
+	"name": "ronda-mailer",
+	"version": "0.0.0",
+	"private": true,
+	"scripts": {
+		"deploy": "wrangler deploy",
+		"dev": "wrangler dev",
+		"dev:node": "node local-dev.mjs",
+		"start": "wrangler dev",
+		"test": "vitest",
+		"test:run": "vitest run"
+	},
+	"devDependencies": {
+		"@cloudflare/vitest-plugin": "^1.4.3",
+		"vitest": "~5.0.3",
+		"wrangler": "^4"
+	},
+	"dependencies": {
+		"zod": "^4.6.7"
+	}
+}

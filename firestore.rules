@@ -7,12 +7,15 @@ service cloud.firestore {
       return request.auth != null;
     }
 
-    // SuperAdmin de Emergencia: Exclusivo UID maestro o cesar@ronda.uno
+    // SuperAdmin de Emergencia: Exclusivo UID maestro o cesar@ronda.uno verificado
+    // Ya no usamos UIDs hardcodeados ni validación de email para privilegios.
+// El servidor emite custom claims con el rol verificado ('superadmin', 'admin', 'network', 'sales', 'client').
+// El frontend consume el rol del token; las reglas de Firestore validan request.auth.token.role.
     function isMasterAdmin() {
-      return isSignedIn() && (
-        request.auth.uid == 'hVX2RL2xJhRFurJJsAgdyVIaDT53' ||
-        request.auth.token.get('email', '') == 'cesar@ronda.uno'
-      );
+      // Fallback legacy: si el token tiene role='superadmin', Considerarlo como master admin.
+      // Esto permite migración gradual sin romper cuentas existentes que ya tienen claims en producción.
+      return isSignedIn() && 'role' in request.auth.token &&
+        request.auth.token.role == 'superadmin';
     }
 
     function userRole(uid) {
@@ -43,6 +46,20 @@ service cloud.firestore {
       );
     }
 
+    function isOps() {
+      return request.auth != null && userRole(request.auth.uid) == 'ops';
+    }
+
+    function isHost() {
+      return request.auth != null && userRole(request.auth.uid) == 'host';
+    }
+
+    function isTicketStaff() {
+      return request.auth != null && (
+        isAdmin() || isOps() || isHost() || isSuperAdmin()
+      );
+    }
+
     function isVenueStaff(venueId) {
       return isSuperAdmin() || (
         isAdmin() && (
@@ -56,6 +73,69 @@ service cloud.firestore {
       );
     }
 
+    // Solo admin/ops pueden ajustar strikes y ejecutar transiciones de estado de asistente.
+    function isAdminOrOps() {
+      return request.auth != null && (isAdmin() || isOps());
+    }
+
+    // Campos que representan el estado de asistente / ticket en el documento de usuario.
+    function attendeeStatusKeys() {
+      return ['status', 'ticketStatus', 'attendeeStatus'];
+    }
+    function currentStatus(doc) {
+      return doc.get('ticketStatus', doc.get('status', doc.get('attendeeStatus', '')));
+    }
+    // Matriz de transiciones válidas de estado de asistente.
+    function validAttendeeTransition(fromStatus, toStatus) {
+      return (fromStatus == 'waitlist_pending' && toStatus == 'founder_accepted')
+        || (fromStatus == 'founder_accepted' && toStatus == 'ticket_paid')
+        || (fromStatus == 'ticket_paid' && toStatus == 'kyc_verified')
+        || (fromStatus == 'kyc_verified' && toStatus == 'attended')
+        || (fromStatus == 'ticket_paid' && toStatus == 'no_show')
+        || (fromStatus == 'kyc_verified' && toStatus == 'no_show');
+    }
+    // Idempotencia: denegar re-escribir attended sobre attended (salto directo o re-escribición).
+    function isAttendedNoOp(fromStatus, toStatus) {
+      return fromStatus == 'attended' && toStatus == 'attended';
+    }
+    // Validación de update de estado/strikes por staff de tickets (admin/ops/superadmin).
+    function validTicketStaffUpdate() {
+      let changed = request.resource.data.diff(resource.data).affectedKeys();
+      let touchedStatus = changed.hasAny(attendeeStatusKeys());
+      let fromStatus = currentStatus(resource.data);
+      let toStatus = currentStatus(request.resource.data);
+      return changed.hasAny(['strikes'])
+        || !touchedStatus
+        || (!isAttendedNoOp(fromStatus, toStatus) && validAttendeeTransition(fromStatus, toStatus));
+    }
+    // Validación de transición de estado de asistente por el propio cliente (dueño).
+    function validClientAttendeeTransition() {
+      let changed = request.resource.data.diff(resource.data).affectedKeys();
+      let fromStatus = currentStatus(resource.data);
+      let toStatus = currentStatus(request.resource.data);
+      // Solo el dueño puede mover ticket_paid -> kyc_verified.
+      return !changed.hasAny(attendeeStatusKeys())
+        || (fromStatus == 'ticket_paid' && toStatus == 'kyc_verified');
+    }
+
+    // Ventana temporal del chat efímero de match: [revealAt .. chatExpiresAt].
+    // Si no están definidos, se usa expiresAt (TTL 72h) como chatExpiresAt.
+    function chatWindowOk(chat) {
+      let revealAt = chat.get('revealAt', null);
+      let expiresAt = chat.get('chatExpiresAt', chat.get('expiresAt', null));
+      let afterReveal = (revealAt == null) || (revealAt is timestamp && request.time >= revealAt);
+      let beforeExpire = (expiresAt == null) || (expiresAt is timestamp && request.time <= expiresAt);
+      return afterReveal && beforeExpire;
+    }
+
+    // Corte de votación: 10:00 AM (America/Bogota) del día siguiente al evento.
+    // Se popula en `events/{eventId}.voteCutoffAt` al finalizar la noche (confirmarSala).
+    function voteCutoffPassed(eventId) {
+      return exists(/databases/$(database)/documents/events/$(eventId))
+        && get(/databases/$(database)/documents/events/$(eventId)).data.voteCutoffAt is timestamp
+        && request.time >= get(/databases/$(database)/documents/events/$(eventId)).data.voteCutoffAt;
+    }
+
     // Campos que el propio usuario NO puede alterar (NFTs, wallet, matches,
     // trustTier, verifications). Solo staff/servidor los modifican.
     function clientTouchedSensitive() {
@@ -67,28 +147,80 @@ service cloud.firestore {
     function validClientVerificationAndPayment() {
       let changed = resource != null ? request.resource.data.diff(resource.data).affectedKeys() : request.resource.data.keys();
       // El cliente no puede auto-otorgarse isVerified, trustTier ni verifications completas.
-      let noSensitiveVerification = !changed.hasAny(['isVerified', 'trustTier', 'verifications']);
+      // Tampoco puede falsificar la trazabilidad de la decisión del operador.
+      let noSensitiveVerification = !changed.hasAny([
+        'isVerified', 'trustTier', 'verifications',
+        'verificationReviewedAt', 'verificationReviewedBy', 'verificationNotes'
+      ]);
       // Pago manual: solo puede marcar pendiente con Nequi, nunca otorgarse ticket.
       let okPayPending = !changed.hasAny(['paymentPending']) || request.resource.data.get('paymentPending', false) == true;
       let okPayMethod = !changed.hasAny(['paymentMethod']) || request.resource.data.get('paymentMethod', '') == 'nequi';
       return noSensitiveVerification && okPayPending && okPayMethod;
     }
 
+    // Pago Nequi con comprobante: vincula paymentReviewId a una revisión propia en estado 'pending'
+    // y bloquea que el cliente altere paymentStatus o paymentRejectionReason.
+    function validClientNequiReviewState() {
+      let changed = resource != null ? request.resource.data.diff(resource.data).affectedKeys() : request.resource.data.keys();
+      let touched = changed.hasAny(['paymentReviewId', 'paymentReference', 'paymentSubmittedAt', 'paymentStatus', 'paymentRejectionReason']);
+      let noStaffDecisionFields = !changed.hasAny(['paymentStatus', 'paymentRejectionReason']);
+      let revId = request.resource.data.get('paymentReviewId', '');
+      let linkedReviewOk = !changed.hasAny(['paymentReviewId']) || (
+        revId is string && revId.size() > 0
+        && existsAfter(/databases/$(database)/documents/paymentReviews/$(revId))
+        && getAfter(/databases/$(database)/documents/paymentReviews/$(revId)).data.get('uid', '') == request.auth.uid
+        && getAfter(/databases/$(database)/documents/paymentReviews/$(revId)).data.get('status', '') == 'pending'
+      );
+      let refOk = !changed.hasAny(['paymentReference']) || (
+        request.resource.data.get('paymentReference', '') is string
+        && request.resource.data.get('paymentReference', '').size() >= 4
+        && request.resource.data.get('paymentReference', '').size() <= 80
+      );
+      return !touched || (noStaffDecisionFields && linkedReviewOk && refOk);
+    }
+
+    function validPaymentReviewCreate(reviewId) {
+      let data = request.resource.data;
+      return data.keys().hasOnly([
+          'reviewId', 'uid', 'userName', 'userEmail', 'userPhone',
+          'eventId', 'venueName', 'amountCop', 'reference', 'proofImage',
+          'status', 'createdAt'
+        ])
+        && data.keys().hasAll([
+          'reviewId', 'uid', 'eventId', 'venueName', 'amountCop',
+          'reference', 'proofImage', 'status', 'createdAt'
+        ])
+        && data.reviewId == reviewId
+        && data.uid == request.auth.uid
+        && data.status == 'pending'
+        && data.eventId is string && data.eventId.size() > 0 && data.eventId.size() <= 120
+        && data.venueName is string && data.venueName.size() > 0 && data.venueName.size() <= 160
+        && data.amountCop is number && data.amountCop > 0 && data.amountCop <= 10000000
+        && data.reference is string && data.reference.size() >= 4 && data.reference.size() <= 80
+        && data.proofImage is string
+        && data.proofImage.size() > 0
+        && data.proofImage.size() <= 350000
+        && data.proofImage.matches('^data:image/jpeg;base64,[A-Za-z0-9+/]+={0,2}$')
+        && data.createdAt is string && data.createdAt.size() <= 40;
+    }
+
     // KYC: los flags manuales del perfil deben vincularse a una revisión propia pendiente.
     function validClientManualReviewState() {
       let changed = resource != null ? request.resource.data.diff(resource.data).affectedKeys() : request.resource.data.keys();
-      let reviewId = request.resource.data.get('kycReviewId', resource.data.get('kycReviewId', ''));
-      let reviewPath = /databases/$(database)/documents/kycReviews/$(reviewId);
-      let linkedPendingReview = reviewId is string
-        && reviewId.size() > 0
-        && exists(reviewPath)
-        && get(reviewPath).data.get('userId', '') == request.auth.uid
-        && get(reviewPath).data.get('status', '') == 'pending';
+      let prevReviewId = resource != null ? resource.data.get('kycReviewId', '') : '';
+      let prevPending = resource != null ? resource.data.get('isPendingManualReview', false) : false;
+      let prevStatus = resource != null ? resource.data.get('kycStatus', '') : '';
+      let reviewId = request.resource.data.get('kycReviewId', prevReviewId);
+      let linkedPendingReview = (reviewId is string && reviewId.size() > 0)
+        ? (exists(/databases/$(database)/documents/kycReviews/$(reviewId))
+            && get(/databases/$(database)/documents/kycReviews/$(reviewId)).data.get('userId', '') == request.auth.uid
+            && get(/databases/$(database)/documents/kycReviews/$(reviewId)).data.get('status', '') == 'pending')
+        : false;
       let pendingState = linkedPendingReview
-        && request.resource.data.get('isPendingManualReview', resource.data.get('isPendingManualReview', false)) == true
-        && request.resource.data.get('kycStatus', resource.data.get('kycStatus', '')) in ['pending', 'pending_manual'];
+        && request.resource.data.get('isPendingManualReview', prevPending) == true
+        && request.resource.data.get('kycStatus', prevStatus) in ['pending', 'pending_manual'];
       let clearState = request.resource.data.get('isPendingManualReview', false) == false
-        && request.resource.data.get('kycStatus', resource.data.get('kycStatus', '')) in ['unverified', 'rejected']
+        && request.resource.data.get('kycStatus', prevStatus) in ['unverified', 'not_started', 'rejected', 'needs_info']
         && request.resource.data.get('kycReviewId', '') == '';
       return !changed.hasAny(['isPendingManualReview', 'kycStatus', 'kycReviewId']) || pendingState || clearState;
     }
@@ -111,8 +243,25 @@ service cloud.firestore {
     function validKycReviewCreate() {
       let data = request.resource.data;
       let images = data.get('imageUrls', {});
+      let method = data.get('method', 'biometric_selfie');
+      let nonBiometricImagesOk = images is map
+        && (
+          images.keys().size() == 0
+          || (
+            images.keys().hasOnly(['selfie', 'docFront'])
+            && images.get('selfie', '') == ''
+            && images.get('docFront', '') == ''
+          )
+        );
+      let validMethodAndEvidence = (
+        method == 'biometric_selfie' && validKycReviewImages(images)
+      ) || (
+        method in ['in_person_id', 'host_validation', 'linkedin_review', 'professional_manual', 'biometric_local_precheck']
+        && nonBiometricImagesOk
+        && (!data.keys().hasAny(['submittedInfo']) || (data.submittedInfo is string && data.submittedInfo.size() <= 500))
+      );
       return data.keys().hasOnly([
-          'uid', 'userId', 'reason', 'status', 'imageUrls',
+          'uid', 'userId', 'reason', 'status', 'imageUrls', 'method', 'submittedInfo',
           'distance', 'threshold', 'ocrText', 'ocrHits',
           'livenessPassed', 'baselineEar', 'minEarObserved', 'dropRatio',
           'userName', 'userEmail', 'registeredBirthDate', 'reasonsForManual',
@@ -124,7 +273,7 @@ service cloud.firestore {
         && data.status == 'pending'
         && data.reason is string
         && data.reason.size() <= 120
-        && validKycReviewImages(images);
+        && validMethodAndEvidence;
     }
 
     // --- Usuarios ---
@@ -143,10 +292,11 @@ service cloud.firestore {
                             && request.resource.data.get('trustTier', 0) == 0
                             && request.resource.data.get('isVerified', false) == false
                             && !request.resource.data.keys().hasAny([
-                              'nfts', 'wallet_address', 'matches', 'verifications'
+                              'nfts', 'wallet_address', 'matches', 'verifications',
+                              'verificationReviewedAt', 'verificationReviewedBy', 'verificationNotes'
                             ])
                             && request.resource.data.get('isPendingManualReview', false) == false
-                            && request.resource.data.get('kycStatus', 'unverified') == 'unverified'
+                            && request.resource.data.get('kycStatus', 'unverified') in ['unverified', 'not_started']
                             && !request.resource.data.keys().hasAny(['kycReviewId']))
                           || isMasterAdmin()
                         )
@@ -155,19 +305,30 @@ service cloud.firestore {
 
       // Actualización: el propio usuario sin poder escalar su rol ni auto-otorgarse
       // ticket. El staff/admin puede actualizar para check-in, matches y emisión de certificados ($0 sin Cloud Functions).
-      allow update: if request.auth != null && (
+      // Admin/ops: ajustar strikes y transiciones de estado de asistente (matriz).
+      allow update: if request.auth != null && resource != null && (
         isSuperAdmin()
+        || (isAdminOrOps()
+          && validTicketStaffUpdate())
+        // Cliente propio: sin escalar rol, sin hasTicket, sin strikes, sin transiciones de asistente
+        // salvo ticket_paid -> kyc_verified por el dueño.
         || (request.auth.uid == userId
           && request.resource.data.get('role', resource.data.get('role', 'client')) == resource.data.get('role', 'client')
           && request.resource.data.get('hasTicket', false) == resource.data.get('hasTicket', false)
+          && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['email']) || ('email' in request.auth.token && request.resource.data.get('email', '') == request.auth.token.email))
           && !clientTouchedSensitive()
+          && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['strikes'])
+          && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['role', 'hasTicket'])
           && validClientVerificationAndPayment()
-          && validClientManualReviewState())
-        || (isAdmin()
+          && validClientNequiReviewState()
+          && validClientManualReviewState()
+          && validClientAttendeeTransition())
+        // Admin de venue (no superadmin/ops): check-in, matches, certificados; sin strikes ni transiciones globales de asistente.
+        || (isAdmin() && !isOps()
           && request.resource.data.get('role', resource.data.get('role', 'admin')) == resource.data.get('role', 'admin')
           && request.resource.data.get('venueId', resource.data.get('venueId', '')) == resource.data.get('venueId', '')
           && !request.resource.data.diff(resource.data).affectedKeys().hasAny([
-            'role', 'venueId', 'venueIds', 'venueCapabilities', 'trustTier', 'verifications', 'nfts', 'wallet_address', 'matches'
+            'role', 'venueId', 'venueIds', 'venueCapabilities', 'trustTier', 'verifications', 'nfts', 'wallet_address', 'strikes', 'status', 'ticketStatus', 'attendeeStatus'
           ]))
       );
 
@@ -176,7 +337,7 @@ service cloud.firestore {
       // Historial de encuentros (mem-rr): el usuario gestiona sus propios registros.
       match /encounters/{otherUid} {
         allow read: if request.auth != null && (request.auth.uid == userId || isStaff());
-        allow create, update, delete: if request.auth != null && request.auth.uid == userId;
+        allow create, update, delete: if request.auth != null && (request.auth.uid == userId || isStaff());
       }
       
       // Notificaciones
@@ -190,16 +351,18 @@ service cloud.firestore {
       }
     }
 
-    // --- Eventos / Salas ---
+    // --- Eventos / Salas (Catálogo público explorable por visitantes y usuarios; escritura solo staff) ---
     match /events/{eventId} {
-      allow read: if request.auth != null;
+      allow read: if true;
       allow create: if isSuperAdmin() || (
         isAdmin() && isVenueStaff(request.resource.data.get('venueId', ''))
       );
       allow update: if isSuperAdmin() || (
         isAdmin() && isVenueStaff(resource.data.get('venueId', request.resource.data.get('venueId', '')))
       );
-      allow delete: if isSuperAdmin();
+      allow delete: if isSuperAdmin() || (
+        isAdmin() && isVenueStaff(resource.data.get('venueId', ''))
+      );
 
       // Likes: cada usuario escribe únicamente su propio like (${uid}_${targetUid}).
       // Privacidad P0: Solo el emisor puede leer su voto individual; el staff lee todos para calcular matches ($0).
@@ -207,8 +370,11 @@ service cloud.firestore {
         allow read: if request.auth != null && (
           isStaff() || likeId.split('_')[0] == request.auth.uid
         );
-        allow create, update, delete: if request.auth != null
-          && likeId.split('_')[0] == request.auth.uid;
+        allow create, update: if request.auth != null
+          && (likeId.split('_')[0] == request.auth.uid || isSuperAdmin())
+          && !voteCutoffPassed(eventId);
+        allow delete: if request.auth != null
+          && (likeId.split('_')[0] == request.auth.uid || isSuperAdmin());
       }
     }
 
@@ -221,23 +387,27 @@ service cloud.firestore {
       }
 
       // Expiración lógica por regla de tiempo ($0 sin cloud crons):
-      // Lectura y escritura permitidas únicamente a los participantes antes de que expire el chat (72 horas)
+      // Lectura y escritura permitidas únicamente a los participantes dentro de la ventana
+      // [revealAt .. chatExpiresAt] del match (expiresAt como fallback TTL 72h).
       allow read: if request.auth != null && (
         isStaff() || (
           request.auth.uid in resource.data.participants &&
-          request.time < resource.data.expiresAt
+          chatWindowOk(resource.data)
         )
       );
       allow create: if request.auth != null && (
         isStaff() || (
           request.auth.uid in request.resource.data.participants &&
-          request.resource.data.expiresAt > request.time
+          request.resource.data.participants is list &&
+          request.resource.data.participants.size() == 2 &&
+          chatWindowOk(request.resource.data)
         )
       );
       allow update: if request.auth != null && (
         isStaff() || (
           request.auth.uid in resource.data.participants &&
-          request.time < resource.data.expiresAt &&
+          chatWindowOk(resource.data) &&
+          !request.resource.data.diff(resource.data).affectedKeys().hasAny(['participants', 'id', 'eventId', 'createdAt', 'revealAt', 'chatExpiresAt']) &&
           (!request.resource.data.keys().hasAny(['lastMessage']) || !containsContactLeak(request.resource.data.lastMessage))
         )
       );
@@ -248,13 +418,13 @@ service cloud.firestore {
         allow read: if request.auth != null && (
           isStaff() || (
             request.auth.uid in get(/databases/$(database)/documents/chats/$(chatId)).data.participants &&
-            request.time < get(/databases/$(database)/documents/chats/$(chatId)).data.expiresAt
+            chatWindowOk(get(/databases/$(database)/documents/chats/$(chatId)).data)
           )
         );
         allow create: if request.auth != null && (
           isStaff() || (
             request.auth.uid in get(/databases/$(database)/documents/chats/$(chatId)).data.participants &&
-            request.time < get(/databases/$(database)/documents/chats/$(chatId)).data.expiresAt &&
+            chatWindowOk(get(/databases/$(database)/documents/chats/$(chatId)).data) &&
             request.resource.data.senderId == request.auth.uid &&
             request.resource.data.text is string &&
             !containsContactLeak(request.resource.data.text)
@@ -369,7 +539,7 @@ service cloud.firestore {
       allow write: if false;
     }
 
-    // --- Lista de espera: alta pública desde la landing; solo lectura staff. ---
+    // --- Lista de espera de eventos: alta pública desde la landing; solo lectura staff. ---
     match /waitlist/{entryId} {
       // Alta pública: únicamente se permiten campos whitelist y con tipos correctos
       // (evita spam de campos arbitrarios). Sin rate-limit a nivel de reglas; mitigar
@@ -397,12 +567,70 @@ service cloud.firestore {
       allow read, update, delete: if isSuperAdmin();
     }
 
+    // --- Lista de espera de la Landing Page (independiente de eventos).
+    // Alta pública desde landing.html; solo lectura/escritura staff.
+    match /landing_waitlist/{entryId} {
+      allow create: if request.resource.data.keys().hasOnly([
+            'name', 'linkedin', 'whatsapp', 'email', 'interestZone', 'source', 'createdAt',
+            'utmSource', 'utmMedium', 'utmCampaign', 'utmContent', 'utmTerm', 'referredBy',
+            'consentAcceptedAt', 'consentVersion', 'preferredZones', 'otherPreferredZone'
+          ])
+          && request.resource.data.keys().size() <= 18
+          && request.resource.data.name is string && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 120
+          && request.resource.data.linkedin is string && request.resource.data.linkedin.size() <= 300
+          && request.resource.data.email is string && request.resource.data.email.size() > 0 && request.resource.data.email.size() <= 150
+          && request.resource.data.whatsapp is string && request.resource.data.whatsapp.size() <= 40
+          && request.resource.data.source is string && request.resource.data.source.size() <= 80
+          && request.resource.data.createdAt is string
+          && request.resource.data.interestZone is string && request.resource.data.interestZone.size() <= 200
+          && request.resource.data.preferredZones is list && request.resource.data.preferredZones.size() <= 3
+          && (request.resource.data.preferredZones.size() < 1 || (request.resource.data.preferredZones[0] is string && request.resource.data.preferredZones[0].size() <= 80))
+          && (request.resource.data.preferredZones.size() < 2 || (request.resource.data.preferredZones[1] is string && request.resource.data.preferredZones[1].size() <= 80))
+          && (request.resource.data.preferredZones.size() < 3 || (request.resource.data.preferredZones[2] is string && request.resource.data.preferredZones[2].size() <= 80))
+          && (!request.resource.data.keys().hasAny(['otherPreferredZone']) || request.resource.data.otherPreferredZone == null || (request.resource.data.otherPreferredZone is string && request.resource.data.otherPreferredZone.size() <= 80))
+          && (!request.resource.data.keys().hasAny(['utmSource']) || (request.resource.data.utmSource is string && request.resource.data.utmSource.size() <= 100))
+          && (!request.resource.data.keys().hasAny(['utmMedium']) || (request.resource.data.utmMedium is string && request.resource.data.utmMedium.size() <= 100))
+          && (!request.resource.data.keys().hasAny(['utmCampaign']) || (request.resource.data.utmCampaign is string && request.resource.data.utmCampaign.size() <= 150))
+          && (!request.resource.data.keys().hasAny(['utmContent']) || (request.resource.data.utmContent is string && request.resource.data.utmContent.size() <= 150))
+          && (!request.resource.data.keys().hasAny(['utmTerm']) || (request.resource.data.utmTerm is string && request.resource.data.utmTerm.size() <= 150))
+          && (!request.resource.data.keys().hasAny(['referredBy']) || (request.resource.data.referredBy is string && request.resource.data.referredBy.size() <= 150))
+          && (!request.resource.data.keys().hasAny(['consentAcceptedAt']) || (request.resource.data.consentAcceptedAt is string && request.resource.data.consentAcceptedAt.size() <= 40))
+          && (!request.resource.data.keys().hasAny(['consentVersion']) || (request.resource.data.consentVersion is string && request.resource.data.consentVersion.size() <= 40));
+      allow read, update, delete: if isSuperAdmin();
+    }
+
+    // --- Leads de Inversionistas (invest.html): alta pública; solo lectura/gestión SuperAdmin. ---
+    match /investor_leads/{leadId} {
+      allow create: if request.resource.data.keys().hasOnly([
+            'type', 'name', 'email', 'amount', 'topic', 'ref', 'source', 'createdAt'
+          ])
+          && request.resource.data.type in ['commit', 'contact']
+          && request.resource.data.name is string && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 150
+          && request.resource.data.source is string && request.resource.data.source.size() <= 80
+          && request.resource.data.createdAt is string && request.resource.data.createdAt.size() <= 40
+          && (!request.resource.data.keys().hasAny(['email']) || (request.resource.data.email is string && request.resource.data.email.size() <= 150))
+          && (!request.resource.data.keys().hasAny(['amount']) || (request.resource.data.amount is string && request.resource.data.amount.size() <= 100))
+          && (!request.resource.data.keys().hasAny(['topic']) || (request.resource.data.topic is string && request.resource.data.topic.size() <= 300))
+          && (!request.resource.data.keys().hasAny(['ref']) || (request.resource.data.ref is string && request.resource.data.ref.size() <= 100));
+      allow read, update, delete: if isSuperAdmin();
+    }
+
     // --- KYC Reviews ---
     match /kycReviews/{reviewId} {
       // El cliente crea su propia solicitud en estado 'pending'; no puede leerla ni modificarla después.
       allow create: if request.auth != null && validKycReviewCreate();
       // La evidencia KYC es confidencial: solo SuperAdmin puede leerla y resolver el caso.
       allow read, update, delete: if isSuperAdmin();
+    }
+
+    // --- Payment Reviews (Comprobantes Nequi con verificación manual) ---
+    match /paymentReviews/{reviewId} {
+      allow create: if request.auth != null && validPaymentReviewCreate(reviewId);
+      allow read: if request.auth != null && (
+        resource.data.uid == request.auth.uid || isSuperAdmin() || isAdmin()
+      );
+      allow update: if isSuperAdmin() || isAdmin();
+      allow delete: if isSuperAdmin();
     }
 
     // --- B2B: Scouts (comerciales) y Hostes (bares aliados) ---
@@ -429,6 +657,7 @@ service cloud.firestore {
     match /audit_logs/{logId} {
       allow read: if isStaff();
       allow write: if isSuperAdmin();
+      allow create: if isAdmin() && request.resource.data.actor_uid == request.auth.uid && request.resource.data.entity_type == 'event' && request.resource.data.action == 'event_cancelled';
     }
 
     // --- B2B: Ofertas de host, encuestas de churn y tokens de inversión ---
@@ -447,10 +676,64 @@ service cloud.firestore {
       allow list: if isSuperAdmin();
       allow create, update, delete: if isSuperAdmin();
     }
+    match /invest_tokens_private/{tokenId} {
+      allow read, write: if isSuperAdmin();
+    }
     match /support_tickets/{ticketId} {
       allow read: if isSuperAdmin() || (isAdmin() && isVenueStaff(resource.data.venueId));
       allow create: if isSuperAdmin() || (isAdmin() && isVenueStaff(request.resource.data.venueId));
       allow update, delete: if isSuperAdmin();
+    }
+
+    // --- Tickets administrativos/técnicos (Firestore directo, sin Cloud Functions) ---
+    // Escritura: solo staff de tickets (admin/ops/host/superadmin) autenticado.
+    // Lectura: staff de tickets. update restringido a admin/ops con campos controlados.
+    // delete bloqueado para clientes estándar.
+    function validTicketCreateData() {
+      let data = request.resource.data;
+      return data.keys().hasOnly([
+          'topic', 'priority', 'status', 'message', 'createdByUid', 'createdAt',
+          'contextRoute', 'eventCode'
+        ])
+        && data.keys().hasAll([
+          'topic', 'priority', 'status', 'message', 'createdByUid', 'createdAt'
+        ])
+        && data.createdByUid == request.auth.uid
+        && data.status == 'OPEN'
+        && data.createdAt == request.time
+        && data.topic in ['urgent_event_night', 'settlement_issue', 'tech_issue', 'general_inquiry']
+        && data.priority in ['P0', 'P1', 'P2', 'P3']
+        && data.message is string
+        && data.message.size() >= 10
+        && data.message.size() <= 2000
+        && (!data.keys().hasAny(['contextRoute']) || (data.contextRoute is string && data.contextRoute.size() <= 120))
+        && (!data.keys().hasAny(['eventCode']) || (data.eventCode is string && data.eventCode.size() <= 40));
+    }
+
+    function validTicketUpdateData() {
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'assignedTo', 'resolutionNote', 'updatedAt']);
+    }
+
+    match /tickets_test/{ticketId} {
+      allow read: if isTicketStaff();
+      allow create: if isTicketStaff() && validTicketCreateData();
+      allow update: if (isSuperAdmin() || isAdmin() || isOps())
+        && resource != null && validTicketUpdateData();
+      allow delete: if false;
+    }
+
+    match /tickets_prod/{ticketId} {
+      allow read: if isTicketStaff();
+      allow create: if isTicketStaff() && validTicketCreateData();
+      allow update: if (isSuperAdmin() || isAdmin() || isOps())
+        && resource != null && validTicketUpdateData();
+      allow delete: if false;
+    }
+
+    // --- Configuración global del operador (métodos de verificación y políticas de admisión) ---
+    match /platform_settings/{settingId} {
+      allow read: if true;
+      allow write: if isSuperAdmin();
     }
 
     // --- Métricas públicas de plataforma (contador de visitas anónimo) ---
@@ -458,6 +741,45 @@ service cloud.firestore {
       allow read: if true;
       allow create: if statId == 'visits' && request.resource.data.keys().hasOnly(['count']) && request.resource.data.count == 1;
       allow update: if statId == 'visits' && request.resource.data.keys().hasOnly(['count']) && request.resource.data.count == resource.data.count + 1;
+      allow delete: if isSuperAdmin();
+    }
+
+    // --- Bandeja de Entrada (RONDA Mail Studio — Cloudflare Email Routing) ---
+    match /inbox_emails/{emailId} {
+      allow read, create, update: if isSuperAdmin() || isAdmin() || isSales();
+      allow delete: if isSuperAdmin();
+    }
+
+    // --- Colecciones de asistentes por entorno (TEST/PROD aisladas) ---
+    // Aislamiento estricto: un entorno no lee ni escribe del otro. Solo staff de tickets
+    // (admin/ops/superadmin) gestiona asistentes; clientes leen su propio registro.
+    function isOwnAttendee(attendeeId) {
+      return request.auth != null && request.auth.uid == attendeeId;
+    }
+    function validAttendeeWrite() {
+      let changed = request.resource.data.diff(resource.data).affectedKeys();
+      let touchedStatus = changed.hasAny(attendeeStatusKeys());
+      let fromStatus = currentStatus(resource.data);
+      let toStatus = currentStatus(request.resource.data);
+      return changed.hasAny(['strikes'])
+        ? isAdminOrOps()
+        : (
+          !isAttendedNoOp(fromStatus, toStatus) && (
+            !touchedStatus
+            || (isAdminOrOps() ? validAttendeeTransition(fromStatus, toStatus) : validClientAttendeeTransition())
+          )
+        );
+    }
+    match /attendees_test/{attendeeId} {
+      allow read: if request.auth != null && (isOwnAttendee(attendeeId) || isStaff());
+      allow create: if isAdminOrOps() && validAttendeeWrite();
+      allow update: if isAdminOrOps() && validAttendeeWrite();
+      allow delete: if isSuperAdmin();
+    }
+    match /attendees_prod/{attendeeId} {
+      allow read: if request.auth != null && (isOwnAttendee(attendeeId) || isStaff());
+      allow create: if isAdminOrOps() && validAttendeeWrite();
+      allow update: if isAdminOrOps() && validAttendeeWrite();
       allow delete: if isSuperAdmin();
     }
 

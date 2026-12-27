@@ -7,6 +7,7 @@ import type { Participant as RRParticipant } from './mem-rr-v2/types.ts';
 import { pairKey } from './mem-rr-v2/weights.ts';
 import { RRHistory } from './mem-rr-history.js';
 import { escapeHtml } from './utils.js';
+import { formatCop, toNonNegativeNumber } from './utils/number-format.js';
 import { buildNightMenuHtml, normalizeNightMenu, openNightMenuEditorModal, DEFAULT_DRINK_PRICE_COP } from './night-menu.js';
 import { db } from './firebase-config.js';
 import { doc, updateDoc, arrayUnion, increment, serverTimestamp } from 'firebase/firestore';
@@ -455,8 +456,8 @@ class HostConsoleService {
     const elRevenue = document.getElementById('nn-revenue');
     if (elRevenue) {
       // 1 cóctel de autor incluido por persona a $22.000 COP
-      const totalRev = totalParticipants * 22000;
-      elRevenue.textContent = `$${totalRev.toLocaleString('es-CO')}`;
+      const totalRev = toNonNegativeNumber(totalParticipants) * 22000;
+      elRevenue.textContent = formatCop(totalRev, { suffix: false });
     }
 
     // Botones de acción del evento
@@ -629,6 +630,9 @@ class HostConsoleService {
     const user = await DB.getUser(uid);
     if (!user) return;
     user.checkedIn = true;
+    if (user.activeReservation) {
+      user.activeReservation.checkedInAt = new Date().toISOString();
+    }
     await DB.saveUser(user);
     this.showToastQR(`✅ ${user.name || uid} registrado`);
     this.renderDashboard();
@@ -726,11 +730,11 @@ class HostConsoleService {
       }
     }
 
-    // Validación de pago en puerta si tiene pago pendiente o no tiene ticket confirmado
+    // Validación de pago pendiente por validar
     if (user.paymentPending || !user.hasTicket) {
       const confirmed = await RondaDialog.confirm({
-        title: '⚠️ Pago Pendiente en Puerta',
-        message: `El asistente <b>${escapeHtml(user.name || uid)}</b> figura con pago pendiente o sin boleta confirmada.<br><br>¿Confirmar que el pago (Nequi / Efectivo) fue recibido para autorizar su ingreso?`,
+        title: '⚠️ Pago Pendiente por Validar',
+        message: `El asistente <b>${escapeHtml(user.name || uid)}</b> figura con pago pendiente por validar.<br><br>¿Confirmar que el pago fue recibido para autorizar su ingreso?`,
         icon: '💵',
         html: true,
         confirmText: '✓ Confirmar Pago y Entrada',

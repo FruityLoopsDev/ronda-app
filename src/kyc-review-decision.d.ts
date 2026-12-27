@@ -4,8 +4,9 @@ export interface KycDecisionInput {
   reviewId: string;
   userId: string;
   reviewerUid: string;
-  decision: 'approved' | 'rejected';
+  decision: 'approved' | 'rejected' | 'needs_info';
   adminNotes?: string;
+  method?: string;
 }
 
 /** Ruta compartida de decisión KYC (SuperAdmin + tests de Emulator). Transaccional. */

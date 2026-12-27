@@ -1,6 +1,24 @@
 import { onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut, getIdToken, setPersistence, browserSessionPersistence, sendPasswordResetEmail } from "firebase/auth";
 import { RondaServices } from "./firebase-config.js";
 import { DB, User } from "./db.js";
+import { escapeHtml } from "./utils.js";
+import { buildRondaEmailHtml, sendRondaEmailSafe } from "./services/mailer.js";
+
+function normalizeGenderValue(g?: string): string {
+  if (!g) return '';
+  if (g === 'M' || g === 'male') return 'Hombre';
+  if (g === 'F' || g === 'female') return 'Mujer';
+  if (g === 'X') return 'Otro';
+  return g;
+}
+
+function normalizeOrientationValue(o?: string): string {
+  if (!o) return '';
+  if (o === 'F') return 'Mujeres';
+  if (o === 'M') return 'Hombres';
+  if (o === 'A' || o === 'straight') return 'Ambos';
+  return o;
+}
 
 export class AuthService {
   currentUser: User | null;
@@ -67,8 +85,11 @@ export class AuthService {
           return;
         }
         
-        // Blindaje permanente para cuentas staff maestras (SuperAdmin)
-        const isMasterSuperAdmin = firebaseUser.email === 'cesar@ronda.uno' || firebaseUser.uid === 'hVX2RL2xJhRFurJJsAgdyVIaDT53';
+        // VerificarClaims personalizados de Firebase para roles.
+// El servidor emite custom claims ('superadmin', 'admin', 'network', 'sales', 'client')
+// y el frontend solo consume el rol verificado del token. No hay UIDs hardcodeados.
+        const customClaims = (firebaseUser as any).customClaims || {};
+        const roleFromClaims = customClaims.role || 'client';
 
         let userProfile: User | null = null;
         let profileReadFailed = false;
@@ -89,14 +110,13 @@ export class AuthService {
           console.warn("[Auth] No se encontró perfil en Firestore o tiempo agotado. Creando perfil inicial...");
           userProfile = {
             uid: firebaseUser.uid,
-            name: isMasterSuperAdmin ? 'César Dela Croix' : (firebaseUser.displayName || ''),
+            name: roleFromClaims === 'superadmin' ? 'César Dela Croix' : (firebaseUser.displayName || ''),
             email: firebaseUser.email || '',
-            role: isMasterSuperAdmin ? 'superadmin' : 'client',
-            trustTier: isMasterSuperAdmin ? 3 : 0,
-            // Usar valores por defecto en lugar de cadenas vacías para evitar que el onboarding
-            // se muestre indefinidamente para perfiles recién creados sin datos de género/orientación.
-            gender: isMasterSuperAdmin ? 'male' : ((firebaseUser as any).customClaims?.gender || 'No especificado'),
-            orientation: isMasterSuperAdmin ? 'straight' : ((firebaseUser as any).customClaims?.orientation || 'No especificado')
+            role: roleFromClaims,
+            trustTier: roleFromClaims === 'superadmin' ? 3 : 0,
+            kycStatus: roleFromClaims === 'superadmin' ? 'approved' : 'not_started',
+            gender: roleFromClaims === 'superadmin' ? 'Hombre' : normalizeGenderValue((firebaseUser as any).customClaims?.gender),
+            orientation: roleFromClaims === 'superadmin' ? 'Mujeres' : normalizeOrientationValue((firebaseUser as any).customClaims?.orientation)
           } as User;
           
           // Persistir el perfil inicial únicamente si Firestore confirmó que el documento no existe.
@@ -104,26 +124,35 @@ export class AuthService {
           if (!profileReadFailed) {
             void DB.saveUser(userProfile).catch(e => console.warn('[Auth] Error guardando perfil inicial:', e));
           }
-        } else if (isMasterSuperAdmin && userProfile.role !== 'superadmin') {
-          // Auto-reparación permanente: elevar cuenta staff maestra si su rol fue degradado
-          console.log("[Auth] Restaurando rol superadmin para cuenta maestra...");
-          userProfile.role = 'superadmin';
-          userProfile.email = 'cesar@ronda.uno';
-          if (!userProfile.name) userProfile.name = 'César Dela Croix';
-          void DB.saveUser(userProfile).catch(e => console.warn('[Auth] Error elevando superadmin en segundo plano:', e));
+        } else {
+          // Normalizar códigos legados en memoria
+          if (userProfile.gender) userProfile.gender = normalizeGenderValue(userProfile.gender);
+          if (userProfile.orientation) userProfile.orientation = normalizeOrientationValue(userProfile.orientation);
+
+          // Fuente única de verdad del correo: sincronizar email del perfil con Firebase Auth
+          if (firebaseUser.email && userProfile.email !== firebaseUser.email) {
+            userProfile.email = firebaseUser.email;
+            if (!profileReadFailed) {
+              void DB.updateUserProfile(firebaseUser.uid, { email: firebaseUser.email }).catch((e) =>
+                console.warn('[Auth] No se pudo sincronizar email del perfil con Auth:', e)
+              );
+            }
+          }
+
+          if (roleFromClaims === 'superadmin' && userProfile.role !== 'superadmin') {
+            // Auto-reparación usando Claims del servidor: restaurar rol superadmin si fue degradado
+            // Esto requiere validación en servidor; aquí solo actualizamos localmente si el token lo concede
+            console.log("[Auth] Restaurando rol superadmin para cuenta con claims de superadmin...");
+            userProfile.role = 'superadmin';
+            userProfile.email = firebaseUser.email || 'cesar@ronda.uno';
+            if (!userProfile.name) userProfile.name = 'César Dela Croix';
+            void DB.saveUser(userProfile).catch(e => console.warn('[Auth] Error elevando superadmin en segundo plano:', e));
+          }
         }
         
         this.currentUser = userProfile;
-        
-        if (profileReadFailed) {
-          // Evitar pedir de nuevo los datos durante una indisponibilidad temporal de Firestore.
-          window.dispatchEvent(new CustomEvent('auth:login', { detail: userProfile }));
-        } else if (userProfile.role === 'client' && (!userProfile.name || !userProfile.gender || !userProfile.orientation || !userProfile.birthDate || !userProfile.age || userProfile.age < 18)) {
-          console.log("[Auth] Perfil incompleto para cliente. Mostrando modal...");
-          window.dispatchEvent(new CustomEvent('auth:needsProfile', { detail: userProfile }));
-        } else {
-          window.dispatchEvent(new CustomEvent('auth:login', { detail: userProfile }));
-        }
+        // Un usuario existente nunca vuelve a pasar por un formulario de registro inicial.
+        window.dispatchEvent(new CustomEvent('auth:login', { detail: userProfile }));
       } else {
         console.log("[Auth] Ningún usuario autenticado en Firebase.");
         this.currentUser = null;
@@ -189,18 +218,20 @@ export class AuthService {
       const userCredential = await createUserWithEmailAndPassword(this._getAuth(), email, password);
       const uid = userCredential.user.uid;
 
+      const canonicalEmail = (userCredential.user.email || email).trim();
       const newProfile: User = {
         ...profileData,
         uid: uid,
         role: 'client',
-        name: profileData.name || 'Anónimo',
+        name: (profileData.name || '').trim() || 'Invitado RONDA',
         birthDate: profileData.birthDate || '',
         zodiacSign: profileData.zodiacSign || '',
         age: profileData.age || 0,
-        gender: profileData.gender || '',
-        orientation: profileData.orientation || '',
-        email: email,
+        gender: normalizeGenderValue(profileData.gender),
+        orientation: normalizeOrientationValue(profileData.orientation),
+        email: canonicalEmail,
         isVerified: false,
+        kycStatus: 'not_started',
         stats: {
           roundsPlayed: 0,
           venuesVisited: 0,
@@ -209,16 +240,12 @@ export class AuthService {
       };
 
       // ── Club Fundador 100 ──
-      // Los primeros 100 usuarios registrados reciben la insignia de fundador.
-      try {
-        const usersCount = await DB.countUsers();
-        if (usersCount < 100) {
-          newProfile.isFoundingMember = true;
-          newProfile.founderNumber = usersCount + 1;
-        }
-      } catch (e) {
-        console.warn('[Auth] No se pudo evaluar membresía fundadora:', e);
-      }
+      // NOTA: La asignación de miembro fundador se realiza en el servidor
+      // mediante transacciones atómicas de Firestore para evitar race conditions
+      // y duplicados. El cliente no asigna números ni evalúa elegibilidad.
+      // Los primeros 100 asistentes efectivos a las experiencias oficiales
+      // reciben la insignia de fundador con número del 001 al 100.
+      // Si DEMO_MODE está activo, el seeder asigna los fondos manualmente.
 
       // Guardar localmente ANTES de Firestore para ganarle a onAuthStateChanged
       this._pendingProfile = newProfile;
@@ -226,6 +253,19 @@ export class AuthService {
 
       await DB.saveUser(newProfile);
       console.log("[Auth] Registro y perfil creados exitosamente.");
+
+      if (canonicalEmail) {
+        const displayName = escapeHtml(newProfile.name || 'Invitado RONDA');
+        void sendRondaEmailSafe({
+          to: canonicalEmail,
+          subject: 'Bienvenido a RONDA — Tu cuenta está lista',
+          html: buildRondaEmailHtml(
+            `¡Hola, ${newProfile.name || 'Invitado RONDA'}!`,
+            `<p>Tu cuenta en <strong>RONDA</strong> fue creada con éxito.</p>
+             <p>Hola <strong>${displayName}</strong>, ya puedes completar tu verificación de perfil y explorar las próximas experiencias en Bogotá.</p>`
+          )
+        });
+      }
 
       // Si onAuthStateChanged ya se disparó y consumió _pendingProfile, bien.
       // Si no, emitimos auth:login explícitamente.

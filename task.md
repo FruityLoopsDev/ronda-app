@@ -645,7 +645,7 @@ Ejecuta los requerimientos detallados en `docs/cline-task-liquidaciones-b2b.md`:
 
 ### 📋 Tareas Paso a Paso para Cline:
 
-- [ ] **T-23.1: Ampliación del Stress Test Algorítmico (`scripts/stress-test.ts`)**
+- [x] **T-23.1: Ampliación del Stress Test Algorítmico (`scripts/stress-test.ts`)**
   - Expandir `scripts/stress-test.ts` para evaluar 5 escenarios críticos con medición de latencia (`p50`, `p95`, `max`) y consumo de memoria (`process.memoryUsage().heapUsed`):
     1. **Sala Estándar (12M + 12H × 9 rondas):** SLA < 50 ms.
     2. **Sala con Alta Densidad de Bloqueos (20M + 20H, 40% historial previo/vetos):** Verificar 0 violaciones de pares bloqueados.
@@ -653,18 +653,62 @@ Ejecuta los requerimientos detallados en `docs/cline-task-liquidaciones-b2b.md`:
     4. **Mesas de 4 + Grafo Espacial (`tableSize: 4`, `delta: 0.35`):** Verificar cobertura ≥ 95% y penalización de distancia activa.
     5. **Macro-Gala VIP (60M + 60H × 10 rondas):** SLA < 1500 ms sin bloqueo del Event Loop ni OOM.
 
-- [ ] **T-23.2: Creación de Suite de Concurrencia y Condiciones de Carrera (`test/test-stress-concurrency.cjs`)**
+- [x] **T-23.2: Creación de Suite de Concurrencia y Condiciones de Carrera (`test/test-stress-concurrency.cjs`)**
   - Crear el script `test/test-stress-concurrency.cjs` conectado al emulador local de Firestore (`127.0.0.1:8081`) que simule:
     1. **Ráfaga en Puerta (40 Check-ins Simultáneos):** Lanzar `Promise.all` con 40 usuarios intentando registrarse y hacer check-in en el mismo milisegundo sobre un evento activo.
     2. **Ataque de Doble Escaneo QR (Idempotencia Atómica):** Disparar 10 peticiones simultáneas de check-in para el mismo `uid` (`usr-stress-01`). Certificar que el array `participants` del evento y el registro de check-in contengan exactamente **1 sola entrada** sin duplicados.
     3. **Tormenta de Votos en Campanazo Final (24 Usuarios Concurrentes):** Simular a los 24 asistentes enviando sus votos (`Sí`/`No`) exactamente al terminar la ronda (`Promise.all` de 24 escrituras concurrentes). Certificar pérdida de paquetes = 0 y cálculo exacto de matches mutuos.
     4. **Cierre de Caja Concurrente (`/admin`):** Intentar registrar 2 cierres de caja (`night_closings`) simultáneos para el mismo `eventId` y verificar que prevalezca la idempotencia sin duplicar cobros.
 
-- [ ] **T-23.3: Script NPM y Ejecución Automatizada**
+- [x] **T-23.3: Script NPM y Ejecución Automatizada**
   - Agregar en `package.json` el comando:
     `"test:stress": "node src/mem-rr-v2/bench.ts && node scripts/stress-test.ts && node test/test-stress-concurrency.cjs"`
   - Ejecutar `npm run test:stress` en terminal y corregir cualquier cuello de botella o condición de carrera detectada.
 
-- [ ] **T-23.4: Generación de Reporte de Evidencia (`docs/bench-results/stress-test-prod.md`)**
+- [x] **T-23.4: Generación de Reporte de Evidencia (`docs/bench-results/stress-test-prod.md`)**
   - Generar un informe técnico compacto con tabla de tiempos (ms), memoria RAM pico (MB), tasa de éxito en concurrencia (100%) y veredicto final `✅ STRESS TEST OK — APTO PARA PRODUCCIÓN`.
   - Ejecutar `npx tsc --noEmit` para asegurar 0 errores de tipos tras la creación de los tests.
+
+---
+
+## 📌 FASE 24: BLINDAJE DE COOKIES (LEY 1581) Y DÍA DEL EVENTO / DÍA DESPUÉS (PARA CLINE)
+
+> **Frente A — Landing Page: Banner de Cookies y Privacidad (Ley 1581 de 2012)**
+> - Integrar banner persistente de primera visita (`ronda_cookie_consent_v1` en `localStorage`) con opciones "Aceptar todas" y "Solo esenciales".
+> - Vincular el enlace legal con el modal de Política de Privacidad existente en el footer para evitar navegación rota.
+> - Asegurar que cualquier script analítico escuche el evento `ronda:analytics-enabled` antes de inicializarse.
+
+> **Frente B — Blindaje Día del Evento y Día Después (Check-in QR + Corte 10:00 AM)**
+> - Exigir `checkedInAt` válido antes de habilitar la vista de rondas en vivo (`mem-rr-v2`) y el panel de votación en `src/client.ts`.
+> - Bloquear emisión/edición de votos después de las 10:00 AM (America/Bogota) del día siguiente tanto en UI como en `firestore.rules`.
+
+### 📋 Tareas de Implementación para Cline:
+
+- [x] **T-24.1: Banner de cookies persistente en `landing.html`**
+  - Banner `#cookie-banner` con `ronda_cookie_consent_v1` en localStorage; opciones "Aceptar todas" / "Solo esenciales"; dispara `ronda:analytics-enabled` al aceptar todas.
+  - Listener `ronda:analytics-enabled` inicializa gtag consent si existe.
+
+- [x] **T-24.2: Modal de Privacidad y enlaces legales sin navegación rota en `landing.html`**
+  - Modal `#modal-legal-privacidad` con Política de Tratamiento de Datos (Ley 1581).
+  - Enlaces del footer y formularios (waitlist, B2B) apuntan al modal vía `onclick="openLegalPrivacyModal(); return false;"`.
+
+- [x] **T-24.3: Campo `checkedInAt` en reserva y check-in (`src/db.ts`, `src/host-admin.ts`, `src/bar.ts`)**
+  - `checkedInAt?: string` en `Reservation`.
+  - `host-admin.ts` `processCheckinFlow` graba `activeReservation.checkedInAt`.
+  - `bar.ts` `checkinAttendee` graba `user.activeReservation.checkedInAt`.
+
+- [x] **T-24.4: Gate de check-in antes de rondas en vivo y votación en `src/client.ts`**
+  - `voteCutoffAt?: string | Timestamp` en `RondaEvent`.
+  - `hasValidCheckIn(res)`, `renderCheckInPendingView(res)`.
+  - `initClientDashboard` y `renderClientView` exigen check-in válido antes de suscripción en vivo y panel de votación.
+
+- [x] **T-24.5: Corte de votación a las 10:00 AM (Bogotá) del día siguiente**
+  - `isVoteCutoffPassed(eventDay)`: 10:00 AM America/Bogota día siguiente.
+  - `handleVote` bloquea emisión tras el corte; botones de voto deshabilitados + alerta en render.
+  - `firestore.rules`: `voteCutoffPassed(eventId)` bloquea create/update de likes tras el corte.
+
+- [x] **T-24.6: Verificación técnica**
+  - `npx tsc --noEmit` (0 errores).
+  - `node src/mem-rr-v2/bench.ts` (PASS).
+  - `node test/test-integrity-zero-functions.cjs` (5/5 PASS).
+  - `npm run build` (exit 0).

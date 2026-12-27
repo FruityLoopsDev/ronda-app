@@ -104,6 +104,14 @@ if (blockedFiles.length > 0) {
   process.exit(1);
 }
 
+// 3.5 Validación de higiene del working tree (evita archivos corruptos o .tmp/.test)
+try {
+  execSync('node scripts/check-repo-hygiene.cjs', { cwd: rootDir, stdio: 'inherit' });
+} catch {
+  console.error('❌ [commit-lean] Abortado por fallo de higiene. Limpia los archivos antes de commitear.');
+  process.exit(1);
+}
+
 // 4. Inferencia automática de Conventional Commit si no hay mensaje
 function inferCommitMessage(files) {
   const paths = files.map(f => f.file);

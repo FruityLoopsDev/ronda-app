@@ -1,10 +1,20 @@
 # 🍷 RONDA — Sistema Operativo de Citas Rápidas y Activación en Días Valle
+
 > **Plataforma B2B2C para la reactivación comercial de bares y gastrobares en días de baja afluencia.**  
 > Citas rápidas (speed dating) de 90 minutos con garantía de equilibrio, verificación de identidad y algoritmo de rotación con memoria.  
 > **Versión:** 1.0 (Planificación e Identidad) · **Mercado Objetivo:** Bogotá, Colombia (Zona G, Quinta Camacho y Chapinero Alto).
 
 ---
+<!-- BADGES DINÁMICOS -->
+<!-- Actualizar ejecutando: `npm run sync-version` -->
 
+[![Version](https://img.shields.io/badge/version-2.3.1-blue.svg?cacheSeconds=86400)](https://github.com/FruityLoopsDev/ronda-app/releases)
+[![Git Commits](https://img.shields.io/badge/commits-214- brightgreen.svg?cacheSeconds=86400)](https://github.com/FruityLoopsDev/ronda-app/commits/main)
+[![Dev Hours](https://img.shields.io/badge/dev_hours-489- orange.svg?cacheSeconds=86400)](https://github.com/FruityLoopsDev/ronda-app/blob/main/src/version.ts)
+[![Calendar Days](https://img.shields.io/badge/days_since_first_commit-109- 449540.svg?cacheSeconds=86400)](https://github.com/FruityLoopsDev/ronda-app/commits?since=2026-08-23)
+[![Year](https://img.shields.io/badge/©_2026- RONDA_System- red.svg?cacheSeconds=86400)](https://github.com/FruityLoopsDev/ronda-app)
+
+---
 ## 📑 Índice de Documentación Estratégica
 
 En la carpeta [`ronda-files/`](./ronda-files/) se encuentra el material estratégico inicial del proyecto:
@@ -15,20 +25,19 @@ En la carpeta [`ronda-files/`](./ronda-files/) se encuentra el material estraté
 * 📣 **[Plan de Marketing en Colombia](./ronda-files/RONDA_Plan_Marketing_Colombia_COP.pdf):** Estrategia de captación de usuarios (ICP), canales para el lado escaso (hombres) y plan de crecimiento.
 
 ---
-
 ## 🎯 El Problema y la Solución de Ronda
 
 ### El Problema del Bar (B2B)
 Los bares y gastrobares en Bogotá facturan apenas entre el **20% y el 30%** de sus ingresos semanales en los días valle (martes a jueves), pero cargan con los mismos costos fijos de arriendo, servicios públicos y nómina de personal.
 
 ### La Solución de Ronda
-RONDA compra esos "huecos" operativos y los revende llenos. 
+RONDA compra esos "huecos" operativos y los revende llenos.
+
 * **El local no paga factura:** pone la sala vacía, la barra y el personal que ya tiene contratado.
 * **RONDA pone los clientes:** 24 personas equilibradas y verificadas consumiendo de forma garantizada durante un formato dinámico de citas de 90 minutos.
 * **El gancho comercial:** el bar vende bebida en barra, y a los matches resultantes se les entrega un **bono de -25% de descuento** para que vuelvan al mismo local de martes a jueves, construyendo recurrencia real en días valle.
 
 ---
-
 ## 🚀 Ecosistema de Producto y Formato de Evento
 
 ### 1. El Formato de los 90 Minutos
@@ -43,24 +52,23 @@ RONDA compra esos "huecos" operativos y los revende llenos.
 * **Memoria de Encuentros:** El motor consulta el historial de eventos previos del usuario y calcula la rotación que minimiza volver a cruzarse con personas ya conocidas en noches pasadas.
 
 ---
-
 ## 📊 Modelo de Negocio y Flywheel de Datos (4 Líneas de Ingreso)
 
 RONDA evoluciona de ser un operador de eventos físicos a una plataforma de software y datos de alto margen:
 
-```
+```text
 ┌─────────────────────────────────────────────────────────────┐
 │  Línea 1: Venta de Entradas (Tickets)                        │ ──► Financia la operación diaria
-└──────────────────────────────┬──────────────────────────────┘
-                               ▼
+└─────────────────────────────────────────────────────────────┘
+                                ▼
 ┌─────────────────────────────────────────────────────────────┐
 │  Línea 2: Licenciamiento SaaS para Locales                  │ ──► Margen de software puro (Q2+)
-└──────────────────────────────┬──────────────────────────────┘
-                               ▼
+└─────────────────────────────────────────────────────────────┘
+                                ▼
 ┌─────────────────────────────────────────────────────────────┐
 │  Línea 3: Informes de Afluencia Valle para Restauración     │ ──► Monetización de data de mercado (Q2-Q3)
-└──────────────────────────────┬──────────────────────────────┘
-                               ▼
+└─────────────────────────────────────────────────────────────┘
+                                ▼
 ┌─────────────────────────────────────────────────────────────┐
 │  Línea 4: RONDA Signals (Publicidad y Micro-sondeos)         │ ──► Acceso segmentado a marcas de consumo (Q3+)
 └─────────────────────────────────────────────────────────────┘
@@ -72,7 +80,6 @@ RONDA evoluciona de ser un operador de eventos físicos a una plataforma de soft
 4. **Línea 4 · RONDA Signals (Q3+):** Marcas de licores, belleza, fintech o viajes patrocinan micro-sondeos recompensados de 1 a 3 preguntas en los picos de atención de la app, obteniendo respuestas de audiencias verificadas.
 
 ---
-
 ## 🔐 Blindaje, Seguridad y Anti-No-Show
 
 * **Verificación de Identidad:** Validación obligatoria con selfie + documento de identidad (cédula o pasaporte) antes del primer evento.
@@ -80,11 +87,10 @@ RONDA evoluciona de ser un operador de eventos físicos a una plataforma de soft
 * **Seguridad Física:** Protocolo de "palabra clave" pactado en barra con el staff del local para salir discretamente de una cita incómoda, con asistencia del anfitrión de sala.
 
 ---
-
 ## 🛠️ Maquetas e Interfaces de Referencia
 
 * 📁 **[Maqueta Web del Producto (CO)](./ronda-files/ronda-maqueta-CO.html):** Prototipo HTML interactivo que visualiza las pantallas de visualización de noches, comanda en papel con código QR, contador de rondas y revelación de matches.
 * 📁 **[Simulador del Motor de Rotación](./ronda-files/ronda-motor-rotacion.html):** Interfaz interactiva para probar el algoritmo Round-Robin en vivo, activando la memoria de encuentros y el descanso dinámico en la silla de barra.
 
 ---
-*RONDA — Propiedad Intelectual Registrada © 2026.*
+_RONDA — Propiedad Intelectual Registrada © 2026._

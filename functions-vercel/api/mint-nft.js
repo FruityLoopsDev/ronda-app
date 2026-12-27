@@ -26,7 +26,7 @@ module.exports = async function handler(req, res) {
     const { eventId, targetUid, walletAddress, ipfsHash } = payload;
 
     if (!eventId || !targetUid || !walletAddress || !ipfsHash) {
-      return fail(Object.assign(new Error('Faltan parámetros requeridos.'), { statusCode: 400 }));
+      return fail(res, Object.assign(new Error('Faltan parámetros requeridos.'), { statusCode: 400 }));
     }
 
     console.log(`Minting NFT for ${targetUid} at ${walletAddress}`);
@@ -36,7 +36,7 @@ module.exports = async function handler(req, res) {
     const PRIVATE_KEY = process.env.RELAYER_PRIVATE_KEY;
     const CONTRACT_ADDRESS = process.env.NFT_CONTRACT_ADDRESS;
     if (!RPC_URL || !PRIVATE_KEY || !CONTRACT_ADDRESS) {
-      return fail(Object.assign(new Error('Configuración blockchain incompleta (env vars).'), { statusCode: 500 }));
+      return fail(res, Object.assign(new Error('Configuración blockchain incompleta (env vars).'), { statusCode: 500 }));
     }
 
     const { ethers } = require('ethers');
@@ -45,14 +45,22 @@ module.exports = async function handler(req, res) {
     const wallet = new ethers.Wallet(PRIVATE_KEY, provider);
 
     // Autorización por venueId para rol admin: solo puede mintear eventos de su propio venue
-    if (authCtx.role === 'admin') {
+    const callerRole = authCtx.user && authCtx.user.role;
+    if (callerRole === 'admin') {
       const eventDoc = await db.collection('events').doc(eventId).get();
       if (!eventDoc.exists) {
-        return fail(Object.assign(new Error('Evento no encontrado.'), { statusCode: 404 }));
+        return fail(res, Object.assign(new Error('Evento no encontrado.'), { statusCode: 404 }));
       }
       const eventData = eventDoc.data();
-      if (eventData.venueId !== authCtx.venueId) {
-        return fail(Object.assign(new Error('No autorizado: no pertenece al venue de este evento.'), { statusCode: 403 }));
+      const allowedVenues = Array.isArray(authCtx.user.venueIds) ? authCtx.user.venueIds : [];
+      const ownsVenue = Boolean(
+        eventData && eventData.venueId && (
+          eventData.venueId === authCtx.user.venueId ||
+          allowedVenues.includes(eventData.venueId)
+        )
+      );
+      if (!ownsVenue) {
+        return fail(res, Object.assign(new Error('No autorizado: no pertenece al venue de este evento.'), { statusCode: 403 }));
       }
     }
 

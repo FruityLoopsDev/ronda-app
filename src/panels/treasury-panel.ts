@@ -18,6 +18,7 @@ import { RondaB2BEngine } from '../b2b-engine.js';
 import { RondaDialog } from '../dialog.js';
 import { Auth } from '../auth.js';
 import { escapeHtml } from '../utils.js';
+import { formatCop as formatCopSafe } from '../utils/number-format.js';
 import type { PanelContext, SuperAdminPanel } from './context.js';
 
 export class TreasuryPanel implements SuperAdminPanel {
@@ -170,8 +171,8 @@ export class TreasuryPanel implements SuperAdminPanel {
   // ==========================================================================
   // Carga de datos
   // ==========================================================================
-  private formatCop(n: number): string {
-    return '$' + Number(n || 0).toLocaleString('es-CO');
+  private formatCop(n: unknown): string {
+    return formatCopSafe(n, { suffix: false, allowNegative: true });
   }
 
   private currentBogotaMonth(): string {

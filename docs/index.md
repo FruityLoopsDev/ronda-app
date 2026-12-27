@@ -53,3 +53,5 @@ Módulo puro (Zero dependencias de DOM/Firebase). Testable localmente:
 - `docs/REVISION_MODULO_FACE_VERIFY_ARGON.md` (Auditoría forense de fallos en producción móvil y blueprint de refactorización biométrica para Argon de Gemini/Google).
 - `docs/AUDITORIA_SEGURIDAD_BUGS_CLINE.md` (Auditoría integral de seguridad, vulnerabilidades de Firestore, XSS, código duplicado y bugs para ejecución por Cline).
 - `docs/PLAN_CHALLENGE_PERFIL_HUMANO.md` (Plan de onboarding gamificado y humanizado "Tu Pasaporte a la Noche" para perfiles nuevos o incompletos).
+- `docs/RONDA_MAIL_STUDIO.md` (Documentación técnica y operativa de RONDA Mail Studio `ronda-mail-studio/` y el gestor transaccional `ronda-mailer/`).
+- `docs/SECURITY_MAILER_AUDIT_LOG.md` (Auditoría y blindaje de seguridad del gestor de correos `ronda-mailer`).

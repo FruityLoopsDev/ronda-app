@@ -1,0 +1,5 @@
+npm notice run ronda-app@2.3.1 npx
+npm notice run tsc --noEmit --skipLibCheck
+src/host-admin.ts(3617,7): error TS2779: The left-hand side of an assignment expression may not be an optional property access.
+src/host-admin.ts(3674,9): error TS2779: The left-hand side of an assignment expression may not be an optional property access.
+src/host-admin.ts(3675,9): error TS18047: 'msgArea' is possibly 'null'.

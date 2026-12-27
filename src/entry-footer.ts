@@ -5,9 +5,17 @@
  * sin destruir el layout propio ni los contadores de visitas.
  */
 import { hydrateRondaFooter } from './footer.js';
+import { initRondaCookieBanner } from './cookie-consent.js';
+
+function initPublicFooterAndCookies(): void {
+  hydrateRondaFooter(document);
+  if (!window.location.pathname.includes('invest')) {
+    initRondaCookieBanner();
+  }
+}
 
 if (document.readyState === 'loading') {
-  document.addEventListener('DOMContentLoaded', () => hydrateRondaFooter(document));
+  document.addEventListener('DOMContentLoaded', initPublicFooterAndCookies);
 } else {
-  hydrateRondaFooter(document);
+  initPublicFooterAndCookies();
 }

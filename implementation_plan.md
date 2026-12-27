@@ -274,3 +274,27 @@ El ecosistema RONDA consta de 8 interfaces principales. A continuación se desgl
 | **Compilación Vite** | `dist/` generado con 152 módulos, Terser minificado y 0 errores. | ✅ 100% Exitoso |
 | **Disponibilidad Hosting** | Dominio oficial `https://ronda.uno` activo con 77 archivos y certificados SSL. | ✅ 100% En Vivo |
 
+---
+
+## 📌 FASE ACTUAL: CICLO DE BLINDAJE DE PRODUCCIÓN (COOKIES + CHECK-IN / VOTO)
+
+### Frente A — Landing Page: Banner de Cookies y Privacidad (Ley 1581 de 2012)
+| Componente | Acción Esperada | Archivo | Estado |
+| :--- | :--- | :---: | :---: |
+| Banner `#cookie-banner` | Persistente, primera visita, `ronda_cookie_consent_v1` en localStorage | `landing.html` | ✅ Hecho |
+| Opciones "Aceptar todas" / "Solo esenciales" | Guarda `'all'` / `'essential'` + timestamp | `landing.html` | ✅ Hecho |
+| Evento `ronda:analytics-enabled` | Se dispara tras aceptar todas; analítica se inicializa solo si escucha el evento | `landing.html` | ✅ Hecho |
+| Modal `#modal-legal-privacidad` | Abierto por enlaces legales del footer/formularios, sin navegación rota | `landing.html` | ✅ Hecho |
+
+### Frente B — Blindaje Día del Evento y Día Después (Check-in QR + Corte 10:00 AM)
+| Componente | Acción Esperada | Archivo | Estado |
+| :--- | :--- | :---: | :---: |
+| `Reservation.checkedInAt` | Campo de timestamp ISO del check-in | `src/db.ts` | ✅ Hecho |
+| `RondaEvent.voteCutoffAt` | Campo de corte de votación (día siguiente 10:00 AM BOG) | `src/db.ts` | ✅ Hecho |
+| Check-in graba `checkedInAt` | `processCheckinFlow` (host-admin) y `checkinAttendee` (bar) | `src/host-admin.ts`, `src/bar.ts` | ✅ Hecho |
+| Gate `checkedInAt` antes de evento en vivo | `initClientDashboard` no suscribe si no hay check-in válido | `src/client.ts` | ✅ Hecho |
+| Gate `checkedInAt` antes de votación | `renderClientView` muestra espera si no hay check-in válido | `src/client.ts` | ✅ Hecho |
+| Corte 10:00 AM votación UI | `handleVote` y render deshabilitan votos tras el corte | `src/client.ts` | ✅ Hecho |
+| Corte 10:00 AM votación Firestore | `firestore.rules` bloquea likes si `request.time >= voteCutoffAt` | `firestore.rules` | ✅ Hecho |
+| Validación | `tsc --noEmit`, `bench.ts`, `test-integrity-zero-functions.cjs`, `npm run build` | — | ✅ Todo verde |
+

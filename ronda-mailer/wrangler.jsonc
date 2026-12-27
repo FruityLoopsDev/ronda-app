@@ -1,0 +1,15 @@
+{
+	"$schema": "node_modules/wrangler/config-schema.json",
+	"name": "ronda-mailer",
+	"main": "src/index.js",
+	"compatibility_date": "2025-04-01",
+	"observability": {
+		"enabled": true
+	},
+	"vars": {
+		"FIREBASE_PROJECT_ID": "ronda-uno",
+		"FIRESTORE_DATABASE_ID": "(default)",
+		"FIRESTORE_COLLECTION": "worker_events",
+		"ALLOWED_ORIGIN": "https://ronda.uno,http://localhost:5175"
+	}
+}

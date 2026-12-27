@@ -1,0 +1,18 @@
+/** src/config/payment.ts - Configuración de pasarela de pago con feature flag.
+ * RONDA opera por defecto en modo Nequi con comprobante y verificación manual.
+ * El modo Wompi solo se activa explícitamente mediante VITE_PAYMENT_MODE=`wompi`.
+ */
+export type PaymentMode = 'nequi_manual' | 'wompi';
+
+/** Lee el modo de pago desde variables de entorno. Default: 'nequi_manual'.
+ * Reversible: definir VITE_PAYMENT_MODE='wompi' para reactivar la pasarela Wompi.
+ */
+export const PAYMENT_MODE: PaymentMode =
+  (import.meta.env?.VITE_PAYMENT_MODE as PaymentMode | undefined) ||
+  'nequi_manual';
+
+/** Retorna true solo si la pasarela Wompi está explícitamente habilitada. */
+export function isWompiEnabled(): boolean {
+  return PAYMENT_MODE === 'wompi';
+}
+

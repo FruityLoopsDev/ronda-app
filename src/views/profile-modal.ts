@@ -302,7 +302,7 @@ export class ProfileModal {
         if (!Verification.isVerified && !Verification.isPendingManualReview) {
           btnStartKyc.disabled = false;
           btnStartKyc.textContent = Verification.failedAttempts > 0
-            ? `Reintentar Verificación KYC (Intento ${Verification.failedAttempts + 1} de 2)`
+            ? `Reintentar Verificación KYC (Intento ${Math.min(2, Verification.failedAttempts + 1)} de 2)`
             : "Iniciar Verificación KYC";
         }
       }

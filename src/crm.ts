@@ -11,6 +11,7 @@ import {
 } from './db.js';
 import { RondaDialog } from './dialog.js';
 import { escapeHtml } from './utils.js';
+import { formatCop } from './utils/number-format.js';
 import { Unsubscribe } from 'firebase/firestore';
 import {
   bounty,
@@ -410,7 +411,7 @@ export class CRMController {
     const dev = summary.totalAccruedCommissionsCop;
     const pag = summary.totalPaidCommissionsCop;
     const proy = summary.totalProjectedCommissionsCop;
-    const fmt = (n: number) => '$' + Number(n || 0).toLocaleString('es-CO');
+    const fmt = (n: unknown) => formatCop(n, { suffix: false });
 
     const cards =
       myLeads.length === 0
@@ -563,7 +564,7 @@ export class CRMController {
   render() {
     const activeLeads = this.leads.filter((l) => l.status !== 'archived');
     const summary = calculatePipelineSummary(activeLeads, this.myLedger);
-    const fmt = (n: number) => `$${Number(n || 0).toLocaleString('es-CO')} COP`;
+    const fmt = (n: unknown) => formatCop(n);
 
     const projectedEl = document.getElementById('crm-comm-projected');
     const commissionsEl = document.getElementById('crm-commissions');

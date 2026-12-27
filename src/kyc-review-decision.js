@@ -2,13 +2,13 @@ import { doc, runTransaction, deleteField } from 'firebase/firestore';
 
 /**
  * Shared KYC decision path used by SuperAdmin and the Firebase Emulator tests.
- * The transaction is the single source of truth for approval/rejection.
+ * The transaction is the single source of truth for approval, rejection, or requesting additional info.
  */
-export async function applyKycDecision(db, { reviewId, userId, reviewerUid, decision, adminNotes = '' }) {
+export async function applyKycDecision(db, { reviewId, userId, reviewerUid, decision, adminNotes = '', method = '' }) {
   if (!db || !reviewId || !userId || !reviewerUid) {
     throw new Error('KYC decision requires database, review, user and authenticated reviewer.');
   }
-  if (decision !== 'approved' && decision !== 'rejected') {
+  if (decision !== 'approved' && decision !== 'rejected' && decision !== 'needs_info') {
     throw new Error('Unsupported KYC decision.');
   }
 
@@ -29,6 +29,8 @@ export async function applyKycDecision(db, { reviewId, userId, reviewerUid, deci
     if (decision === 'approved' && !userSnap.exists()) {
       throw new Error('El perfil del usuario no existe.');
     }
+
+    const resolvedMethod = method || review.method || 'manual_admin';
 
     const purge = {
       imageUrls: deleteField(),
@@ -56,22 +58,55 @@ export async function applyKycDecision(db, { reviewId, userId, reviewerUid, deci
         isPendingManualReview: false,
         kycStatus: 'approved',
         kycReviewId: deleteField(),
+        verificationMethod: resolvedMethod,
+        verificationNotes: adminNotes || '',
+        verificationReviewedAt: now,
+        verificationReviewedBy: reviewerUid,
         updatedAt: now,
         verifications: {
           ...(previous && typeof previous === 'object' ? previous : {}),
-          identity: { method: 'manual_admin', verifiedAt: now, reviewerUid }
+          identity: {
+            method: resolvedMethod,
+            verifiedAt: now,
+            reviewerUid,
+            ...(adminNotes ? { notes: adminNotes } : {})
+          }
         }
       });
       transaction.update(reviewRef, {
         ...purge,
         status: 'approved',
+        method: resolvedMethod,
         reviewedBy: reviewerUid,
-        reviewedAt: now
+        reviewedAt: now,
+        ...(adminNotes ? { adminNotes } : {})
       });
+    } else if (decision === 'needs_info') {
+      transaction.update(reviewRef, {
+        ...purge,
+        status: 'needs_info',
+        method: resolvedMethod,
+        reviewedBy: reviewerUid,
+        reviewedAt: now,
+        adminNotes
+      });
+      if (userSnap.exists()) {
+        transaction.update(userRef, {
+          isPendingManualReview: false,
+          kycStatus: 'needs_info',
+          kycReviewId: deleteField(),
+          verificationMethod: resolvedMethod,
+          verificationNotes: adminNotes || 'Por favor aporta información adicional para completar la validación.',
+          verificationReviewedAt: now,
+          verificationReviewedBy: reviewerUid,
+          updatedAt: now
+        });
+      }
     } else {
       transaction.update(reviewRef, {
         ...purge,
         status: 'rejected',
+        method: resolvedMethod,
         reviewedBy: reviewerUid,
         reviewedAt: now,
         adminNotes
@@ -83,6 +118,10 @@ export async function applyKycDecision(db, { reviewId, userId, reviewerUid, deci
           isPendingManualReview: false,
           kycStatus: 'rejected',
           kycReviewId: deleteField(),
+          verificationMethod: resolvedMethod,
+          verificationNotes: adminNotes || '',
+          verificationReviewedAt: now,
+          verificationReviewedBy: reviewerUid,
           updatedAt: now
         });
       }

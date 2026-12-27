@@ -1,0 +1,33 @@
+# Variables locales para `wrangler dev` (copiar a `.dev.vars`, nunca commitear)
+# En producción usar: `wrangler secret put <NOMBRE>`
+
+# Proyecto y colección Firestore (opcionales si ya están en wrangler.jsonc)
+FIREBASE_PROJECT_ID=ronda-uno
+FIRESTORE_DATABASE_ID=(default)
+FIRESTORE_COLLECTION=worker_events
+
+# Opción A (Recomendada en producción): Service Account para firmar JWT OAuth2 vía Web Crypto
+# FIREBASE_CLIENT_EMAIL=firebase-adminsdk-xxxx@ronda-uno.iam.gserviceaccount.com
+# FIREBASE_PRIVATE_KEY="-----BEGIN PRIVATE KEY-----\n...\n-----END PRIVATE KEY-----\n"
+
+# Opción B: Token Bearer OAuth2 pre-generado (útil en staging/pruebas)
+# FIRESTORE_BEARER_TOKEN=ya29....
+
+# Opción C: Web API Key de Firebase (solo si las reglas de Firestore permiten escritura pública controlada)
+# FIREBASE_API_KEY=AIza...
+
+# Obligatorio: protege el endpoint exigiendo header `X-Ronda-Key` (falla cerrado con 503 si falta)
+WORKER_API_KEY=reemplazar-con-secreto-seguro
+
+# Obligatorio para envío real de correos vía Resend (`{ to, subject, html }`)
+RESEND_API_KEY=re_reemplazar_con_tu_api_key
+
+# Opcional: remitente por defecto (en sandbox Resend sin dominio verificado usar `onboarding@resend.dev`)
+# RESEND_DEFAULT_FROM="RONDA <hola@ronda.uno>"
+
+# Opcional: restringe CORS a uno o varios orígenes separados por coma (sin definir, fail-closed)
+# En desarrollo local con Mail Studio (puerto 5175):
+ALLOWED_ORIGIN=http://localhost:5175,https://ronda.uno
+
+# Opcional: apuntar a Firestore Emulator local en desarrollo
+# FIRESTORE_API_BASE_URL=http://127.0.0.1:8081

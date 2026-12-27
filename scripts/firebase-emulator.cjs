@@ -13,7 +13,9 @@ const fs = require('fs');
 const PORTS = [
   { name: 'Firestore', port: 8081, required: true },
   { name: 'Auth', port: 9099, required: true },
-  { name: 'Hosting', port: 5002, altPort: 5001, required: false },
+  { name: 'Hosting', port: 5001, required: false },
+  { name: 'Functions', port: 5002, required: false },
+  { name: 'Mail Studio', port: 5175, required: false },
   { name: 'Emulator UI', port: 4000, required: false }
 ];
 
@@ -79,12 +81,12 @@ async function printStatus() {
 }
 
 async function stopEmulators() {
-  console.log('Deteniendo emuladores de Firebase en puertos 8081, 9099, 5002, 5001, 4000...');
+  console.log('Deteniendo emuladores y Mail Studio en puertos 8081, 9099, 5001, 5002, 4000, 5175...');
   try {
     if (process.platform === 'win32') {
-      execSync('powershell -Command "Get-NetTCPConnection -LocalPort 8081, 9099, 5002, 5001, 4000 -ErrorAction SilentlyContinue | ForEach-Object { Stop-Process -Id $_.OwningProcess -Force -ErrorAction SilentlyContinue }"', { stdio: 'ignore' });
+      execSync('powershell -Command "Get-NetTCPConnection -LocalPort 8081, 9099, 5001, 5002, 4000, 5175 -ErrorAction SilentlyContinue | ForEach-Object { Stop-Process -Id $_.OwningProcess -Force -ErrorAction SilentlyContinue }"', { stdio: 'ignore' });
     } else {
-      execSync('lsof -ti:8081,9099,5002,5001,4000 | xargs kill -9 2>/dev/null || true', { stdio: 'ignore' });
+      execSync('lsof -ti:8081,9099,5001,5002,4000,5175 | xargs kill -9 2>/dev/null || true', { stdio: 'ignore' });
     }
     console.log('✅ Emuladores detenidos.');
   } catch (err) {

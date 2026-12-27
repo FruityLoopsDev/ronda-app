@@ -6,12 +6,12 @@
   <meta name="theme-color" content="#16101B">
   <title>RONDA — Una copa, nueve historias, una noche.</title>
   <meta name="description" content="9 citas de 6 minutos en los mejores bares de Bogotá. Una copa en mano, personas reales verificadas y una campana que marca el ritmo. Sin pantallas, sin chats eternos y sin ghosting.">
-  <link rel="canonical" href="https://ronda.uno/">
+  <link rel="canonical" href="https://ronda.uno/landing">
   <link rel="icon" type="image/svg+xml" href="/assets/ronda-logo-amber.svg">
 
   <!-- Open Graph / Facebook / WhatsApp / LinkedIn -->
   <meta property="og:type" content="website">
-  <meta property="og:url" content="https://ronda.uno/">
+  <meta property="og:url" content="https://ronda.uno/landing">
   <meta property="og:title" content="RONDA — Una copa, nueve historias, una noche.">
   <meta property="og:description" content="9 citas de 6 minutos en los mejores bares de Bogotá. Una copa en mano, personas reales verificadas y una campana que marca el ritmo. Sin pantallas ni ghosting.">
   <meta property="og:image" content="https://ronda.uno/assets/og-ronda-main.jpg">
@@ -23,9 +23,30 @@
   <meta property="og:site_name" content="RONDA">
   <meta property="og:locale" content="es_CO">
 
+  <!-- JSON-LD Organization (SEO) -->
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "Organization",
+    "name": "RONDA",
+    "url": "https://ronda.uno/landing",
+    "logo": "https://ronda.uno/assets/ronda-logo-amber.svg",
+    "areaServed": "Bogotá, CO",
+    "sameAs": [
+      "https://instagram.com/ronda.uno",
+      "https://linkedin.com/company/ronda-uno",
+      "https://github.com/FruityLoopsDev/ronda-app"
+    ],
+    "contactPoint": {
+      "@type": "ContactPoint",
+      "email": "hola@ronda.uno"
+    }
+  }
+  </script>
+
   <!-- Twitter / X -->
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:url" content="https://ronda.uno/">
+  <meta name="twitter:url" content="https://ronda.uno/landing">
   <meta name="twitter:title" content="RONDA — Una copa, nueve historias, una noche.">
   <meta name="twitter:description" content="9 citas de 6 minutos en los mejores bares de Bogotá. Una copa en mano, personas reales verificadas y una campana que marca el ritmo. Sin pantallas ni ghosting.">
   <meta name="twitter:image" content="https://ronda.uno/assets/og-ronda-main.jpg">
@@ -1186,6 +1207,15 @@
       max-width: 320px;
       margin: 0;
     }
+    .footer-zona-text {
+      font-size: 10.5px;
+      line-height: 1.4;
+      color: rgba(243, 237, 226, 0.45);
+      font-family: var(--font-mono);
+      margin-top: 6px;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+    }
 
     .footer-nav-title {
       font-family: var(--font-mono);
@@ -1356,10 +1386,129 @@
       color: var(--papel, #f3ede2);
       border-color: rgba(240, 168, 48, 0.4);
     }
+    /* --- Zonas preferidas (Lista de Espera Exclusiva) --- */
+    .zone-group {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 8px;
+    }
+    .zone-chip {
+      appearance: none;
+      border: 1px solid var(--linea);
+      border-radius: var(--r-full);
+      padding: 7px 14px;
+      font-size: 12.5px;
+      font-family: var(--font-sans);
+      font-weight: 600;
+      color: var(--humo);
+      background: rgba(22,16,27,0.55);
+      cursor: pointer;
+      transition: all 0.2s ease;
+    }
+    .zone-chip:hover {
+      border-color: rgba(240,168,48,0.5);
+      color: var(--papel);
+    }
+    .zone-chip[aria-pressed="true"] {
+      background: var(--luz-fondo);
+      border: 1px solid #D4AF37;
+      color: var(--luz-brillo);
+    }
+    .zone-chip:focus-visible {
+      outline: 2px solid var(--luz);
+      outline-offset: 2px;
+    }
+    #otherZoneInput {
+      display: none;
+      width: 100%;
+      margin-top: 8px;
+      padding: 10px 12px;
+      border: 1px solid var(--linea);
+      border-radius: 8px;
+      background: rgba(22,16,27,0.6);
+      color: var(--papel);
+      font-family: inherit;
+      font-size: 14px;
+    }
+    #otherZoneInput:focus {
+      border-color: var(--luz);
+      outline: none;
+    }
+    .zone-hint {
+      font-size: 10.5px;
+      color: var(--humo);
+      margin-top: 6px;
+      line-height: 1.35;
+    }
+
     @keyframes pulse-visit {
       0% { box-shadow: 0 0 0 0 rgba(240, 168, 48, 0.4); }
       70% { box-shadow: 0 0 0 6px rgba(240, 168, 48, 0); }
       100% { box-shadow: 0 0 0 0 rgba(240, 168, 48, 0); }
+    }
+  </style>
+
+  <!-- ==================== COOKIES / PRIVACIDAD (LEY 1581 DE 2012) ==================== -->
+  <style>
+    /* --- Banner de Cookies / Privacidad (Ley 1581 de 2012) --- */
+    #cookie-banner {
+      position: fixed; bottom: 16px; left: 16px; z-index: 50000;
+      display: none; flex-direction: column; gap: 10px;
+      background: #0e0a12; border: 1px solid rgba(240,168,48,0.35);
+      border-radius: 14px; padding: 16px 18px; margin: 0;
+      color: #f3ede2; font-family: var(--font-body, system-ui);
+      width: min(420px, calc(100vw - 32px)); box-shadow: 0 10px 40px rgba(0,0,0,0.6);
+    }
+    #cookie-banner .cookie-title {
+      font-size: 15px; font-weight: 800; letter-spacing: 0.06em;
+      color: var(--luz, #f0a830); margin: 0;
+    }
+    #cookie-banner .cookie-msg {
+      font-size: 12.5px; line-height: 1.5; color: #dcd4c4; margin: 0;
+    }
+    #cookie-banner .cookie-msg a {
+      color: var(--luz-brillo, #ffbe4d); text-decoration: underline;
+    }
+    #cookie-banner .cookie-actions {
+      display: flex; gap: 10px; justify-content: flex-end; margin-top: 6px;
+    }
+    #cookie-banner .cookie-btn {
+      flex: 1; border: none; border-radius: 10px; padding: 10px 14px;
+      font-size: 12.5px; font-weight: 800; cursor: pointer; font-family: inherit;
+    }
+    #cookie-banner .cookie-btn-accept { background: var(--luz, #f0a830); color: #1a1020; }
+    #cookie-banner .cookie-btn-essential { background: rgba(255,255,255,0.06); color: #f3ede2; border: 1px solid rgba(243,237,226,0.25); }
+    #cookie-banner.consent-given { display: none !important; }
+
+    /* --- Modal: Política de Privacidad (Ley 1581 de 2012) --- */
+    #modal-legal-privacidad {
+      display: none; position: fixed; inset: 0; z-index: 60000;
+      background: rgba(14,10,18,0.85); backdrop-filter: blur(6px);
+      align-items: center; justify-content: center;
+    }
+    #modal-legal-privacidad .modal-card {
+      background: #16101b; border: 1px solid var(--barra-borde, rgba(243,237,226,0.18));
+      border-radius: 20px; width: 90%; max-width: 520px; max-height: 80vh;
+      overflow-y: auto; padding: 24px; color: #f3ede2;
+      font-family: var(--font-body, system-ui);
+    }
+    #modal-legal-privacidad .modal-close {
+      position: absolute; top: 14px; right: 16px; background: transparent;
+      border: none; color: var(--humo, #8c8378); font-size: 22px; cursor: pointer;
+    }
+    #modal-legal-privacidad h3 {
+      font-family: var(--font-display, serif); font-size: 20px; color: var(--papel, #f5f5f5);
+      margin: 0 0 10px; display: flex; align-items: center; gap: 8px;
+    }
+    #modal-legal-privacidad p { font-size: 12.5px; line-height: 1.6; color: #dcd4c4; margin: 0 0 10px; }
+    #modal-legal-privacidad a { color: var(--luz, #f0a830); text-decoration: underline; }
+    #modal-legal-privacidad .modal-actions {
+      display: flex; justify-content: flex-end; gap: 10px; margin-top: 14px;
+    }
+    #modal-legal-privacidad .btn-privacy-close {
+      background: var(--luz, #f0a830); border: none; border-radius: 10px;
+      color: #1a1020; font-weight: 800; padding: 9px 16px; font-size: 12.5px; cursor: pointer;
     }
   </style>
 </head>
@@ -1408,41 +1557,14 @@
   <!-- Hero Section -->
   <section class="hero">
     <div class="container">
-      <!-- Banner Rotativo: Solteros Alto Valor / Club Fundador 100 -->
-      <div class="hero-rotator-wrapper">
-        <div class="hero-rotator-badge" onclick="openWaitlist('Club Fundador 100', 'Inaugural Bogotá')" title="Click para asegurar tu cupo prioritario">
-          <div class="rotator-track" id="hero-rotator-track">
-            <!-- Slide 1 -->
-            <div class="rotator-slide active">
-              <span class="rotator-sparkle">✦</span>
-              <span class="rotator-text">Solteros Profesionales de Alto Valor · Bogotá</span>
-            </div>
-            <!-- Slide 2 -->
-            <div class="rotator-slide">
-              <span class="rotator-sparkle">🏆</span>
-              <span class="rotator-text">Club Fundador 100 · Insignia Dorada + Prioridad + 1er Cóctel</span>
-            </div>
-          </div>
-          <div class="rotator-pips" aria-hidden="true">
-            <span class="rotator-pip active" data-index="0"></span>
-            <span class="rotator-pip" data-index="1"></span>
-          </div>
-        </div>
-      </div>
+      <!-- Hero content updated for B2C - rotator removed, copy simplified -->
       <h1 class="hero-title" aria-label="Una copa, nueve historias, una noche.">Una copa, nueve historias, <span class="typewriter-wrap"><em id="typewriter-target"></em><span class="typewriter-cursor" aria-hidden="true"></span></span></h1>
       <p class="hero-sub">
-        9 citas de 6 minutos en los mejores bares de Bogotá. Una copa en mano, <b>solteros profesionales verificados con LinkedIn</b> y una campana que marca el ritmo. Sin pantallas, sin chats eternos y sin <i>ghosting</i>.
+        9 citas de 6 minutos en los mejores bares de Bogotá. Una copa en mano, personas reales verificadas y una campana que marca el ritmo. Sin pantallas, sin chats eternos y sin <i>ghosting</i>.
       </p>
       <div class="hero-cta-group">
         <button onclick="openWaitlist()" class="btn luz">Unirme a la Lista de Espera ➔</button>
         <a href="#historia" class="btn outline">Vive la historia de la noche ▾</a>
-      </div>
-      <div class="hero-trust">
-        <span>📍 Zona G · Quinta Camacho · Chapinero Alto</span>
-        <span>💼 Solteros Profesionales Verificados (LinkedIn)</span>
-        <span>🍸 1 Cóctel de Autor incluido</span>
-        <span>🔒 Votación 100% secreta</span>
-        <span style="color: var(--luz); border-color: rgba(240, 168, 48, 0.45); animation: pulse-visit 2s infinite;">👁️ <b id="visit-count">142</b> personas viendo esto</span>
       </div>
     </div>
   </section>
@@ -1538,7 +1660,7 @@
       <div class="section-head">
         <p class="section-rotulo">Calendario de Lanzamiento · Bogotá</p>
         <h2 class="section-title">Próximas Noches Disponibles</h2>
-        <p class="section-desc">Cupos estrictamente limitados a 20 personas por sala para garantizar equilibrio 1:1.</p>
+        <p class="section-desc">Cupos limitados. Capacidad configurable por evento.</p>
       </div>
 
       <div class="events-grid">
@@ -1643,7 +1765,7 @@
 
         <div class="faq-item">
           <div class="faq-q">¿Qué incluye el valor de la entrada? <span>+</span></div>
-          <div class="faq-a">Tu entrada incluye 2 Cócteles de Autor pactados en la barra (o cervezas artesanales seleccionadas), tu acceso exclusivo a las 9 rondas de citas y el bono de -25% para tu siguiente cita en el local.</div>
+          <div class="faq-a" data-ronda-includes>Tu entrada incluye beneficios configurables por cohorte. Consulte los términos al reservar.</div>
         </div>
 
         <div class="faq-item">
@@ -1684,7 +1806,7 @@
           <div style="margin: 4px 0 6px; font-size: 11px; color: var(--humo); display: flex; align-items: flex-start; gap: 8px; line-height: 1.35; text-align: left;">
             <input type="checkbox" id="b2b-consent" style="margin-top: 2px; accent-color: var(--luz); cursor: pointer;">
             <label for="b2b-consent" style="cursor: pointer;">
-              Autorizo de forma previa, expresa e informada el tratamiento de estos datos comerciales conforme a la <a href="/app#legal-privacidad" target="_blank" rel="noopener noreferrer" style="color: var(--luz); text-decoration: underline;">Política de Tratamiento de Datos (Ley 1581)</a>.
+              Autorizo de forma previa, expresa e informada el tratamiento de estos datos comerciales conforme a la <a href="#" onclick="openLegalPrivacyModal(); return false;" style="color: var(--luz); text-decoration: underline;">Política de Tratamiento de Datos (Ley 1581)</a>.
             </label>
           </div>
           <button class="btn luz" onclick="submitB2BForm()">Solicitar Alianza Comercial ➔</button>
@@ -1777,6 +1899,9 @@
           <p class="footer-brand-desc">
             9 citas de 6 minutos en los mejores bares de Bogotá. Conoce profesionales de alto valor cara a cara, sin pantallas ni <i>ghosting</i>.
           </p>
+          <p class="footer-zona-text">
+            Activo en: Zona G, Chapinero Alto, Parque de la 93, Usaquén y Quinta Camacho — Bogotá, CO.
+          </p>
         </div>
 
         <!-- Columna 2: Navegación & Marco Legal -->
@@ -1787,7 +1912,8 @@
             <li><a href="/partners">Para Bares y Gastrobares Aliados</a></li>
             <li><a href="/invest">Pista Privada Inversionistas FFF</a></li>
             <li><a href="/app#legal-terminos">Términos y Condiciones del Servicio</a></li>
-            <li><a href="/app#legal-privacidad">Política de Tratamiento de Datos (Ley 1581)</a></li>
+            <li><a href="/app#politica-cookies">Política de Cookies y Tecnologías de Rastreo</a></li>
+            <li><a href="#" onclick="openLegalPrivacyModal(); return false;">Política de Tratamiento de Datos (Ley 1581)</a></li>
           </ul>
         </div>
 
@@ -1865,10 +1991,23 @@
           <label style="display: block; font-size: 11.5px; color: var(--humo); margin-bottom: 4px; font-family: var(--font-mono);">Correo electrónico *</label>
           <input type="email" id="wl-email" required placeholder="tu@correo.com" style="width: 100%; padding: 12px 14px; background: rgba(22,16,27,0.6); border: 1px solid var(--linea); color: var(--papel); border-radius: 8px; font-family: inherit; font-size: 14px;">
         </div>
+        <div>
+          <label style="display: block; font-size: 11.5px; color: var(--humo); margin-bottom: 6px; font-family: var(--font-mono);">Zonas preferidas (elige hasta 3)</label>
+          <div class="zone-group" role="group" aria-label="Zonas preferidas">
+            <button type="button" class="zone-chip" data-zone="Zona G" aria-pressed="false">Zona G</button>
+            <button type="button" class="zone-chip" data-zone="Chapinero Alto" aria-pressed="false">Chapinero Alto</button>
+            <button type="button" class="zone-chip" data-zone="Parque de la 93" aria-pressed="false">Parque de la 93</button>
+            <button type="button" class="zone-chip" data-zone="Usaquén" aria-pressed="false">Usaquén</button>
+            <button type="button" class="zone-chip" data-zone="Quinta Camacho" aria-pressed="false">Quinta Camacho</button>
+            <button type="button" class="zone-chip" data-zone="Otra" aria-pressed="false">Otra</button>
+          </div>
+          <input type="text" id="otherZoneInput" maxlength="80" placeholder="Ej. Rosales, Chico Norte...">
+          <p class="zone-hint">Usamos esto solo para priorizar tu convocatoria según la sede.</p>
+        </div>
         <div style="font-size: 10.5px; color: var(--humo); text-align: left; display: flex; align-items: flex-start; gap: 8px; line-height: 1.35;">
           <input type="checkbox" id="wl-consent" style="margin-top: 2px; accent-color: var(--luz); cursor: pointer;">
           <label for="wl-consent" style="cursor: pointer;">
-            Autorizo de manera previa, expresa e informada a RONDA System a tratar mis datos personales para gestionar mi cupo en la lista de espera y contactarme con la invitación de apertura, conforme a la <a href="/app#legal-privacidad" target="_blank" rel="noopener noreferrer" style="color: var(--luz); text-decoration: underline;">Política de Tratamiento de Datos (Ley 1581 de 2012)</a>.
+            Autorizo de manera previa, expresa e informada a RONDA System a tratar mis datos personales para gestionar mi cupo en la lista de espera y contactarme con la invitación de apertura, conforme a la <a href="#" onclick="openLegalPrivacyModal(); return false;" style="color: var(--luz); text-decoration: underline;">Política de Tratamiento de Datos (Ley 1581 de 2012)</a>.
           </label>
         </div>
         <button type="submit" id="btn-wl-submit" class="btn luz" style="width: 100%; margin-top: 6px; font-weight: 700;">
@@ -2065,7 +2204,12 @@
           }
         };
 
-        const response = await fetch('https://firestore.googleapis.com/v1/projects/ronda-uno/databases/(default)/documents/waitlist', {
+        const emulatorUrl = window.location.port === '5002' || new URLSearchParams(window.location.search).get('emulator') === 'true' || sessionStorage.getItem('ronda_use_emulator') === 'true';
+        const firestoreUrl = emulatorUrl
+          ? 'http://127.0.0.1:8081/v1/projects/ronda-uno/databases/(default)/documents/waitlist'
+          : 'https://firestore.googleapis.com/v1/projects/ronda-uno/databases/(default)/documents/waitlist';
+
+        const response = await fetch(firestoreUrl, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(payload)
@@ -2112,7 +2256,7 @@
       }
     }
 
-    function submitB2BForm() {
+    async function submitB2BForm() {
       const venue = document.getElementById('b2b-venue-name').value.trim();
       const zone = document.getElementById('b2b-venue-zone').value.trim();
       const contact = document.getElementById('b2b-contact-name').value.trim();
@@ -2135,7 +2279,36 @@
         return;
       }
 
-      const msg = encodeURIComponent(`Hola RONDA, soy ${contact} del local ${venue} en ${zone}. Quiero recibir información para llenar mi bar en días valle.`);
+      const isLocal = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
+      const firebaseUrl = isLocal ? 'http://127.0.0.1:8081' : 'https://firestore.googleapis.com';
+      const nowIso = new Date().toISOString();
+
+      try {
+        const res = await fetch(`${firebaseUrl}/v1/projects/ronda-uno/databases/(default)/documents/leads`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            fields: {
+              id: { stringValue: 'lead_' + Date.now() },
+              name: { stringValue: venue },
+              zone: { stringValue: zone },
+              phone: { stringValue: phone },
+              status: { stringValue: 'lead' },
+              source: { stringValue: 'Landing B2B' },
+              notes: { stringValue: `Contacto: ${contact} · Origen: landing.html (#b2b)` },
+              consentAcceptedAt: { stringValue: nowIso },
+              consentVersion: { stringValue: '2026-12-v2.4' },
+              createdAt: { stringValue: nowIso },
+              sales_uid: { stringValue: 'unassigned' }
+            }
+          })
+        });
+        if (!res.ok) console.warn('[RONDA] lead B2B no persistido, status', res.status);
+      } catch (err) {
+        console.warn('[RONDA] lead B2B no persistido', err);
+      }
+
+      const msg = encodeURIComponent(`Hola RONDA, soy ${contact} del local ${venue} en ${zone} (WhatsApp: ${phone}). Quiero recibir información para llenar mi bar en días valle.`);
       window.open(`https://wa.me/573026543854?text=${msg}`, '_blank');
     }
 
@@ -2317,8 +2490,7 @@
         const baseVisits = 1240;
 
         try {
-          const hasVisited = sessionStorage.getItem('ronda_real_visit');
-          if (!hasVisited) {
+          const commitVisit = async () => {
             const payload = {
               writes: [{
                 transform: {
@@ -2341,12 +2513,18 @@
               const data = await res.json();
               if (data.writeResults && data.writeResults[0] && data.writeResults[0].transformResults) {
                 const newCount = parseInt(data.writeResults[0].transformResults[0].integerValue, 10);
-                const displayVal = Math.max(baseVisits, newCount);
+                const displayVal = baseVisits + newCount;
                 globalCounterEl.textContent = displayVal.toLocaleString('es-CO');
                 sessionStorage.setItem('ronda_real_visit', 'true');
-                return;
+                return true;
               }
             }
+            return false;
+          };
+
+          const hasVisited = sessionStorage.getItem('ronda_real_visit');
+          if (!hasVisited) {
+            if (await commitVisit()) return;
           }
 
           // Consulta de visitas actuales
@@ -2355,10 +2533,14 @@
             const data = await res.json();
             if (data.fields && data.fields.count) {
               const currentCount = parseInt(data.fields.count.integerValue, 10);
-              const displayVal = Math.max(baseVisits, currentCount);
+              const displayVal = baseVisits + currentCount;
               globalCounterEl.textContent = displayVal.toLocaleString('es-CO');
               return;
             }
+          } else if (res.status === 404) {
+            // Si el emulador/DB fue reiniciado pero sessionStorage conservó la marca, inicializar documento
+            sessionStorage.removeItem('ronda_real_visit');
+            if (await commitVisit()) return;
           }
         } catch (e) {
           console.warn('Contador de visitas en fallback:', e);
@@ -2378,7 +2560,200 @@
         navLinks.classList.toggle('mobile-open');
       }
     }
+    // =========================================================================
+    // LISTA DE ESPERA EXCLUSIVA — Zonas preferidas + envío (submitWaitlist)
+    // =========================================================================
+    const MAX_PREFERRED_ZONES = 3;
+    const preferredZonesSet = new Set();
+    const zoneChipEls = document.querySelectorAll('.zone-chip');
+    const otherZoneInput = document.getElementById('otherZoneInput');
+
+    function setOtherZoneInputVisible(show) {
+      if (!otherZoneInput) return;
+      otherZoneInput.style.display = show ? 'block' : 'none';
+      if (!show) otherZoneInput.value = '';
+    }
+
+    zoneChipEls.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const zone = btn.getAttribute('data-zone');
+        const pressed = btn.getAttribute('aria-pressed') === 'true';
+        if (pressed) {
+          btn.setAttribute('aria-pressed', 'false');
+          preferredZonesSet.delete(zone);
+          if (zone === 'Otra') setOtherZoneInputVisible(false);
+        } else {
+          if (preferredZonesSet.size >= MAX_PREFERRED_ZONES) return; // ignora 4.ª selección
+          btn.setAttribute('aria-pressed', 'true');
+          preferredZonesSet.add(zone);
+          if (zone === 'Otra') setOtherZoneInputVisible(true);
+        }
+      });
+    });
+
+    async function submitWaitlist() {
+      const nameEl = document.getElementById('wl-name');
+      const emailEl = document.getElementById('wl-email');
+      const phoneEl = document.getElementById('wl-phone');
+      const linkedinEl = document.getElementById('wl-linkedin');
+      const consentEl = document.getElementById('wl-consent');
+      const btn = document.getElementById('btn-wl-submit');
+      const form = document.getElementById('landing-waitlist-form');
+      const successBox = document.getElementById('wl-success-box');
+
+      const name = (nameEl?.value || '').trim();
+      const email = (emailEl?.value || '').trim();
+      const phone = (phoneEl?.value || '').trim();
+      const linkedin = (linkedinEl?.value || '').trim();
+      const consent = consentEl?.checked === true;
+
+      if (!name || !email || !phone) {
+        const msg = 'Completa nombre, WhatsApp y correo electrónico.';
+        if (window.RondaDialog) await RondaDialog.alert({ title: 'Campos requeridos', message: msg });
+        else alert(msg);
+        return;
+      }
+      if (!consent) {
+        const msg = 'Debes autorizar el tratamiento de datos (Ley 1581 de 2012).';
+        if (window.RondaDialog) await RondaDialog.alert({ title: 'Consentimiento requerido', message: msg });
+        else alert(msg);
+        return;
+      }
+
+      const zones = Array.from(preferredZonesSet);
+      const otherRaw = (otherZoneInput?.value || '').trim();
+      const otherPreferredZone = preferredZonesSet.has('Otra') && otherRaw ? otherRaw : null;
+
+      const isLocal = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
+      const firebaseUrl = isLocal ? 'http://127.0.0.1:8081' : 'https://firestore.googleapis.com';
+
+      const now = new Date().toISOString();
+      const urlParams = new URLSearchParams(window.location.search);
+      const getUtm = (k) => urlParams.get(k) || '';
+      const referredBy = getUtm('referred_by');
+
+      const fields = {
+        name: { stringValue: name },
+        email: { stringValue: email },
+        whatsapp: { stringValue: phone },
+        linkedin: { stringValue: linkedin },
+        interestZone: { stringValue: zones.join(', ') },
+        source: { stringValue: 'landing_modal' },
+        createdAt: { stringValue: now },
+        preferredZones: { arrayValue: { values: zones.map((z) => ({ stringValue: z })) } },
+        otherPreferredZone: otherPreferredZone === null ? { nullValue: null } : { stringValue: otherPreferredZone },
+        consentAcceptedAt: { stringValue: now },
+        consentVersion: { stringValue: '2026-12-v2.4' },
+      };
+      [
+        ['utm_source', 'utmSource'],
+        ['utm_medium', 'utmMedium'],
+        ['utm_campaign', 'utmCampaign'],
+        ['utm_content', 'utmContent'],
+        ['utm_term', 'utmTerm'],
+      ].forEach(([param, field]) => {
+        const v = getUtm(param);
+        if (v) fields[field] = { stringValue: v };
+      });
+      if (referredBy) fields.referredBy = { stringValue: referredBy };
+
+      const originalBtnText = btn?.textContent || 'Unirme';
+      if (btn) { btn.disabled = true; btn.textContent = 'Enviando…'; }
+
+      try {
+        const res = await fetch(`${firebaseUrl}/v1/projects/ronda-uno/databases/(default)/documents/landing_waitlist`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ fields })
+        });
+        if (!res.ok) throw new Error(`Firestore ${res.status}`);
+
+        // Éxito: reset del formulario, Set y chips
+        preferredZonesSet.clear();
+        zoneChipEls.forEach((b) => b.setAttribute('aria-pressed', 'false'));
+        setOtherZoneInputVisible(false);
+        if (form) { form.reset(); form.style.display = 'none'; }
+        if (successBox) successBox.style.display = 'block';
+      } catch (err) {
+        console.error('submitWaitlist error:', err);
+        const msg = 'No se pudo guardar tu inscripción. Intenta de nuevo.';
+        if (window.RondaDialog) await RondaDialog.alert({ title: 'Error', message: msg });
+        else alert(msg);
+      } finally {
+        if (btn) { btn.disabled = false; btn.textContent = originalBtnText; }
+      }
+    }
+
   </script>
+<!-- ==================== BANNER DE COOKIES / PRIVACIDAD (LEY 1581 DE 2012) ==================== -->
+<div id="cookie-banner" role="dialog" aria-modal="true" aria-label="Cookies y Privacidad">
+  <h3 class="cookie-title">🍪 Cookies y privacidad</h3>
+  <p class="cookie-msg">
+    Usamos cookies propias y de terceros para analizar el tráfico y mejorar tu experiencia.
+    Puedes aceptar todas o solo las esenciales. Consulta nuestra
+    <a href="#" onclick="openLegalPrivacyModal(); return false;">Política de Privacidad (Ley 1581 de 2012)</a>.
+  </p>
+  <div class="cookie-actions">
+    <button id="cookie-btn-essential" class="cookie-btn cookie-btn-essential" onclick="setCookieConsent('essential'); return false;">Solo esenciales</button>
+    <button id="cookie-btn-accept" class="cookie-btn cookie-btn-accept" onclick="setCookieConsent('all'); return false;">Aceptar todas</button>
+  </div>
+</div>
+
+<!-- ==================== MODAL: POLÍTICA DE PRIVACIDAD (LEY 1581 DE 2012) ==================== -->
+<div id="modal-legal-privacidad" class="modal-legal-privacidad" onclick="if(event.target===this){closeLegalPrivacyModal();}">
+  <button class="modal-close" onclick="closeLegalPrivacyModal(); return false;">✕</button>
+  <div class="modal-card">
+    <h3>🔒 Política de Privacidad</h3>
+    <p>En cumplimiento de la <strong>Ley 1581 de 2012</strong> (Habeas Data), RONDA trata tus datos personales únicamente para gestionar tu reserva, tu acceso a los eventos de speed dating y comunicarte novedades de la comunidad.</p>
+    <p>Tus datos no se venden ni se comparten con terceros fuera de los proveedores tecnológicos necesarios (Firebase, Vercel). Puedes ejercer tus derechos de consulta, corrección, supresión y revocación en cualquier momento desde tu perfil o escribiendo a <strong>hola@ronda.uno</strong>.</p>
+    <p>El consentimiento de cookies se registra en tu navegador (<code>ronda_cookie_consent_v1</code>) y puedes cambiarlo eliminando el dato de almacenamiento local.</p>
+    <div class="modal-actions">
+      <button class="btn-privacy-close" onclick="closeLegalPrivacyModal(); return false;">Entendido</button>
+    </div>
+  </div>
+</div>
+
+<script>
+  const COOKIE_KEY = 'ronda_cookie_consent_v1';
+  const bannerEl = document.getElementById('cookie-banner');
+  const modalEl = document.getElementById('modal-legal-privacidad');
+
+  function openLegalPrivacyModal() { if (modalEl) modalEl.style.display = 'flex'; }
+  function closeLegalPrivacyModal() { if (modalEl) modalEl.style.display = 'none'; }
+
+  function setCookieConsent(type) {
+    try { localStorage.setItem(COOKIE_KEY, JSON.stringify({ type, at: new Date().toISOString() })); } catch {}
+    if (bannerEl) bannerEl.classList.add('consent-given');
+    if (type === 'all') {
+      window.dispatchEvent(new CustomEvent('ronda:analytics-enabled', { detail: { consent: 'all', at: new Date().toISOString() } }));
+    }
+  }
+
+  (function initCookieBanner() {
+    if (!bannerEl) return;
+    let consent = null;
+    try { consent = JSON.parse(localStorage.getItem(COOKIE_KEY) || 'null'); } catch {}
+    if (consent && consent.type) {
+      bannerEl.classList.add('consent-given');
+      if (consent.type === 'all') {
+        window.dispatchEvent(new CustomEvent('ronda:analytics-enabled', { detail: { consent: 'all', at: consent.at } }));
+      }
+    } else {
+      bannerEl.style.display = 'flex';
+    }
+  })();
+
+  // Listener de analítica: cualquier script analítico debe inicializarse solo tras este evento.
+  window.addEventListener('ronda:analytics-enabled', (e) => {
+    console.log('[Analytics] Consentimiento habilitado:', e.detail);
+    if (typeof gtag === 'function') {
+      gtag('consent', 'update', { ad_storage: 'granted', analytics_storage: 'granted' });
+    }
+  });
+</script>
+
 <script type="module" src="/src/entry-footer.ts"></script>
 </body>
 </html>
+
+
