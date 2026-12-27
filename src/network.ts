@@ -1,6 +1,7 @@
 import { DB, Venue } from './db.js';
 import { RondaDialog } from './dialog.js';
 import { escapeHtml } from './utils.js';
+import { normalizeFilterText } from './utils/panel-filters.js';
 import {
   checkTerritorialExclusivity,
   detectAllNetworkCollisions,
@@ -49,9 +50,17 @@ export class NetworkController {
     // Detectar colisiones (< 500m) usando el motor territorial unificado
     const collisionMap = detectAllNetworkCollisions(this.venues, EXCLUSIVITY_CONFIG.MIN_DISTANCE_METERS);
 
-    const filtered = this.selectedZone === 'all' 
-      ? this.venues 
-      : this.venues.filter(v => (v.zone || '').toLowerCase().includes(this.selectedZone.toLowerCase()));
+    const baseZones = ['Zona G', 'Quinta Camacho', 'Chapinero'];
+    const dynamicZones = Array.from(
+      new Set([
+        ...baseZones,
+        ...this.venues.map((v) => String(v.zone || '').trim()).filter(Boolean)
+      ])
+    );
+    const selectedZoneNorm = normalizeFilterText(this.selectedZone);
+    const filtered = this.selectedZone === 'all'
+      ? this.venues
+      : this.venues.filter((v) => normalizeFilterText(v.zone).includes(selectedZoneNorm));
 
     const activeCount = this.venues.filter(v => v.status === 'active').length;
     // Cada par se cuenta una vez
@@ -85,17 +94,24 @@ export class NetworkController {
         <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; background: rgba(0,0,0,0.25); padding: 12px 16px; border-radius: 12px; border: 1px solid var(--linea);">
           <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
             <span style="font-size: 11px; font-family: var(--font-mono); color: var(--humo);">ZONA:</span>
-            <button class="btn zone-filter-btn ${this.selectedZone === 'all' ? 'ambar' : ''}" data-zone="all" style="font-size: 11px; padding: 6px 12px;">Todas</button>
-            <button class="btn zone-filter-btn ${this.selectedZone === 'Zona G' ? 'ambar' : ''}" data-zone="Zona G" style="font-size: 11px; padding: 6px 12px;">Zona G</button>
-            <button class="btn zone-filter-btn ${this.selectedZone === 'Quinta Camacho' ? 'ambar' : ''}" data-zone="Quinta Camacho" style="font-size: 11px; padding: 6px 12px;">Quinta Camacho</button>
-            <button class="btn zone-filter-btn ${this.selectedZone === 'Chapinero' ? 'ambar' : ''}" data-zone="Chapinero" style="font-size: 11px; padding: 6px 12px;">Chapinero</button>
+            <button class="btn zone-filter-btn ${this.selectedZone === 'all' ? 'ambar' : ''}" data-zone="all" style="font-size: 11px; padding: 6px 12px;">Todas (${this.venues.length})</button>
+            ${dynamicZones.map((zone) => `
+              <button class="btn zone-filter-btn ${normalizeFilterText(this.selectedZone) === normalizeFilterText(zone) ? 'ambar' : ''}" data-zone="${escapeHtml(zone)}" style="font-size: 11px; padding: 6px 12px;">${escapeHtml(zone)}</button>
+            `).join('')}
           </div>
           <button id="btn-net-add-venue" class="btn ambar" style="font-size: 11px; font-weight: 700; padding: 8px 14px;">+ Afiliar Nuevo Bar</button>
         </div>
 
         <!-- Lista de Locales de la Red -->
         <div style="display: flex; flex-direction: column; gap: 10px;">
-          ${filtered.map(v => {
+          ${filtered.length === 0 ? `
+            <div style="background: rgba(243,237,226,0.03); border: 1px dashed var(--linea); border-radius: 14px; padding: 28px; text-align: center;">
+              <b style="color: var(--papel); font-size: 14px; display: block; margin-bottom: 6px;">Sin locales en "${escapeHtml(this.selectedZone)}"</b>
+              <button type="button" class="btn zone-filter-btn" data-zone="all" style="font-size: 11px; padding: 6px 14px; border-color: var(--luz); color: var(--luz);">
+                Ver todas las zonas
+              </button>
+            </div>
+          ` : filtered.map(v => {
             const conflicts = collisionMap.get(v.id);
             const hasConflict = conflicts && conflicts.length > 0;
             const latVal = typeof v.lat === 'number' ? v.lat.toFixed(4) : 'N/A';

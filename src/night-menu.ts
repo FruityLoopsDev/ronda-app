@@ -8,6 +8,7 @@
 
 import { DB, type NightMenu, type NightMenuCocktail, type NightMenuProposal, type RondaEvent } from './db.js';
 import { escapeHtml } from './utils.js';
+import { formatCop } from './utils/number-format.js';
 
 /** Carta por defecto de la alianza mientras el local no configure la suya. */
 export const DEFAULT_NIGHT_COCKTAILS: NightMenuCocktail[] = [
@@ -171,7 +172,7 @@ export function buildNightMenuHtml(menu: NightMenu | undefined | null, priceCop?
         <div style="color:var(--luz,#f0a830);font-size:11.5px;font-weight:700;margin-bottom:4px;">⏳ Modificación pendiente de autorización (Superadmin)</div>
         <div style="color:var(--papel,#f3ede2);font-size:11.5px;line-height:1.45;">
           Propuesta: ${proposal.cocktails.map((c) => `<strong>${escapeHtml(c.name)}</strong>`).join(' · ')}
-          ${typeof proposal.priceCop === 'number' && proposal.priceCop !== price ? ` · $${proposal.priceCop.toLocaleString('es-CO')} COP` : ''}
+          ${typeof proposal.priceCop === 'number' && proposal.priceCop !== price ? ` · ${formatCop(proposal.priceCop)}` : ''}
         </div>
         ${proposal.notes ? `<div style="color:var(--humo,#8c8378);font-size:11px;margin-top:3px;">Nota: "${escapeHtml(proposal.notes)}"</div>` : ''}
       </div>`
@@ -215,7 +216,7 @@ export function buildNightMenuHtml(menu: NightMenu | undefined | null, priceCop?
       <ul style="margin:0;padding:0;border-top:1px solid rgba(243,237,226,.08);">${rows}</ul>
       <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:14px;padding:10px 12px;border-radius:10px;background:rgba(240,168,48,.08);border:1px solid rgba(240,168,48,.25);">
         <span style="color:var(--humo,#8c8378);font-size:11px;font-family:var(--font-mono,'JetBrains Mono',monospace);text-transform:uppercase;letter-spacing:.08em;">Consumición incluida</span>
-        <strong style="color:var(--luz,#f0a830);font-size:13.5px;font-family:var(--font-mono,'JetBrains Mono',monospace;white-space:nowrap;">$${price.toLocaleString('es-CO')} COP</strong>
+        <strong style="color:var(--luz,#f0a830);font-size:13.5px;font-family:var(--font-mono,'JetBrains Mono',monospace;white-space:nowrap;">${formatCop(price)}</strong>
       </div>
     </div>`;
 }

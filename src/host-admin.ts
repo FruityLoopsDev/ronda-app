@@ -5,6 +5,19 @@ import { RondaDialog, promptCancelEventReason } from './dialog.js';
 import notifications from './notifications.js';
 import { renderRondaFooter } from './footer.js';
 import { escapeHtml, formatDateTime } from './utils.js';
+import {
+  formatCop as formatCopSafe,
+  safeDivide,
+  safePercent,
+  toNonNegativeNumber
+} from './utils/number-format.js';
+import {
+  matchesBookingPaymentFilter,
+  matchesHostNightFilter,
+  matchesSearchQuery,
+  type BookingPaymentFilter,
+  type HostNightFilter
+} from './utils/panel-filters.js';
 import { buildNightMenuHtml, buildNightMenuStatusBadgeHtml, normalizeNightMenu, openNightMenuEditorModal, DEFAULT_DRINK_PRICE_COP } from './night-menu.js';
 import { db } from './firebase-config.js';
 import {
@@ -1271,17 +1284,19 @@ export class HostAdminController {
    * ===================================================================== */
 
   private getDrinkUnitPriceCop(): number {
-    return this.activeVenue?.bar_package_price_cop ?? this.DRINK_UNIT_PRICE_COP;
+    return toNonNegativeNumber(this.activeVenue?.bar_package_price_cop, this.DRINK_UNIT_PRICE_COP);
   }
 
   private getEventCapacity(event: RondaEvent, venue = this.activeVenue): number {
-    const eventTables = event.tablesCount ?? event.tables;
-    return event.capacity ?? (eventTables ? eventTables * 2 : venue?.capacity ?? (venue?.tablesCount ? venue.tablesCount * 2 : 0));
+    const eventTables = toNonNegativeNumber(event.tablesCount ?? event.tables, 0);
+    const venueTables = toNonNegativeNumber(venue?.tablesCount, 0);
+    const rawCap = event.capacity ?? (eventTables ? eventTables * 2 : venue?.capacity ?? (venueTables ? venueTables * 2 : 0));
+    return toNonNegativeNumber(rawCap, 0);
   }
 
   private getEventAttendees(event: RondaEvent): number {
     const closing = this.venueClosings.find(item => item.eventId === event.id);
-    return closing?.attendeesCount ?? event.participants?.length ?? 0;
+    return toNonNegativeNumber(closing?.attendeesCount ?? event.participants?.length ?? 0, 0);
   }
 
   private renderSummarySection(stage: HTMLElement) {
@@ -1303,15 +1318,16 @@ export class HostAdminController {
         : this.getEventAttendees(item);
       return sum + count;
     }, 0);
-    const occupancy = weeklyCapacity > 0 ? Math.min(100, Math.round((weeklyAttendees / weeklyCapacity) * 100)) : 0;
+    const occupancy = safePercent(weeklyAttendees, weeklyCapacity);
     const eligibleClosings = this.venueClosings
       .filter(item => ['submitted', 'approved', 'settled'].includes(item.status))
       .sort((a, b) => (b.closedAt || '').localeCompare(a.closedAt || ''));
     const previousClosing = eligibleClosings.find(item => ['submitted', 'approved'].includes(item.status));
-    const averageClosings = eligibleClosings.filter(item => item.attendeesCount > 0);
-    const averageConsumption = averageClosings.length
-      ? Math.round(averageClosings.reduce((sum, item) => sum + item.barTotalCop, 0) /
-        averageClosings.reduce((sum, item) => sum + item.attendeesCount, 0))
+    const averageClosings = eligibleClosings.filter(item => toNonNegativeNumber(item.attendeesCount) > 0);
+    const totalAverageBarCop = averageClosings.reduce((sum, item) => sum + toNonNegativeNumber(item.barTotalCop), 0);
+    const totalAverageAttendees = averageClosings.reduce((sum, item) => sum + toNonNegativeNumber(item.attendeesCount), 0);
+    const averageConsumption = totalAverageAttendees > 0
+      ? Math.round(safeDivide(totalAverageBarCop, totalAverageAttendees, 0))
       : null;
     const secondDateUsers = new Set(this.venueRedemptions
       .filter(item => item.benefitType === 'second_date_discount' && item.status === 'used')
@@ -1459,13 +1475,12 @@ export class HostAdminController {
 
     const isSuperadmin = this.currentUser?.role === 'superadmin' || this.currentUser?.uid === 'hVX2RL2xJhRFurJJsAgdyVIaDT53';
     const canDeleteEvents = isSuperadmin || this.currentUser?.role === 'admin' || this.currentUser?.role === 'host';
-    const activeCount = nights.filter(n => n.status !== 'cancelled').length;
-    const cancelledCount = nights.filter(n => n.status === 'cancelled').length;
-    const pendingApprovalCount = nights.filter(n => n.status === 'pending_approval').length;
-    const filteredNights = nights.filter(n => {
-      if (this.nightsFilterStatus === 'all') return n.status !== 'cancelled';
-      return n.status === this.nightsFilterStatus;
-    });
+    const activeCount = nights.filter(n => matchesHostNightFilter(n.status, 'all')).length;
+    const cancelledCount = nights.filter(n => matchesHostNightFilter(n.status, 'cancelled')).length;
+    const pendingApprovalCount = nights.filter(n => matchesHostNightFilter(n.status, 'pending_approval')).length;
+    const filteredNights = nights.filter(n =>
+      matchesHostNightFilter(n.status, this.nightsFilterStatus as HostNightFilter)
+    );
 
     stage.innerHTML = `
       <div style="max-width:1400px; margin:0 auto; display:flex; flex-direction:column; gap:22px;">
@@ -1764,6 +1779,7 @@ export class HostAdminController {
     const event = this.currentEvent;
     const attendees = this.activeBookings.map(({ user, reservation }) => ({
       uid: user.uid,
+      rawUser: user,
       name: user.name || 'Nombre no disponible',
       age: user.age ?? '—',
       email: user.email || '—',
@@ -1771,19 +1787,97 @@ export class HostAdminController {
       cocktail: reservation.cocktailName || user.favoriteCocktail || '—',
       table: reservation.tableNumber || '—',
       trustTier: user.trustTier || (user.isVerified ? 2 : 1),
-      paymentStatus: user.paymentPending ? 'pending_por_validar' : 'paid',
+      paymentStatus: user.paymentPending || !user.hasTicket ? 'pending_por_validar' : 'paid',
       paymentMethod: user.paymentMethod || '—',
       checkedIn: !!(user.checkedIn || event?.participants?.includes(user.uid))
     }));
 
-    // Aplicar filtros
-    const filtered = attendees.filter(a => {
-      const q = this.bookingSearchQuery.toLowerCase();
-      const matchQ = !q || a.name.toLowerCase().includes(q) || a.email.toLowerCase().includes(q) || a.code.toLowerCase().includes(q);
-      const matchPay = this.bookingFilterPayment === 'all' || a.paymentStatus === this.bookingFilterPayment;
-      const matchCheck = this.bookingFilterCheckin === 'all' || (this.bookingFilterCheckin === 'checked' ? a.checkedIn : !a.checkedIn);
-      return matchQ && matchPay && matchCheck;
-    });
+    const buildRowsHtml = () => {
+      const filtered = attendees.filter(a => {
+        const matchQ = matchesSearchQuery([a.name, a.email, a.code, a.uid, a.cocktail], this.bookingSearchQuery);
+        const matchPay = matchesBookingPaymentFilter(a.rawUser, this.bookingFilterPayment as BookingPaymentFilter);
+        const matchCheck =
+          this.bookingFilterCheckin === 'all' ||
+          (this.bookingFilterCheckin === 'checked' ? a.checkedIn : !a.checkedIn);
+        return matchQ && matchPay && matchCheck;
+      });
+
+      const countEl = document.getElementById('host-bookings-filter-count');
+      if (countEl) {
+        const isFiltering =
+          Boolean(this.bookingSearchQuery.trim()) ||
+          this.bookingFilterPayment !== 'all' ||
+          this.bookingFilterCheckin !== 'all';
+        countEl.textContent = isFiltering
+          ? `Mostrando ${filtered.length} de ${attendees.length} asistentes`
+          : `${attendees.length} asistente(s) registrado(s)`;
+      }
+
+      if (filtered.length === 0) {
+        return `
+          <tr>
+            <td colspan="7" style="padding:32px; text-align:center; color:var(--humo);">
+              No se encontraron asistentes con los filtros seleccionados.
+              ${attendees.length > 0 ? `
+                <div style="margin-top:10px;">
+                  <button type="button" id="btn-host-clear-booking-filters" class="btn" style="font-size:11px; padding:6px 14px; border-color:var(--luz); color:var(--luz);">
+                    Limpiar filtros
+                  </button>
+                </div>
+              ` : ''}
+            </td>
+          </tr>
+        `;
+      }
+
+      return filtered.map(a => `
+        <tr style="border-bottom:1px solid rgba(243,237,226,0.04); transition:background 0.15s ease;" onmouseover="this.style.background='rgba(243,237,226,0.02)'" onmouseout="this.style.background='transparent'">
+          <td style="padding:14px 18px;">
+            <div style="font-weight:700; color:var(--papel); font-size:13px;">${escapeHtml(a.name)}</div>
+            <div style="font-size:10.5px; color:var(--humo); font-family:var(--font-mono);">${escapeHtml(String(a.age))} años · ${escapeHtml(a.email)}</div>
+          </td>
+          <td style="padding:14px 14px; font-family:var(--font-mono); color:var(--luz); font-weight:700;">
+            ${escapeHtml(a.code)}
+          </td>
+          <td style="padding:14px 14px;">
+            ${a.trustTier >= 2 ? `
+              <span style="background:rgba(121,211,172,0.12); color:#79D3AC; border:1px solid rgba(121,211,172,0.3); padding:3px 8px; border-radius:6px; font-family:var(--font-mono); font-size:9.5px; font-weight:700;">
+                🛡️ TIER 2 VERIFICADO
+              </span>
+            ` : `
+              <span style="background:rgba(240,168,48,0.12); color:var(--luz); border:1px solid rgba(240,168,48,0.3); padding:3px 8px; border-radius:6px; font-family:var(--font-mono); font-size:9.5px;">
+                ⚠️ TIER 1 BÁSICO
+              </span>
+            `}
+          </td>
+          <td style="padding:14px 14px; font-style:italic; color:var(--papel);">
+            ${escapeHtml(a.cocktail)}
+          </td>
+          <td style="padding:14px 14px; font-family:var(--font-mono); font-weight:700; color:var(--papel);">
+            Mesa ${escapeHtml(String(a.table))}
+          </td>
+          <td style="padding:14px 14px;">
+            ${a.paymentStatus === 'paid' ? `
+              <span style="color:#79D3AC; font-family:var(--font-mono); font-size:11px; font-weight:700;">● PAGADO</span>
+            ` : `
+              <span style="color:var(--luz); font-family:var(--font-mono); font-size:11px; font-weight:700;">⚠️ PENDIENTE / PUERTA</span>
+            `}
+            <div style="font-size:9.5px; color:var(--humo);">${escapeHtml(a.paymentMethod)}</div>
+          </td>
+          <td style="padding:14px 18px; text-align:right;">
+            ${a.checkedIn ? `
+              <span style="background:rgba(121,211,172,0.15); color:#79D3AC; font-family:var(--font-mono); font-size:11px; font-weight:700; padding:6px 12px; border-radius:8px;">
+                ✓ EN SALA
+              </span>
+            ` : `
+              <button class="btn ambar btn-manual-checkin-row" data-uid="${escapeHtml(a.uid)}" data-name="${escapeHtml(a.name)}" data-payment="${escapeHtml(a.paymentStatus)}" style="font-size:11px; font-weight:700; padding:6px 12px;">
+                Registrar Entrada
+              </button>
+            `}
+          </td>
+        </tr>
+      `).join('');
+    };
 
     stage.innerHTML = `
       <div style="max-width:1400px; margin:0 auto; display:flex; flex-direction:column; gap:20px;">
@@ -1827,15 +1921,16 @@ export class HostAdminController {
 
         <!-- Filtros y Búsqueda de Asistentes -->
         <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; background:#160F1D; border:1px solid var(--linea); border-radius:14px; padding:14px 20px;">
-          <div style="display:flex; gap:10px; flex:1; max-width:360px;">
+          <div style="display:flex; gap:10px; flex:1; max-width:360px; align-items:center;">
             <input id="input-booking-search" type="text" value="${escapeHtml(this.bookingSearchQuery)}" placeholder="🔍 Buscar por nombre, correo o código..." class="ronda-input" style="margin-bottom:0; font-size:12px; padding:8px 12px; width:100%;">
           </div>
 
-          <div style="display:flex; gap:8px; flex-wrap:wrap;">
+          <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+            <span id="host-bookings-filter-count" style="font-size:11px; color:var(--humo); font-family:var(--font-mono); margin-right:4px;"></span>
             <select id="select-filter-payment" class="ronda-input" style="margin-bottom:0; font-size:11.5px; padding:6px 10px; width:auto;">
               <option value="all" ${this.bookingFilterPayment === 'all' ? 'selected' : ''}>Todos los Pagos</option>
-              <option value="paid" ${this.bookingFilterPayment === 'paid' ? 'selected' : ''}>Pagados (Wompi)</option>
-              <option value="pending_door" ${this.bookingFilterPayment === 'pending_door' ? 'selected' : ''}>Pendientes en Puerta</option>
+              <option value="paid" ${this.bookingFilterPayment === 'paid' ? 'selected' : ''}>Pagados</option>
+              <option value="pending_door" ${this.bookingFilterPayment === 'pending_door' || this.bookingFilterPayment === 'pending_por_validar' ? 'selected' : ''}>Pendientes / En Puerta</option>
             </select>
 
             <select id="select-filter-checkin" class="ronda-input" style="margin-bottom:0; font-size:11.5px; padding:6px 10px; width:auto;">
@@ -1860,80 +1955,37 @@ export class HostAdminController {
                 <th style="padding:14px 18px; text-align:right;">Check-in</th>
               </tr>
             </thead>
-            <tbody>
-              ${filtered.length === 0 ? `
-                <tr><td colspan="7" style="padding:32px; text-align:center; color:var(--humo);">No se encontraron asistentes con los filtros seleccionados.</td></tr>
-              ` : filtered.map(a => `
-                <tr style="border-bottom:1px solid rgba(243,237,226,0.04); transition:background 0.15s ease;" onmouseover="this.style.background='rgba(243,237,226,0.02)'" onmouseout="this.style.background='transparent'">
-                  <td style="padding:14px 18px;">
-                    <div style="font-weight:700; color:var(--papel); font-size:13px;">${escapeHtml(a.name)}</div>
-                    <div style="font-size:10.5px; color:var(--humo); font-family:var(--font-mono);">${escapeHtml(String(a.age))} años · ${escapeHtml(a.email)}</div>
-                  </td>
-                  <td style="padding:14px 14px; font-family:var(--font-mono); color:var(--luz); font-weight:700;">
-                    ${escapeHtml(a.code)}
-                  </td>
-                  <td style="padding:14px 14px;">
-                    ${a.trustTier >= 2 ? `
-                      <span style="background:rgba(121,211,172,0.12); color:#79D3AC; border:1px solid rgba(121,211,172,0.3); padding:3px 8px; border-radius:6px; font-family:var(--font-mono); font-size:9.5px; font-weight:700;">
-                        🛡️ TIER 2 VERIFICADO
-                      </span>
-                    ` : `
-                      <span style="background:rgba(240,168,48,0.12); color:var(--luz); border:1px solid rgba(240,168,48,0.3); padding:3px 8px; border-radius:6px; font-family:var(--font-mono); font-size:9.5px;">
-                        ⚠️ TIER 1 BÁSICO
-                      </span>
-                    `}
-                  </td>
-                  <td style="padding:14px 14px; font-style:italic; color:var(--papel);">
-                    ${escapeHtml(a.cocktail)}
-                  </td>
-                  <td style="padding:14px 14px; font-family:var(--font-mono); font-weight:700; color:var(--papel);">
-                    Mesa ${escapeHtml(String(a.table))}
-                  </td>
-                  <td style="padding:14px 14px;">
-                    ${a.paymentStatus === 'paid' ? `
-                      <span style="color:#79D3AC; font-family:var(--font-mono); font-size:11px; font-weight:700;">● PAGADO</span>
-                    ` : `
-                      <span style="color:var(--luz); font-family:var(--font-mono); font-size:11px; font-weight:700;">⚠️ COBRAR EN PUERTA</span>
-                    `}
-                    <div style="font-size:9.5px; color:var(--humo);">${escapeHtml(a.paymentMethod)}</div>
-                  </td>
-                  <td style="padding:14px 18px; text-align:right;">
-                    ${a.checkedIn ? `
-                      <span style="background:rgba(121,211,172,0.15); color:#79D3AC; font-family:var(--font-mono); font-size:11px; font-weight:700; padding:6px 12px; border-radius:8px;">
-                        ✓ EN SALA
-                      </span>
-                    ` : `
-                      <button class="btn ambar btn-manual-checkin-row" data-uid="${escapeHtml(a.uid)}" data-name="${escapeHtml(a.name)}" data-payment="${escapeHtml(a.paymentStatus)}" style="font-size:11px; font-weight:700; padding:6px 12px;">
-                        Registrar Entrada
-                      </button>
-                    `}
-                  </td>
-                </tr>
-              `).join('')}
-            </tbody>
+            <tbody id="host-bookings-tbody"></tbody>
           </table>
         </div>
 
       </div>
     `;
 
-    // Listeners de búsqueda y filtros
-    const searchInput = document.getElementById('input-booking-search') as HTMLInputElement;
-    searchInput?.addEventListener('input', (e) => {
-      this.bookingSearchQuery = (e.target as HTMLInputElement).value;
-      this.renderBookingsSection(stage);
+    const tbody = document.getElementById('host-bookings-tbody');
+    const refreshTbody = () => {
+      if (!tbody) return;
+      tbody.innerHTML = buildRowsHtml();
+    };
+    refreshTbody();
+
+    // Listeners de búsqueda y filtros (actualizan solo tbody sin perder foco ni cerrar cámara QR)
+    const searchInput = document.getElementById('input-booking-search') as HTMLInputElement | null;
+    searchInput?.addEventListener('input', () => {
+      this.bookingSearchQuery = searchInput.value;
+      refreshTbody();
     });
 
-    const paymentSelect = document.getElementById('select-filter-payment') as HTMLSelectElement;
-    paymentSelect?.addEventListener('change', (e) => {
-      this.bookingFilterPayment = (e.target as HTMLSelectElement).value;
-      this.renderBookingsSection(stage);
+    const paymentSelect = document.getElementById('select-filter-payment') as HTMLSelectElement | null;
+    paymentSelect?.addEventListener('change', () => {
+      this.bookingFilterPayment = paymentSelect.value;
+      refreshTbody();
     });
 
-    const checkinSelect = document.getElementById('select-filter-checkin') as HTMLSelectElement;
-    checkinSelect?.addEventListener('change', (e) => {
-      this.bookingFilterCheckin = (e.target as HTMLSelectElement).value;
-      this.renderBookingsSection(stage);
+    const checkinSelect = document.getElementById('select-filter-checkin') as HTMLSelectElement | null;
+    checkinSelect?.addEventListener('change', () => {
+      this.bookingFilterCheckin = checkinSelect.value;
+      refreshTbody();
     });
 
     // Control de escáner QR
@@ -1954,14 +2006,26 @@ export class HostAdminController {
       this.handleQrDecode(val);
     });
 
-    // Ingreso manual desde fila
-    stage.querySelectorAll('.btn-manual-checkin-row').forEach(btn => {
-      btn.addEventListener('click', async (e) => {
-        const uid = (e.currentTarget as HTMLElement).getAttribute('data-uid') || '';
-        const name = (e.currentTarget as HTMLElement).getAttribute('data-name') || '';
-        const payStatus = (e.currentTarget as HTMLElement).getAttribute('data-payment') || '';
-        await this.processCheckinFlow(uid, name, payStatus);
-      });
+    // Delegación única sobre tbody para check-in y botón limpiar filtros
+    tbody?.addEventListener('click', async (e) => {
+      const target = e.target as HTMLElement;
+      const clearBtn = target.closest('#btn-host-clear-booking-filters');
+      if (clearBtn) {
+        this.bookingSearchQuery = '';
+        this.bookingFilterPayment = 'all';
+        this.bookingFilterCheckin = 'all';
+        if (searchInput) searchInput.value = '';
+        if (paymentSelect) paymentSelect.value = 'all';
+        if (checkinSelect) checkinSelect.value = 'all';
+        refreshTbody();
+        return;
+      }
+      const btn = target.closest('.btn-manual-checkin-row') as HTMLElement | null;
+      if (!btn) return;
+      const uid = btn.getAttribute('data-uid') || '';
+      const name = btn.getAttribute('data-name') || '';
+      const payStatus = btn.getAttribute('data-payment') || '';
+      await this.processCheckinFlow(uid, name, payStatus);
     });
   }
 
@@ -2854,11 +2918,11 @@ export class HostAdminController {
     const existing = this.venueClosings.find(closing => closing.eventId === event.id) || null;
 
     if (existing) {
-      (document.getElementById('st-attendees') as HTMLInputElement).value = String(existing.attendeesCount);
-      (document.getElementById('st-included-drinks') as HTMLInputElement).value = String(existing.includedDrinksCount);
-      (document.getElementById('st-extra-drinks') as HTMLInputElement).value = String(existing.extraDrinksCop);
-      (document.getElementById('st-food') as HTMLInputElement).value = String(existing.foodCop);
-      (document.getElementById('st-commission') as HTMLInputElement).value = String(existing.rondaCommissionCop);
+      (document.getElementById('st-attendees') as HTMLInputElement).value = String(toNonNegativeNumber(existing.attendeesCount));
+      (document.getElementById('st-included-drinks') as HTMLInputElement).value = String(toNonNegativeNumber(existing.includedDrinksCount));
+      (document.getElementById('st-extra-drinks') as HTMLInputElement).value = String(toNonNegativeNumber(existing.extraDrinksCop));
+      (document.getElementById('st-food') as HTMLInputElement).value = String(toNonNegativeNumber(existing.foodCop));
+      (document.getElementById('st-commission') as HTMLInputElement).value = String(toNonNegativeNumber(existing.rondaCommissionCop));
       recalculate();
     }
 
@@ -3108,9 +3172,9 @@ export class HostAdminController {
     const capacity = eventMetric?.capacity ?? eventMetrics.reduce((sum, metric) => sum + metric.capacity, 0);
     const occupancy = capacity > 0 ? Math.min(100, Math.round((attendees / capacity) * 100)) : 0;
     const analyticsClosings = this.venueClosings.filter(closing => ['submitted', 'approved', 'settled'].includes(closing.status));
-    const attendeesWithClosing = analyticsClosings.reduce((sum, closing) => sum + closing.attendeesCount, 0);
-    const barTotal = analyticsClosings.reduce((sum, closing) => sum + closing.barTotalCop, 0);
-    const avgConsumo = attendeesWithClosing > 0 ? Math.round(barTotal / attendeesWithClosing) : null;
+    const attendeesWithClosing = analyticsClosings.reduce((sum, closing) => sum + toNonNegativeNumber(closing.attendeesCount), 0);
+    const barTotal = analyticsClosings.reduce((sum, closing) => sum + toNonNegativeNumber(closing.barTotalCop), 0);
+    const avgConsumo = attendeesWithClosing > 0 ? Math.round(safeDivide(barTotal, attendeesWithClosing, 0)) : null;
 
     stage.innerHTML = `
       <div style="background:#160F1D; border:1px solid var(--linea); border-radius:16px; padding:26px 28px;">
@@ -3858,8 +3922,8 @@ export class HostAdminController {
     });
   }
 
-  private formatCop(n: number): string {
-    return `$${Math.max(0, Math.round(n)).toLocaleString('es-CO')} COP`;
+  private formatCop(n: unknown): string {
+    return formatCopSafe(n);
   }
 
   /** Sanitización contra inyección de fórmulas en CSV (CSV Injection). */

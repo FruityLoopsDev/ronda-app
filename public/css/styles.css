@@ -285,6 +285,82 @@ body::before{
     width: auto;
   }
 }
+
+/* Tarjeta de estado de verificación / pasaporte en lobby */
+.passport-status-card {
+  background: rgba(28, 19, 36, 0.85);
+  border: 1px solid var(--linea);
+  border-radius: 14px;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.passport-status-body {
+  min-width: 0;
+  flex: 1 1 0%;
+}
+
+.passport-status-head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+  margin-bottom: 4px;
+  min-width: 0;
+}
+
+.passport-status-chip {
+  font-size: 9.5px;
+  padding: 3px 8px;
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.3;
+  text-align: left;
+}
+
+.passport-status-desc {
+  font-size: 11px;
+  color: var(--humo);
+  display: block;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.passport-status-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  width: 100%;
+}
+
+.passport-status-actions .btn {
+  font-size: 11px;
+  padding: 7px 12px;
+  min-height: 32px;
+  border-radius: 999px;
+  white-space: nowrap;
+  flex: 0 0 auto;
+  width: auto;
+}
+
+@media (min-width: 640px) {
+  .passport-status-card {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+  }
+
+  .passport-status-actions {
+    width: auto;
+    flex-shrink: 0;
+  }
+}
 .text-decoration-none{text-decoration:none;color:inherit}
 .text-xs{font-size:10px}
 .text-sm{font-size:12.5px}

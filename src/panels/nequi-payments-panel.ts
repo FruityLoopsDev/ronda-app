@@ -15,13 +15,15 @@ import { DB, type NequiPaymentReview } from '../db.js';
 import { RondaDialog } from '../dialog.js';
 import { Auth } from '../auth.js';
 import { escapeHtml, formatDateTime } from '../utils.js';
+import { formatCop as formatCopSafe, toNonNegativeNumber } from '../utils/number-format.js';
+import { matchesSearchQuery } from '../utils/panel-filters.js';
 import { buildRondaEmailHtml, sendRondaEmailSafe } from '../services/mailer.js';
 import type { SuperAdminPanel } from './context.js';
 
 export type PaymentsStatusFilter = 'all' | 'pending' | 'approved' | 'rejected';
 
-function formatCop(amount: number): string {
-  return `$${Number(amount || 0).toLocaleString('es-CO')}`;
+function formatCop(amount: unknown): string {
+  return formatCopSafe(amount, { suffix: false });
 }
 
 function isSafeImageDataUrl(url?: string): boolean {
@@ -191,7 +193,7 @@ export class NequiPaymentsPanel implements SuperAdminPanel {
 
     const searchInput = document.getElementById('nequi-payments-search') as HTMLInputElement | null;
     searchInput?.addEventListener('input', () => {
-      this.searchQuery = searchInput.value.trim().toLowerCase();
+      this.searchQuery = searchInput.value;
       this.renderList();
     });
 
@@ -205,8 +207,8 @@ export class NequiPaymentsPanel implements SuperAdminPanel {
     const approved = this.allReviews.filter((r) => r.status === 'approved');
     const rejected = this.allReviews.filter((r) => r.status === 'rejected');
 
-    const pendingCop = pending.reduce((sum, r) => sum + Number(r.amountCop || 0), 0);
-    const approvedCop = approved.reduce((sum, r) => sum + Number(r.amountCop || 0), 0);
+    const pendingCop = pending.reduce((sum, r) => sum + toNonNegativeNumber(r.amountCop), 0);
+    const approvedCop = approved.reduce((sum, r) => sum + toNonNegativeNumber(r.amountCop), 0);
 
     const set = (id: string, text: string) => {
       const el = document.getElementById(id);
@@ -226,11 +228,10 @@ export class NequiPaymentsPanel implements SuperAdminPanel {
       if (this.statusFilter !== 'all' && r.status !== this.statusFilter) {
         return false;
       }
-      if (this.searchQuery) {
-        const haystack = `${r.reference || ''} ${r.userName || ''} ${r.userEmail || ''} ${r.userPhone || ''} ${r.venueName || ''}`.toLowerCase();
-        if (!haystack.includes(this.searchQuery)) return false;
-      }
-      return true;
+      return matchesSearchQuery(
+        [r.reference, r.userName, r.userEmail, r.userPhone, r.venueName, r.eventId],
+        this.searchQuery
+      );
     });
   }
 

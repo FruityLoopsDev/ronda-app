@@ -17,6 +17,32 @@
 
 ## 📅 Registro Histórico de Interacciones y Decisiones Clave
 
+### [2026-12-27] — Eliminación Definitiva de `$NaN COP` y Blindaje Numérico Global (`number-format.ts`)
+- **Solicitud del Usuario:** Corregir de forma definitiva el error `$NaN COP` visible en el Resumen de `/admin` (Ticket Noche Anterior, Consumo Promedio, Último Cierre Conciliado) para que nunca vuelva a ocurrir.
+- **Causas Raíz Detectadas:**
+  1. `scripts/seed-buyer-journey.cjs` escribía documentos en `night_closings` con `barSettlementCop` / `cocktailsServed` sin `barTotalCop` ni `includedDrinksCount`.
+  2. `src/db.ts` (`getNightClosing`, `subscribeToClosingsForVenue`) hacía cast directo `as NightClosing` sin normalizar campos faltantes o legados.
+  3. `src/host-admin.ts` (`formatCop`, `renderSummarySection`, `renderAnalyticsSection`) y otros paneles usaban `Math.max(0, Math.round(n)).toLocaleString('es-CO')` o `Number(x || 0)` sin validar finitud (`Number.isFinite`), propagando `undefined` → `NaN` → `$NaN COP`.
+- **Acciones Realizadas:**
+  - Creado módulo puro canónico [src/utils/number-format.ts](file:///c:/Users/Cesar%20Dla%20Croix/Desktop/ronda-app/src/utils/number-format.ts) (`toSafeNumber`, `toNonNegativeNumber`, `safeDivide`, `safePercent`, `formatCop`, `formatNumber`, `normalizeNightClosing`) y suite [test/test-number-format.ts](file:///c:/Users/Cesar%20Dla%20Croix/Desktop/ronda-app/test/test-number-format.ts) (`9/9` OK).
+  - Normalización automática en frontera de datos en `src/db.ts` (`getNightClosing`, `subscribeToClosingsForVenue`, `saveNightClosing`), reconciliando esquemas legados (`barSettlementCop` / `cocktailsServed * barPackagePriceCop`) y blindando contra `NaN`.
+  - Corregido el seed `scripts/seed-buyer-journey.cjs` para emitir el esquema canónico completo de `night_closings`.
+  - Unificado y blindado el formateo COP en `src/host-admin.ts`, `src/superadmin.ts`, `src/crm.ts`, `src/bar.ts`, `src/night-menu.ts`, `src/payment.ts` y `src/panels/{nequi-payments,services,treasury,venues,acquisition}-panel.ts`.
+  - Validación completa aprobada: `node test/test-number-format.ts` (9/9), `node test/test-panel-filters.ts` (8/8), `npx tsc --noEmit` (0 errores), `npm run check:html` (12 páginas OK), `npx vite build` (169 módulos OK).
+
+### [2026-12-27] — Solución Definitiva de Filtros en Todos los Paneles (`panel-filters.ts`)
+- **Solicitud del Usuario:** Auditar la lógica y corregir de forma definitiva todos los filtros de los paneles (partiendo del fallo en `Noches y Eventos` de SuperAdmin).
+- **Causas Raíz Detectadas:**
+  1. `src/superadmin.ts` (`#sa-filter-events`): consultaba `getElementById('sa-stage')` (inexistente; el contenedor real es `#admin-stage`), duplicaba listener de `#sa-btn-new-event`, y `renderFilteredEventsList` perdía propuestas pendientes y estado del filtro.
+  2. `src/superadmin.ts` (`#sa-search-booking`, `#sa-filter-booking`, `#sa-metrics-period`): controles pintados en cabecera sin event listeners ni lógica de filtrado.
+  3. `src/panels/services-panel.ts`, `tickets-panel.ts`, `waitlist-panel.ts`: desincronización DOM ↔ estado al cambiar de sección (y `sa-wl-zone-filter` no sincronizaba las tarjetas de zona).
+  4. `src/host-admin.ts`: mismatch de pago (`pending_door` vs `pending_por_validar` → 0 resultados), filtro `completed` ignoraba `finished`, y `#input-booking-search` re-renderizaba todo `stage.innerHTML` perdiendo el foco por tecla.
+  5. `src/network.ts` y `src/client.ts`: zonas hardcodeadas y búsqueda sensible a tildes.
+- **Acciones Realizadas:**
+  - Creado módulo puro canónico [src/utils/panel-filters.ts](file:///c:/Users/Cesar%20Dla%20Croix/Desktop/ronda-app/src/utils/panel-filters.ts) y suite [test/test-panel-filters.ts](file:///c:/Users/Cesar%20Dla%20Croix/Desktop/ronda-app/test/test-panel-filters.ts) (`8/8` OK).
+  - Unificados y blindados los filtros en `src/superadmin.ts`, `src/host-admin.ts`, `src/panels/{services,tickets,waitlist,venues,nequi-payments}-panel.ts`, `src/network.ts` y `src/client.ts`.
+  - Validación completa aprobada: `node test/test-panel-filters.ts` (8/8), `npx tsc --noEmit` (0 errores), `npm run check:html` (12 páginas OK), `npx vite build` (168 módulos OK).
+
 ### [2026-12-18] — Documentación de RONDA Mail Studio y Gestor de Correos (`ronda-mailer`)
 - **Solicitud del Usuario:** Revisar el avance del gestor de correos, ubicar el panel independiente y documentarlo formalmente.
 - **Hallazgos Clave:**

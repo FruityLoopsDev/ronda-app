@@ -1,6 +1,7 @@
 import { User } from './db.js';
 import { API } from './api-client.js';
 import { escapeHtml } from './utils.js';
+import { formatCop } from './utils/number-format.js';
 import {
   isWompiEnabled,
   NEQUI_PHONE,
@@ -181,7 +182,7 @@ class PaymentService {
     const { venueName, amountInCents, user } = options;
     const defaultRef = (options.reference || generateNequiReference()).trim();
     const amountCop = normalizeAmountCop(amountInCents);
-    const priceFormatted = `$${amountCop.toLocaleString('es-CO')} COP`;
+    const priceFormatted = formatCop(amountCop);
     const phoneDisplay = formatNequiPhone(NEQUI_PHONE);
     const phoneRaw = NEQUI_PHONE.replace(/\D/g, '');
     const waText = encodeURIComponent(
@@ -408,7 +409,7 @@ class PaymentService {
             switch (verdict) {
               case 'match':
                 semaphoreColor = 'rgba(121,211,172,0.2)';
-                semaphoreText = `🟢 OCR Match · $${(extractedAmountCop ?? amountCop).toLocaleString('es-CO')} COP · Ref ${extractedReference ?? '—'}`;
+                semaphoreText = `🟢 OCR Match · ${formatCop(extractedAmountCop ?? amountCop)} · Ref ${extractedReference ?? '—'}`;
                 break;
               case 'partial':
                 semaphoreColor = 'rgba(240,168,48,0.2)';
@@ -416,7 +417,7 @@ class PaymentService {
                 break;
               case 'mismatch':
                 semaphoreColor = 'rgba(239,68,68,0.2)';
-                semaphoreText = `⚠️ El monto o número destino detectado no coincide con $${amountCop.toLocaleString('es-CO')} COP al Nequi ${phoneDisplay}.`;
+                semaphoreText = `⚠️ El monto o número destino detectado no coincide con ${formatCop(amountCop)} al Nequi ${phoneDisplay}.`;
                 break;
               default:
                 semaphoreColor = 'rgba(156,163,175,0.2)';
@@ -441,7 +442,7 @@ class PaymentService {
 
             // Mismatch: mostrar checkbox obligatorio
             if (verdict === 'mismatch') {
-              ocrMismatchMsg.textContent = `El monto o número destino detectado no coincide con $${amountCop.toLocaleString('es-CO')} COP al Nequi ${phoneDisplay}.`;
+              ocrMismatchMsg.textContent = `El monto o número destino detectado no coincide con ${formatCop(amountCop)} al Nequi ${phoneDisplay}.`;
               ocrMismatchBox.style.display = 'block';
               submitBtn.disabled = true;
             }

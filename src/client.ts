@@ -2,6 +2,7 @@ import { DB } from './db.js';
 import { Auth } from './auth.js';
 
 import { downloadICSFile, escapeHtml } from './utils.js';
+import { matchesSearchQuery, normalizeFilterText } from './utils/panel-filters.js';
 import { sanitizeCocktailPhotoUrl } from './night-menu.js';
 import { RondaDialog } from './dialog.js';
 import { Payment } from './payment.js';
@@ -769,27 +770,26 @@ document.getElementById('btn-chat-send')?.addEventListener('click', () => {
 
     container.style.display = 'block';
     container.innerHTML = `
-      <div style="background: rgba(28,19,36,0.85); border: 1px solid var(--linea); border-radius: 14px; padding: 12px 14px; display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap;">
-        <div style="min-width: 180px; flex: 1;">
-          <div style="display: flex; align-items: center; gap: 7px; flex-wrap: wrap; margin-bottom: 3px;">
+      <div class="passport-status-card">
+        <div class="passport-status-body">
+          <div class="passport-status-head">
             <b style="font-size: 13px; color: var(--papel);">Hola, ${escapeHtml((user.name || 'Invitado').split(' ')[0])}</b>
-            <span class="chip ${verif.chipClass}" style="font-size: 9.5px; padding: 2px 8px;">🛡️ ${escapeHtml(verif.label)}</span>
+            <span class="chip ${verif.chipClass} passport-status-chip">🛡️ ${escapeHtml(verif.label)}</span>
           </div>
-          <span style="font-size: 11px; color: var(--humo); display: block; line-height: 1.35;">
+          <span class="passport-status-desc">
             ${escapeHtml(verif.description)}
           </span>
         </div>
-        <div style="display: flex; align-items: center; gap: 6px; flex-shrink: 0;">
-          <button type="button" id="btn-passport-open-profile" class="btn" style="font-size: 11px; padding: 7px 12px; min-height: 32px; border-radius: 999px; white-space: nowrap; border-color: var(--linea);">
+        <div class="passport-status-actions">
+          <button type="button" id="btn-passport-open-profile" class="btn" style="border-color: var(--linea);">
             Perfil
           </button>
-          <button type="button" id="btn-passport-m3" class="btn ambar" style="font-size: 11px; padding: 7px 12px; min-height: 32px; border-radius: 999px; font-weight: 700; white-space: nowrap;">
+          <button type="button" id="btn-passport-m3" class="btn ambar" style="font-weight: 700;">
             ${verif.state === 'pending' ? 'Estado ⏳' : 'Verificación ▶'}
           </button>
         </div>
       </div>
-    `;
-
+    `;
     document.getElementById('btn-passport-open-profile')?.addEventListener('click', () => {
       window.dispatchEvent(new CustomEvent('view:switch', { detail: 'view-profile' }));
     });
@@ -954,16 +954,15 @@ document.getElementById('btn-chat-send')?.addEventListener('click', () => {
 
     const filteredEvents = RONDA_EVENTS.filter((evt) => {
       if (this.filterZone !== 'all') {
-        const z = `${evt.zone || ''} ${evt.venueAddress || ''} ${evt.venueName || ''}`.toLowerCase();
-        if (!z.includes(this.filterZone.toLowerCase())) return false;
+        const z = normalizeFilterText(`${evt.zone || ''} ${evt.venueAddress || ''} ${evt.venueName || ''}`);
+        if (!z.includes(normalizeFilterText(this.filterZone))) return false;
       }
       if (this.filterStatus === 'available' && evt.status === 'lleno') return false;
       if (this.filterStatus === 'waitlist' && evt.status !== 'lleno') return false;
-      if (this.searchQuery) {
-        const hay = `${evt.venueName} ${evt.name || ''} ${evt.zone || ''} ${evt.dayDate} ${evt.ageRange}`.toLowerCase();
-        if (!hay.includes(this.searchQuery)) return false;
-      }
-      return true;
+      return matchesSearchQuery(
+        [evt.venueName, evt.name, evt.zone, evt.dayDate, evt.ageRange],
+        this.searchQuery
+      );
     });
 
     if (countChip) {
@@ -1894,20 +1893,35 @@ document.getElementById('btn-chat-send')?.addEventListener('click', () => {
     const container = document.getElementById('client-content');
     if (!container) return;
     container.innerHTML = `
-      <div style="background: rgba(240,168,48,0.12); border: 1px solid rgba(240,168,48,0.35); border-radius: 18px; padding: 40px 20px; text-align: center; margin-top: 20px;">
-        <span style="font-size: 46px; display: block; margin-bottom: 12px;">🪪</span>
-        <h3 style="font-family: var(--font-display); font-size: 22px; color: var(--papel); margin: 0 0 8px;">Pendiente de Check-in en Puerta</h3>
-        <p style="font-size: 13px; color: var(--humo); line-height: 1.5; margin: 0 auto 24px; max-width: 320px;">
-          Antes de acceder a las rondas en vivo y al panel de votación, pasa por la entrada del local para que el anfitrión registre tu check-in (QR o código).
-        </p>
-        <div style="background: rgba(22,15,29,0.6); border: 1px solid var(--linea); border-radius: 14px; padding: 16px; margin: 0 auto 20px; max-width: 340px; text-align: left;">
-          <p style="font-size: 11px; color: var(--humo); margin: 0 0 6px; font-family: var(--font-mono); text-transform: uppercase;">Tu reserva</p>
-          <p style="font-size: 13px; color: var(--papel); margin: 0 0 4px;"><b>${res?.venueName || '—'}</b></p>
-          <p style="font-size: 12px; color: var(--humo); margin: 0 0 4px;">Mesa ${res?.tableNumber || '—'} · Código ${res?.bookingCode || '—'}</p>
-          <p style="font-size: 12px; color: var(--humo); margin: 0;">${res?.dayDate || ''}</p>
+      <style>
+        @keyframes rondaPulse { 0%{box-shadow:0 0 0 0 rgba(240,168,48,.45)} 70%{box-shadow:0 0 0 16px rgba(240,168,48,0)} 100%{box-shadow:0 0 0 0 rgba(240,168,48,0)} }
+        .ci-step{display:flex;gap:12px;align-items:flex-start;text-align:left}
+        .ci-num{flex:0 0 24px;height:24px;border-radius:50%;background:rgba(240,168,48,.15);border:1px solid rgba(240,168,48,.5);color:#f0a830;font:600 11px var(--font-mono);display:flex;align-items:center;justify-content:center}
+      </style>
+      <div style="position:relative;overflow:hidden;background:radial-gradient(120% 80% at 50% 0%,rgba(240,168,48,0.18),rgba(22,15,29,0.9) 60%);border:1px solid rgba(240,168,48,0.4);border-radius:24px;padding:36px 20px 24px;text-align:center;margin-top:20px;box-shadow:0 20px 50px rgba(0,0,0,.45);">
+        <div style="width:84px;height:84px;margin:0 auto 18px;border-radius:50%;background:rgba(240,168,48,.12);border:1px solid rgba(240,168,48,.5);display:flex;align-items:center;justify-content:center;font-size:38px;animation:rondaPulse 2.2s infinite;">🪪</div>
+        <span style="display:inline-flex;align-items:center;gap:6px;font:600 10px var(--font-mono);letter-spacing:.12em;text-transform:uppercase;color:#f0a830;background:rgba(240,168,48,.12);border:1px solid rgba(240,168,48,.35);padding:5px 12px;border-radius:999px;margin-bottom:14px;"><i style="width:6px;height:6px;border-radius:50%;background:#f0a830;display:inline-block"></i>Check-in pendiente</span>
+        <h3 style="font-family:var(--font-display);font-size:26px;line-height:1.15;color:var(--papel);margin:0 0 10px;">Casi listo, falta tu entrada</h3>
+        <p style="font-size:13px;color:var(--humo);line-height:1.6;margin:0 auto 22px;max-width:310px;">Para acceder a las rondas en vivo y a la votación, el anfitrión debe registrar tu check-in.</p>
+
+        <div style="background:rgba(22,15,29,0.75);border:1px solid var(--linea);border-radius:16px;padding:16px;margin:0 auto 14px;max-width:340px;text-align:left;">
+          <p style="font-size:10px;letter-spacing:.14em;color:var(--humo);margin:0 0 8px;font-family:var(--font-mono);text-transform:uppercase;">Tu reserva</p>
+          <p style="font-family:var(--font-display);font-size:18px;color:var(--papel);margin:0 0 4px;">${res?.venueName || '—'}</p>
+          <p style="font-size:12px;color:var(--humo);margin:0 0 12px;">${res?.dayDate || ''} · Mesa ${res?.tableNumber || '—'}</p>
+          <div style="display:flex;justify-content:space-between;align-items:center;background:rgba(240,168,48,.08);border:1px dashed rgba(240,168,48,.45);border-radius:12px;padding:10px 14px;">
+            <span style="font:10px var(--font-mono);letter-spacing:.12em;color:var(--humo);text-transform:uppercase;">Código</span>
+            <span style="font:700 16px var(--font-mono);letter-spacing:.08em;color:#f0a830;">${res?.bookingCode || '—'}</span>
+          </div>
+        </div>
+
+        <div style="max-width:340px;margin:0 auto;display:flex;flex-direction:column;gap:12px;padding:6px 4px 0;">
+          <div class="ci-step"><span class="ci-num">1</span><span style="font-size:12px;color:var(--humo);line-height:1.5;">Pasa por la entrada del local.</span></div>
+          <div class="ci-step"><span class="ci-num">2</span><span style="font-size:12px;color:var(--humo);line-height:1.5;">Muestra tu QR o dicta tu código al anfitrión.</span></div>
+          <div class="ci-step"><span class="ci-num">3</span><span style="font-size:12px;color:var(--humo);line-height:1.5;">Listo: se habilitan las rondas y la votación.</span></div>
         </div>
       </div>
     `;
+
   }
 
   async handleVote(targetUid: string, isYes: boolean) {

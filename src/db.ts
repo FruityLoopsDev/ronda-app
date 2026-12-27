@@ -26,6 +26,7 @@ import {
 import { deleteUser } from "firebase/auth";
 import { RondaServices } from "./firebase-config.js";
 import { Matches } from "./matches.js";
+import { normalizeNightClosing } from "./utils/number-format.js";
 
 // =========================================================================
 // Tipos de Roles y Sistema
@@ -2345,7 +2346,9 @@ export class DatabaseInterface {
       const closingId = `${venueId}_${eventId}`;
       const docRef = doc(this._getFirestore(), 'night_closings', closingId);
       const snap = await getDoc(docRef);
-      return snap.exists() ? (snap.data() as NightClosing) : null;
+      return snap.exists()
+        ? (normalizeNightClosing(snap.data() as Record<string, unknown>, snap.id) as NightClosing)
+        : null;
     } catch (e) {
       console.error("[DB] Error getting night closing:", e);
       return null;
@@ -2356,7 +2359,9 @@ export class DatabaseInterface {
     const colRef = collection(this._getFirestore(), 'night_closings');
     const q = query(colRef, where('venueId', '==', venueId));
     return onSnapshot(q, (snap) => {
-      const closings = snap.docs.map(d => ({ ...(d.data() as Omit<NightClosing, 'id'>), id: d.id }));
+      const closings = snap.docs.map(d =>
+        normalizeNightClosing(d.data() as Record<string, unknown>, d.id) as NightClosing
+      );
       closings.sort((a, b) => (b.closedAt || '').localeCompare(a.closedAt || ''));
       callback(closings);
     }, (error) => {
@@ -2365,8 +2370,9 @@ export class DatabaseInterface {
   }
 
   async saveNightClosing(closing: NightClosing): Promise<void> {
-    const docRef = doc(this._getFirestore(), 'night_closings', closing.id);
-    await setDoc(docRef, cleanFirestoreData(closing), { merge: true });
+    const normalized = normalizeNightClosing(closing as unknown as Record<string, unknown>, closing.id);
+    const docRef = doc(this._getFirestore(), 'night_closings', normalized.id);
+    await setDoc(docRef, cleanFirestoreData(normalized), { merge: true });
   }
 
   // --- Benefits & Redemptions (Paso 9) ---

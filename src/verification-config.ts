@@ -92,16 +92,14 @@ export const VERIFICATION_METHOD_CATALOG: Record<VerificationMethodId, Verificat
 };
 
 export const ALL_VERIFICATION_METHODS: VerificationMethodId[] = [
-  'in_person_id',
   'host_validation',
   'linkedin_review',
-  'professional_manual',
   'biometric_selfie'
 ];
 
 export const DEFAULT_OPERATOR_VERIFICATION_POLICY: VerificationPolicy = {
   requirement: 'at_door',
-  allowedMethods: ['in_person_id', 'host_validation', 'linkedin_review', 'professional_manual', 'biometric_selfie'],
+  allowedMethods: ['host_validation', 'linkedin_review', 'biometric_selfie'],
   instructions: 'Puedes explorar todas las noches libremente. La validación de admisión se realiza según las reglas de cada evento.'
 };
 

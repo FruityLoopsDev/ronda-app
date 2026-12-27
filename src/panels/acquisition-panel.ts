@@ -6,6 +6,7 @@
 import type { Unsubscribe } from 'firebase/firestore';
 import { DB } from '../db.js';
 import { escapeHtml } from '../utils.js';
+import { formatCop } from '../utils/number-format.js';
 import type { SuperAdminPanel } from './context.js';
 
 interface AcquisitionMetrics {
@@ -266,7 +267,7 @@ export class AcquisitionPanel implements SuperAdminPanel {
 
     const elCAC = this.stage.querySelector('#acq-cac-referidos');
     if (elCAC) {
-      const cacText = this.metrics.cac !== null ? `$${this.metrics.cac.toLocaleString('es-CO')}` : 'No hay datos de inversión';
+      const cacText = this.metrics.cac !== null ? formatCop(this.metrics.cac, { suffix: false }) : 'No hay datos de inversión';
       elCAC.innerHTML = `
         <div style="margin-bottom:8px;"><span style="color:var(--humo);">CAC:</span> <b style="color:var(--papel);">${cacText}</b></div>
         <div style="margin-bottom:6px;"><span style="color:var(--humo);">Referidos Efectivos:</span> <b style="color:var(--papel);">${this.metrics.referidosEfectivos}</b></div>

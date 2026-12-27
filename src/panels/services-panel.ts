@@ -2,6 +2,8 @@ import { collection, doc, getDoc, getDocs, setDoc, updateDoc } from 'firebase/fi
 import { RondaServices } from '../firebase-config.js';
 import { RondaDialog } from '../dialog.js';
 import { escapeHtml } from '../utils.js';
+import { formatCop } from '../utils/number-format.js';
+import { matchesSearchQuery } from '../utils/panel-filters.js';
 import type { SuperAdminPanel } from './context.js';
 
 export type ServiceRequestStatus = 'pending' | 'scheduled' | 'completed' | 'cancelled';
@@ -59,10 +61,6 @@ const DEFAULT_SERVICES_CATALOG: ServiceCatalogItem[] = [
   }
 ];
 
-function formatCop(amount: number): string {
-  return '$' + Math.round(Number(amount) || 0).toLocaleString('es-CO') + ' COP';
-}
-
 function getStatusBadge(status: ServiceRequestStatus): { label: string; color: string; bg: string } {
   switch (status) {
     case 'scheduled':
@@ -87,8 +85,16 @@ export class ServicesPanel implements SuperAdminPanel {
 
   async render(stage: HTMLElement): Promise<void> {
     this.stage = stage;
+    this.syncHeaderFilters();
     await this.loadData();
     this.draw();
+  }
+
+  private syncHeaderFilters(): void {
+    const searchEl = document.getElementById('sa-services-search') as HTMLInputElement | null;
+    const filterEl = document.getElementById('sa-services-filter') as HTMLSelectElement | null;
+    if (searchEl) searchEl.value = this.searchQuery;
+    if (filterEl) filterEl.value = this.filterStatus;
   }
 
   async refresh(): Promise<void> {
@@ -103,7 +109,7 @@ export class ServicesPanel implements SuperAdminPanel {
   }
 
   setSearch(query: string): void {
-    this.searchQuery = query.trim().toLowerCase();
+    this.searchQuery = query;
     this.draw();
   }
 
@@ -175,11 +181,7 @@ export class ServicesPanel implements SuperAdminPanel {
 
     const filtered = this.requests.filter((r) => {
       if (this.filterStatus !== 'all' && r.status !== this.filterStatus) return false;
-      if (this.searchQuery) {
-        const hay = `${r.userName} ${r.userEmail} ${r.serviceName} ${r.userId}`.toLowerCase();
-        if (!hay.includes(this.searchQuery)) return false;
-      }
-      return true;
+      return matchesSearchQuery([r.userName, r.userEmail, r.userPhone, r.serviceName, r.userId], this.searchQuery);
     });
 
     this.stage.innerHTML = `

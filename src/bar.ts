@@ -7,6 +7,7 @@ import type { Participant as RRParticipant } from './mem-rr-v2/types.ts';
 import { pairKey } from './mem-rr-v2/weights.ts';
 import { RRHistory } from './mem-rr-history.js';
 import { escapeHtml } from './utils.js';
+import { formatCop, toNonNegativeNumber } from './utils/number-format.js';
 import { buildNightMenuHtml, normalizeNightMenu, openNightMenuEditorModal, DEFAULT_DRINK_PRICE_COP } from './night-menu.js';
 import { db } from './firebase-config.js';
 import { doc, updateDoc, arrayUnion, increment, serverTimestamp } from 'firebase/firestore';
@@ -455,8 +456,8 @@ class HostConsoleService {
     const elRevenue = document.getElementById('nn-revenue');
     if (elRevenue) {
       // 1 cóctel de autor incluido por persona a $22.000 COP
-      const totalRev = totalParticipants * 22000;
-      elRevenue.textContent = `$${totalRev.toLocaleString('es-CO')}`;
+      const totalRev = toNonNegativeNumber(totalParticipants) * 22000;
+      elRevenue.textContent = formatCop(totalRev, { suffix: false });
     }
 
     // Botones de acción del evento

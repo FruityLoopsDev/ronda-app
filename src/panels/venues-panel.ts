@@ -14,6 +14,8 @@ import type { Venue, NightMenuCocktail } from '../db.js';
 import { RondaDialog } from '../dialog.js';
 import { Auth } from '../auth.js';
 import { escapeHtml } from '../utils.js';
+import { formatCop as formatCopSafe } from '../utils/number-format.js';
+import { matchesSearchQuery } from '../utils/panel-filters.js';
 import { checkTerritorialExclusivity } from '../territorial.js';
 import { DEFAULT_NIGHT_COCKTAILS } from '../night-menu.js';
 import type { SuperAdminPanel } from './context.js';
@@ -23,8 +25,8 @@ const BOGOTA_CENTER = { lat: 4.654, lng: -74.056 };
 const ZONAS_SUGERIDAS = ['Zona G', 'Quinta Camacho', 'Chapinero Alto', 'Parque 93', 'Zona Rosa', 'Usaquén'];
 const MESAS_POR_DEFECTO = 12;
 
-function formatCop(n: number): string {
-  return '$' + Number(n || 0).toLocaleString('es-CO');
+function formatCop(n: unknown): string {
+  return formatCopSafe(n, { suffix: false });
 }
 
 function inputValue(id: string): string {
@@ -123,7 +125,7 @@ export class VenuesPanel implements SuperAdminPanel {
     if (search) {
       search.value = this.search;
       search.addEventListener('input', () => {
-        this.search = search.value.trim().toLowerCase();
+        this.search = search.value;
         this.renderRows();
       });
     }
@@ -215,9 +217,7 @@ export class VenuesPanel implements SuperAdminPanel {
     return this.venues.filter((v) => {
       if (this.filter === 'active' && v.status !== 'active') return false;
       if (this.filter === 'paused' && v.status === 'active') return false;
-      if (!this.search) return true;
-      const haystack = [v.name, v.zone, v.address, v.id, v.nit].filter(Boolean).join(' ').toLowerCase();
-      return haystack.includes(this.search);
+      return matchesSearchQuery([v.name, v.zone, v.address, v.id, v.nit], this.search);
     });
   }
 

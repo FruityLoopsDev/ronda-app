@@ -11,6 +11,7 @@ import { DB } from '../db.js';
 import type { WaitlistEntry } from '../db.js';
 import { RondaDialog } from '../dialog.js';
 import { escapeHtml } from '../utils.js';
+import { matchesSearchQuery } from '../utils/panel-filters.js';
 import type { SuperAdminPanel } from './context.js';
 
 type WaitlistStatus = NonNullable<WaitlistEntry['status']>;
@@ -351,18 +352,31 @@ export class WaitlistPanel implements SuperAdminPanel {
   }
 
   private bindControls(): void {
-    document.getElementById('sa-wl-search')?.addEventListener('input', (e) => {
-      this.search = (e.target as HTMLInputElement).value.trim().toLowerCase();
-      this.renderTable();
-    });
-    document.getElementById('sa-wl-zone-filter')?.addEventListener('change', (e) => {
-      this.zoneFilter = (e.target as HTMLSelectElement).value;
-      this.renderTable();
-    });
-    document.getElementById('sa-wl-status-filter')?.addEventListener('change', (e) => {
-      this.statusFilter = (e.target as HTMLSelectElement).value as 'all' | WaitlistStatus;
-      this.renderTable();
-    });
+    const searchEl = document.getElementById('sa-wl-search') as HTMLInputElement | null;
+    const zoneEl = document.getElementById('sa-wl-zone-filter') as HTMLSelectElement | null;
+    const statusEl = document.getElementById('sa-wl-status-filter') as HTMLSelectElement | null;
+
+    if (searchEl) {
+      searchEl.value = this.search;
+      searchEl.addEventListener('input', () => {
+        this.search = searchEl.value;
+        this.renderTable();
+      });
+    }
+    if (zoneEl) {
+      zoneEl.addEventListener('change', () => {
+        this.zoneFilter = zoneEl.value;
+        this.renderZones();
+        this.renderTable();
+      });
+    }
+    if (statusEl) {
+      statusEl.value = this.statusFilter;
+      statusEl.addEventListener('change', () => {
+        this.statusFilter = statusEl.value as 'all' | WaitlistStatus;
+        this.renderTable();
+      });
+    }
 
     document.getElementById('sa-wl-zones')?.addEventListener('click', (e) => {
       const btn = (e.target as HTMLElement).closest<HTMLElement>('[data-wl-zone]');
@@ -434,11 +448,7 @@ export class WaitlistPanel implements SuperAdminPanel {
       const st: WaitlistStatus = e.status || 'waiting';
       if (this.statusFilter !== 'all' && st !== this.statusFilter) return false;
       if (this.zoneFilter !== 'all' && normalizeZone(e.interestZone) !== this.zoneFilter) return false;
-      if (this.search) {
-        const hay = `${e.name} ${e.email} ${e.whatsapp} ${e.interestZone || ''} ${e.source || ''}`.toLowerCase();
-        if (!hay.includes(this.search)) return false;
-      }
-      return true;
+      return matchesSearchQuery([e.name, e.email, e.whatsapp, e.interestZone, e.source], this.search);
     });
   }
 

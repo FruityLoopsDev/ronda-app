@@ -110,7 +110,7 @@ function initApp() {
 
   let pendingAction: PendingClientAction | null = null;
   let activeVerificationReturnEvent: { eventId: string; drinkId?: string } | null = null;
-  let selectedVerificationMethod: VerificationMethodId = 'in_person_id';
+  let selectedVerificationMethod: VerificationMethodId = 'host_validation';
 
   function getPathViewMapping(path: string): string | null {
     const cleanPath = path.toLowerCase().replace(/\/$/, '');
@@ -423,7 +423,7 @@ function initApp() {
 
   function renderSelectedVerificationMethodUi(allowedMethods: VerificationMethodId[]) {
     if (!allowedMethods.includes(selectedVerificationMethod)) {
-      selectedVerificationMethod = allowedMethods[0] || 'in_person_id';
+      selectedVerificationMethod = allowedMethods[0] || 'host_validation';
     }
     const meta = VERIFICATION_METHOD_CATALOG[selectedVerificationMethod];
     const user = Auth.currentUser;

@@ -675,21 +675,33 @@ async function seed() {
     }
 
     // 6. Cierre operativo de barra (night_closings) de cada evento concluido
-    await upsertFirestoreDoc('night_closings', `${ev.venueId}_${ev.id}`, {
-      id: `${ev.venueId}_${ev.id}`,
+    const closingDocId = `${ev.venueId}_${ev.id}`;
+    const includedDrinksCount = Number(ev.attendeesCount || 0);
+    const barTotalCop = Number(ev.barSettlementCop || includedDrinksCount * Number(ev.barPackagePriceCop || 0));
+    await upsertFirestoreDoc('night_closings', closingDocId, {
+      id: closingDocId,
+      closingId: closingDocId,
       venueId: ev.venueId,
       venueName: ev.venueName,
       eventId: ev.id,
       eventName: ev.name,
       status: ev.closingStatus,
-      attendeesCount: ev.attendeesCount,
-      noShowsCount: ev.noShowsCount,
-      cocktailsServed: ev.attendeesCount,
-      barPackagePriceCop: ev.barPackagePriceCop,
-      grossTicketRevenueCop: ev.grossTicketRevenueCop,
-      barSettlementCop: ev.barSettlementCop,
-      hostNotes: ev.hostNotes,
+      operatorUid: adminUid,
       closedByUid: adminUid,
+      attendeesCount: includedDrinksCount,
+      noShowsCount: Number(ev.noShowsCount || 0),
+      includedDrinksCount,
+      cocktailsServed: includedDrinksCount,
+      extraDrinksCop: 0,
+      foodCop: 0,
+      barPackagePriceCop: Number(ev.barPackagePriceCop || 0),
+      grossTicketRevenueCop: Number(ev.grossTicketRevenueCop || 0),
+      barTotalCop,
+      barSettlementCop: barTotalCop,
+      rondaCommissionCop: 0,
+      netVenueCop: barTotalCop,
+      notes: ev.hostNotes,
+      hostNotes: ev.hostNotes,
       closedAt: ev.finishedAt,
     });
   }

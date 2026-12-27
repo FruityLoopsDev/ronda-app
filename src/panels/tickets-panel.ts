@@ -1,6 +1,7 @@
 import { DB } from '../db.js';
 import { RondaDialog } from '../dialog.js';
 import { escapeHtml } from '../utils.js';
+import { matchesSearchQuery } from '../utils/panel-filters.js';
 import type { SuperAdminPanel } from './context.js';
 
 export type TicketStatus = 'OPEN' | 'IN_PROGRESS' | 'RESOLVED';
@@ -70,8 +71,18 @@ export class TicketsPanel implements SuperAdminPanel {
 
   async render(stage: HTMLElement): Promise<void> {
     this.stage = stage;
+    this.syncHeaderFilters();
     await this.loadTickets();
     this.draw();
+  }
+
+  private syncHeaderFilters(): void {
+    const searchEl = document.getElementById('sa-tickets-search') as HTMLInputElement | null;
+    const statusEl = document.getElementById('sa-tickets-status') as HTMLSelectElement | null;
+    const priorityEl = document.getElementById('sa-tickets-priority') as HTMLSelectElement | null;
+    if (searchEl) searchEl.value = this.searchQuery;
+    if (statusEl) statusEl.value = this.filterStatus;
+    if (priorityEl) priorityEl.value = this.filterPriority;
   }
 
   async refresh(): Promise<void> {
@@ -91,7 +102,7 @@ export class TicketsPanel implements SuperAdminPanel {
   }
 
   setSearch(query: string): void {
-    this.searchQuery = query.trim().toLowerCase();
+    this.searchQuery = query;
     this.draw();
   }
 
@@ -126,11 +137,10 @@ export class TicketsPanel implements SuperAdminPanel {
     const filtered = this.tickets.filter((t) => {
       if (this.filterStatus !== 'all' && t.status !== this.filterStatus) return false;
       if (this.filterPriority !== 'all' && normalizePriorityKey(t.priority) !== this.filterPriority) return false;
-      if (this.searchQuery) {
-        const hay = `${t.id} ${t.topic} ${t.message} ${t.createdByUid} ${t.eventCode || ''} ${t.contextRoute || ''}`.toLowerCase();
-        if (!hay.includes(this.searchQuery)) return false;
-      }
-      return true;
+      return matchesSearchQuery(
+        [t.id, t.topic, t.message, t.createdByUid, t.eventCode, t.contextRoute, t.venueId],
+        this.searchQuery
+      );
     });
 
     this.stage.innerHTML = `
